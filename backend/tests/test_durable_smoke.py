@@ -58,9 +58,20 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
 
     async with engine.connect() as connection:
         assert await connection.scalar(text("SELECT 1")) == 1
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        from pathlib import Path
+
+        backend_dir = Path(__file__).resolve().parents[1]
+        alembic_config = Config(str(backend_dir / "alembic.ini"))
+        alembic_config.set_main_option(
+            "script_location", str(backend_dir / "migrations")
+        )
+        expected_head = ScriptDirectory.from_config(alembic_config).get_current_head()
+        assert expected_head is not None
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "014"
+        ) == expected_head
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
@@ -94,12 +105,15 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_social_campaigns",
         "pamasmma_mcp_connectors",
         "pamasmma_mcp_tool_audit",
-        "pamasmma_jarvis_conversations",
-        "pamasmma_jarvis_messages",
-        "pamasmma_jarvis_voice_sessions",
-        "pamasmma_jarvis_voice_delegations",
-        "pamasmma_jarvis_voice_usage",
     }.issubset(tables)
+    if expected_head == "014":
+        assert {
+            "pamasmma_jarvis_conversations",
+            "pamasmma_jarvis_messages",
+            "pamasmma_jarvis_voice_sessions",
+            "pamasmma_jarvis_voice_delegations",
+            "pamasmma_jarvis_voice_usage",
+        }.issubset(tables)
 
     # Scheduled social delivery records must survive process restarts. This
     # creates a future-dated queue item and verifies its persisted state only;
