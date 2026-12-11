@@ -6,6 +6,7 @@ into a worker/cron service rather than running them on every web replica.
 import logging
 from datetime import UTC, datetime
 
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -15,6 +16,20 @@ from app.config import get_settings
 log = logging.getLogger(__name__)
 settings = get_settings()
 scheduler = AsyncIOScheduler(timezone=settings.scheduler_timezone)
+_scheduler_configured = False
+
+
+def _durable_jobstore_url() -> str:
+    """Return a synchronous PostgreSQL URL for APScheduler job storage."""
+    if not settings.is_persistent or not settings.database_url:
+        raise RuntimeError("Durable scheduler requires persistent PostgreSQL configuration")
+    url = settings.database_url
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    url = url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
 SESSION_KEY_PATTERN = "pamasmma:v2:session:*"
 
 
@@ -128,6 +143,14 @@ async def _emit_scheduler_event(
 
 
 def configure_scheduler() -> None:
+    global _scheduler_configured
+    if not _scheduler_configured:
+        if settings.is_persistent:
+            scheduler.configure(
+                jobstores={"default": SQLAlchemyJobStore(url=_durable_jobstore_url())}
+            )
+        _scheduler_configured = True
+
     scheduler.add_job(
         job_memory_purge, CronTrigger(hour=2, minute=0, timezone=settings.scheduler_timezone),
         id="J1_memory_purge", replace_existing=True, misfire_grace_time=3600,
