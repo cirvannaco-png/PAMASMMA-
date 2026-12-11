@@ -120,6 +120,57 @@ jobs:
           EMBEDDING_PROVIDER: local
           RUN_DURABLE_TESTS: "1"
         run: pytest tests/test_durable_smoke.py -v
+      - name: Verify Postgres backup and restore
+        env:
+          PGPASSWORD: pamasmma
+        run: |
+          set -euo pipefail
+          docker run --rm --network host -e PGPASSWORD -v "$RUNNER_TEMP:/backup" postgres:18 \
+            pg_dump -h 127.0.0.1 -U pamasmma -d pamasmma -Fc -f /backup/pamasmma.dump
+          docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE pamasmma_restore"
+          docker run --rm --network host -e PGPASSWORD -v "$RUNNER_TEMP:/backup" postgres:18 \
+            pg_restore -h 127.0.0.1 -U pamasmma -d pamasmma_restore --no-owner --no-privileges --exit-on-error /backup/pamasmma.dump
+          restored_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d pamasmma_restore -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
+          test "$restored_head" = "014"
+          docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE pamasmma_restore"
+          echo "Postgres backup restored successfully at Alembic head $restored_head."
+      - name: Verify Valkey snapshot restore
+        run: |
+          set -euo pipefail
+          cleanup() {
+            if docker inspect valkey-restore >/dev/null 2>&1; then
+              docker logs valkey-restore || true
+              docker rm -f valkey-restore >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          docker run --rm --network host valkey/valkey:8-alpine \
+            valkey-cli -h 127.0.0.1 -p 6379 SET pamasmma:recovery:smoke durable-value
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/backup" valkey/valkey:8-alpine \
+            valkey-cli -h 127.0.0.1 -p 6379 --rdb /backup/valkey.rdb
+          docker run -d --name valkey-restore -p 6380:6379 \
+            -v "$RUNNER_TEMP/valkey.rdb:/data/dump.rdb" valkey/valkey:8-alpine \
+            valkey-server --dir /data --dbfilename dump.rdb --save ""
+          ready=0
+          for attempt in $(seq 1 20); do
+            if docker exec valkey-restore valkey-cli ping >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            running=$(docker inspect -f '{{.State.Running}}' valkey-restore 2>/dev/null || echo false)
+            if [ "$running" != "true" ]; then
+              docker logs valkey-restore || true
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          restored_value=$(docker exec valkey-restore valkey-cli GET pamasmma:recovery:smoke)
+          test "$restored_value" = "durable-value"
+          echo "Valkey snapshot restored successfully."
 
   frontend:
     name: Frontend — Type-check & Lint
@@ -147,10 +198,70 @@ jobs:
           NEXT_PUBLIC_API_URL: https://pamasmma-api.onrender.com/api/v1
         run: npm run build
 
+  staging-smoke:
+    name: Staging API, CORS, frontend and auth smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    steps:
+      - name: Check API liveness and readiness
+        env:
+          API_BASE: https://pamasmma-api-staging.onrender.com
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health" -o /tmp/health.json
+          python - <<'PY'
+          import json
+          with open('/tmp/health.json', encoding='utf-8') as f:
+              data = json.load(f)
+          assert data.get('status') == 'healthy', data
+          assert data.get('persistence') == 'postgres', data
+          assert data.get('database') is True, data
+          assert data.get('redis') is True, data
+          assert data.get('intelligence') == 'kernel', data
+          print('API liveness healthy; staging Postgres and Redis dependencies are reachable.')
+          PY
+          curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health/ready" -o /tmp/readiness.json
+          python - <<'PY'
+          import json
+          with open('/tmp/readiness.json', encoding='utf-8') as f:
+              data = json.load(f)
+          assert data.get('status') == 'ready', data
+          assert data.get('database') is True, data
+          assert data.get('redis') is True, data
+          assert data.get('persistence') == 'postgres', data
+          print('API readiness endpoint confirms durable Postgres and Redis dependencies.')
+          PY
+      - name: Verify frontend and API CORS contract
+        env:
+          API_BASE: https://pamasmma-api-staging.onrender.com
+          WEB_ORIGIN: https://pamasmma-web-staging.onrender.com
+          WEB_URL: https://pamasmma-web-staging.onrender.com
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-max-time 120 --retry-all-errors --connect-timeout 10 --max-time 30 "$WEB_URL/" -o /tmp/home.html
+          grep -q '<html' /tmp/home.html
+          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/cors-headers -o /tmp/cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H "Origin: $WEB_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-bootstrap-token'
+          grep -Fiq "access-control-allow-origin: $WEB_ORIGIN" /tmp/cors-headers
+          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/hostile-cors-headers -o /tmp/hostile-cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-bootstrap-token'
+          if grep -Fiq 'access-control-allow-origin: https://evil.example' /tmp/hostile-cors-headers; then
+            echo 'Hostile origin was reflected by the CORS policy.'
+            exit 1
+          fi
+          echo 'Frontend responds; CORS admits only the configured staging origin.'
+      - name: Verify founder bootstrap endpoint rejects an invalid credential
+        env:
+          API_BASE: https://pamasmma-api-staging.onrender.com
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 -o /tmp/auth-response.json -w '%{http_code}' -X POST "$API_BASE/api/v1/auth/totp/setup" -H 'Content-Type: application/json' -H 'X-Bootstrap-Token: deliberately-invalid-ci-credential' --data '{"user_id":"kelson-mwangi-cirvanna","username":"kelson@cirvanna.co"}')
+          test "$code" = '401'
+          echo 'Founder bootstrap endpoint rejects an invalid token (HTTP 401).'
+
   docker:
     name: Docker Build Check
     runs-on: ubuntu-latest
-    needs: [backend, durable-backend, frontend]
+    needs: [backend, durable-backend, frontend, staging-smoke]
     steps:
       - uses: actions/checkout@v4
       - name: Build backend image
