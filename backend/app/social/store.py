@@ -1,1189 +1,475 @@
-"""Application services for the PAMASMMA social growth subsystem."""
-import uuid
-from datetime import UTC, datetime, timedelta
-from typing import Any
-
-from sqlalchemy import text
-
-from app.config import get_settings
-from app.database import AsyncSessionLocal
-from app.runtime import memory_store
-from app.security.crypto import decrypt_secret, encrypt_secret
-from app.social.contracts import (
-    Capability,
-    Platform,
-    PublishCommand,
-    ReplyCommand,
-    SocialProviderError,
-)
-from app.social.providers.adapters import get_provider
-
-settings = get_settings()
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def _token_value(data: dict[str, Any], *keys: str) -> str | None:
-    for key in keys:
-        value = data.get(key)
-        if value:
-            return str(value)
-    return None
-
-
-def _capabilities(platform: Platform) -> list[str]:
-    return [cap.value for cap in get_provider(platform).capabilities]
-
-
-def _is_retryable_delivery_error(exc: Exception) -> bool:
-    if isinstance(exc, SocialProviderError):
-        return (
-            exc.code in {"network_error", "provider_timeout", "rate_limited"}
-            or exc.status_code in {408, 425, 429}
-            or exc.status_code >= 500
-        )
-    return isinstance(exc, (TimeoutError, ConnectionError))
-
-
-def _retry_delay_seconds(attempt: int) -> int:
-    exponent = max(0, attempt - 1)
-    delay = settings.social_delivery_retry_base_seconds * (2**exponent)
-    return int(min(delay, 3600))
-
-
-async def _access_token_for(account: dict[str, Any]) -> str:
-    """Return a usable token and refresh it shortly before expiry when possible."""
-    token = decrypt_secret(account["access_token_enc"])
-    expires_at = account.get("token_expires_at")
-    refresh_enc = account.get("refresh_token_enc")
-    if not expires_at or not refresh_enc:
-        return token
-    if expires_at > _now() + timedelta(seconds=120):
-        return token
-
-    provider = get_provider(Platform(account["platform"]))
-    try:
-        refreshed = await provider.refresh_token(decrypt_secret(refresh_enc))
-    except SocialProviderError:
-        if settings.is_persistent and AsyncSessionLocal is not None:
-            async with AsyncSessionLocal() as session:
-                await session.execute(
-                    text(
-                        """
-                        UPDATE pamasmma_social_accounts
-                        SET status = 'reauth_required', updated_at = now()
-                        WHERE id = :id
-                        """
-                    ),
-                    {"id": account["id"]},
-                )
-                await session.commit()
-        else:
-            account["status"] = "reauth_required"
-        raise
-
-    new_token = _token_value(refreshed, "access_token", "token")
-    if not new_token:
-        raise ValueError("Provider refresh response did not contain an access token.")
-
-    new_refresh = _token_value(refreshed, "refresh_token")
-    expires_in = refreshed.get("expires_in")
-    new_expiry = None
-    if expires_in:
-        new_expiry = datetime.fromtimestamp(
-            _now().timestamp() + int(expires_in), UTC
-        )
-
-    account["access_token_enc"] = encrypt_secret(new_token)
-    if new_refresh:
-        account["refresh_token_enc"] = encrypt_secret(new_refresh)
-    if new_expiry:
-        account["token_expires_at"] = new_expiry
-    account["status"] = "active"
-
-    if settings.is_persistent and AsyncSessionLocal is not None:
-        async with AsyncSessionLocal() as session:
-            await session.execute(
-                text(
-                    """
-                    UPDATE pamasmma_social_accounts
-                    SET access_token_enc = :access_token_enc,
-                        refresh_token_enc = :refresh_token_enc,
-                        token_expires_at = :token_expires_at,
-                        status = 'active',
-                        updated_at = now()
-                    WHERE id = :id
-                    """
-                ),
-                {
-                    "id": account["id"],
-                    "access_token_enc": account["access_token_enc"],
-                    "refresh_token_enc": account.get("refresh_token_enc"),
-                    "token_expires_at": account.get("token_expires_at"),
-                },
-            )
-            await session.commit()
-
-    return new_token
-
-
-def _public_account(record: dict[str, Any]) -> dict[str, Any]:
-    platform = Platform(record["platform"])
-    return {
-        "id": str(record["id"]),
-        "platform": record["platform"],
-        "external_account_id": record["external_account_id"],
-        "display_name": record.get("display_name"),
-        "status": record.get("status", "active"),
-        "scopes": record.get("scopes", []),
-        "capabilities": _capabilities(platform),
-    }
-
-
-async def create_account(
-    user_id: str,
-    platform: Platform,
-    token_data: dict[str, Any],
-    external_account_id: str | None = None,
-    display_name: str | None = None,
-) -> dict[str, Any]:
-    access = _token_value(token_data, "access_token", "token")
-    if not access:
-        raise ValueError("OAuth response did not contain an access token.")
-
-    refresh = _token_value(token_data, "refresh_token")
-    expires_in = token_data.get("expires_in")
-    expiry = None
-    if expires_in:
-        expiry = datetime.fromtimestamp(_now().timestamp() + int(expires_in), UTC)
-
-    external_id = external_account_id or _token_value(
-        token_data, "user_id", "id", "sub"
-    )
-    if not external_id:
-        raise ValueError("An external account id is required for this provider.")
-
-    raw_scope = token_data.get("scope", "")
-    if isinstance(raw_scope, list):
-        scopes = [str(item).strip() for item in raw_scope if str(item).strip()]
-    else:
-        scopes = [
-            item.strip()
-            for item in str(raw_scope).replace(",", " ").split()
-            if item.strip()
-        ]
-    record = {
-        "id": uuid.uuid4(),
-        "user_id": user_id,
-        "platform": platform.value,
-        "external_account_id": external_id,
-        "display_name": display_name
-        or token_data.get("name")
-        or token_data.get("username"),
-        "access_token_enc": encrypt_secret(access),
-        "refresh_token_enc": encrypt_secret(refresh) if refresh else None,
-        "token_expires_at": expiry,
-        "scopes": scopes,
-        "metadata": token_data.get("metadata", {}),
-        "status": "active",
-        "created_at": _now(),
-        "updated_at": _now(),
-    }
-
-    if not settings.is_persistent:
-        memory_store.social_accounts[:] = [
-            account
-            for account in memory_store.social_accounts
-            if not (
-                account["user_id"] == user_id
-                and account["platform"] == platform.value
-                and account["external_account_id"] == external_id
-            )
-        ]
-        memory_store.social_accounts.append(record)
-        return _public_account(record)
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        await session.execute(
-            text(
-                """
-                INSERT INTO pamasmma_social_accounts
-                (
-                    id, user_id, platform, external_account_id, display_name,
-                    access_token_enc, refresh_token_enc, token_expires_at,
-                    scopes, metadata, status
-                )
-                VALUES
-                (
-                    :id, :user_id, :platform, :external_account_id, :display_name,
-                    :access_token_enc, :refresh_token_enc, :token_expires_at,
-                    :scopes, :metadata, :status
-                )
-                ON CONFLICT (user_id, platform, external_account_id)
-                DO UPDATE SET
-                    display_name = EXCLUDED.display_name,
-                    access_token_enc = EXCLUDED.access_token_enc,
-                    refresh_token_enc = EXCLUDED.refresh_token_enc,
-                    token_expires_at = EXCLUDED.token_expires_at,
-                    scopes = EXCLUDED.scopes,
-                    metadata = EXCLUDED.metadata,
-                    status = 'active',
-                    updated_at = now()
-                """
-            ),
-            record,
-        )
-        await session.commit()
-
-    return _public_account(record)
-
-
-async def list_accounts(user_id: str) -> list[dict[str, Any]]:
-    if not settings.is_persistent:
-        return [
-            _public_account(account)
-            for account in memory_store.social_accounts
-            if account["user_id"] == user_id
-        ]
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            text(
-                """
-                SELECT id, platform, external_account_id, display_name,
-                       status, scopes
-                FROM pamasmma_social_accounts
-                WHERE user_id = :user_id
-                ORDER BY created_at DESC
-                """
-            ),
-            {"user_id": user_id},
-        )
-        rows = result.mappings().all()
-
-    return [
-        {
-            "id": str(row["id"]),
-            "platform": row["platform"],
-            "external_account_id": row["external_account_id"],
-            "display_name": row["display_name"],
-            "status": row["status"],
-            "scopes": row["scopes"] or [],
-            "capabilities": _capabilities(Platform(row["platform"])),
-        }
-        for row in rows
-    ]
-
-
-async def get_account(user_id: str, account_id: str) -> dict[str, Any] | None:
-    if not settings.is_persistent:
-        return next(
-            (
-                account
-                for account in memory_store.social_accounts
-                if str(account["id"]) == account_id
-                and account["user_id"] == user_id
-            ),
-            None,
-        )
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            text(
-                """
-                SELECT *
-                FROM pamasmma_social_accounts
-                WHERE id = :id AND user_id = :user_id
-                """
-            ),
-            {"id": account_id, "user_id": user_id},
-        )
-        row = result.mappings().first()
-
-    return dict(row) if row else None
-
-
-async def delete_account(user_id: str, account_id: str) -> bool:
-    account = await get_account(user_id, account_id)
-    if not account:
-        return False
-
-    if not settings.is_persistent:
-        memory_store.social_accounts[:] = [
-            item
-            for item in memory_store.social_accounts
-            if str(item["id"]) != account_id
-        ]
-        return True
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        await session.execute(
-            text(
-                """
-                DELETE FROM pamasmma_social_accounts
-                WHERE id = :id AND user_id = :user_id
-                """
-            ),
-            {"id": account_id, "user_id": user_id},
-        )
-        await session.commit()
-
-    return True
-
-
-async def _persist_post(post: dict[str, Any]) -> None:
-    if not settings.is_persistent:
-        memory_store.social_posts.append(post)
-        return
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        await session.execute(
-            text(
-                """
-                INSERT INTO pamasmma_social_posts
-                (
-                    id, account_id, platform_post_id, status, content,
-                    scheduled_at, published_at, metrics, error
-                )
-                VALUES
-                (
-                    :id, :account_id, :platform_post_id, :status, :content,
-                    :scheduled_at, :published_at, :metrics, :error
-                )
-                """
-            ),
-            post,
-        )
-        await session.commit()
-
-
-async def publish_now(
-    user_id: str,
-    command: PublishCommand,
-) -> dict[str, Any]:
-    account = await get_account(user_id, command.account_id)
-    if not account:
-        raise ValueError("Social account not found.")
-
-    platform = Platform(account["platform"])
-    provider = get_provider(platform)
-    result = await provider.publish(
-        await _access_token_for(account),
-        command,
-        account["external_account_id"],
-    )
-    post = {
-        "id": uuid.uuid4(),
-        "account_id": account["id"],
-        "platform_post_id": _token_value(result, "id", "post_id", "uri"),
-        "status": "published",
-        "content": command.model_dump(mode="json"),
-        "scheduled_at": None,
-        "published_at": _now(),
-        "metrics": {},
-        "error": None,
-        "created_at": _now(),
-    }
-    await _persist_post(post)
-    return {
-        "status": "published",
-        "post_id": str(post["id"]),
-        "platform_post_id": post["platform_post_id"],
-        "provider_response": result,
-    }
-
-
-async def queue_post(
-    user_id: str,
-    command: PublishCommand,
-    scheduled_at: datetime,
-) -> dict[str, Any]:
-    account = await get_account(user_id, command.account_id)
-    if not account:
-        raise ValueError("Social account not found.")
-
-    post = {
-        "id": uuid.uuid4(),
-        "account_id": account["id"],
-        "platform_post_id": None,
-        "status": "queued",
-        "content": command.model_dump(mode="json"),
-        "scheduled_at": scheduled_at,
-        "published_at": None,
-        "metrics": {},
-        "error": None,
-        "created_at": _now(),
-    }
-    await _persist_post(post)
-    return {
-        "status": "queued",
-        "post_id": str(post["id"]),
-        "scheduled_at": scheduled_at.isoformat(),
-    }
-
-
-async def process_due_posts() -> int:
-    if not settings.is_persistent:
-        now = _now()
-        due = [
-            post
-            for post in memory_store.social_posts
-            if post["status"] in {"queued", "processing"}
-            and (
-                (
-                    post.get("next_attempt_at") is None
-                    and post.get("scheduled_at")
-                    and post["scheduled_at"] <= now
-                )
-                or (post.get("next_attempt_at") and post["next_attempt_at"] <= now)
-                or (
-                    post["status"] == "processing"
-                    and post.get("lease_expires_at")
-                    and post["lease_expires_at"] <= now
-                )
-            )
-        ]
-    else:
-        assert AsyncSessionLocal is not None
-        async with AsyncSessionLocal() as session:
-            # Recover deliveries whose worker lease expired, then atomically
-            # claim due work with SKIP LOCKED so multiple workers do not race.
-            await session.execute(
-                text(
-                    """
-                    UPDATE pamasmma_social_posts
-                    SET status = 'queued',
-                        lease_expires_at = NULL
-                    WHERE status = 'processing'
-                      AND lease_expires_at <= now()
-                    """
-                )
-            )
-            result = await session.execute(
-                text(
-                    """
-                    WITH claim AS (
-                        SELECT id
-                        FROM pamasmma_social_posts
-                        WHERE status = 'queued'
-                          AND (
-                              (next_attempt_at IS NULL AND scheduled_at <= now())
-                              OR next_attempt_at <= now()
-                          )
-                        ORDER BY COALESCE(next_attempt_at, scheduled_at), created_at
-                        FOR UPDATE SKIP LOCKED
-                        LIMIT 50
-                    )
-                    UPDATE pamasmma_social_posts AS p
-                    SET status = 'processing',
-                        delivery_attempts = p.delivery_attempts + 1,
-                        last_attempt_at = now(),
-                        lease_expires_at = now() + make_interval(
-                            secs => :lease_seconds
-                        )
-                    FROM claim
-                    WHERE p.id = claim.id
-                    RETURNING p.*
-                    """
-                ),
-                {"lease_seconds": settings.social_delivery_lease_seconds},
-            )
-            due = [dict(row) for row in result.mappings().all()]
-            await session.commit()
-
-    processed = 0
-    for post in due:
-        if not settings.is_persistent:
-            attempt = int(post.get("delivery_attempts") or 0) + 1
-            post["status"] = "processing"
-            post["delivery_attempts"] = attempt
-            post["last_attempt_at"] = _now()
-            post["lease_expires_at"] = (
-                _now() + timedelta(seconds=settings.social_delivery_lease_seconds)
-            )
-        try:
-            if settings.is_persistent:
-                assert AsyncSessionLocal is not None
-                async with AsyncSessionLocal() as session:
-                    result = await session.execute(
-                        text(
-                            """
-                            SELECT a.*, p.content
-                            FROM pamasmma_social_accounts AS a
-                            JOIN pamasmma_social_posts AS p
-                              ON p.account_id = a.id
-                            WHERE p.id = :post_id
-                            """
-                        ),
-                        {"post_id": post["id"]},
-                    )
-                    row = result.mappings().first()
-                account = dict(row) if row else None
-            else:
-                account = next(
-                    (
-                        item
-                        for item in memory_store.social_accounts
-                        if item["id"] == post["account_id"]
-                    ),
-                    None,
-                )
-
-            if not account:
-                raise ValueError("Social account for scheduled post no longer exists.")
-
-            command = PublishCommand.model_validate(post["content"])
-            result = await get_provider(Platform(account["platform"])).publish(
-                await _access_token_for(account),
-                command,
-                account["external_account_id"],
-            )
-            platform_post_id = _token_value(result, "id", "post_id", "uri")
-
-            if settings.is_persistent:
-                assert AsyncSessionLocal is not None
-                async with AsyncSessionLocal() as session:
-                    await session.execute(
-                        text(
-                            """
-                            UPDATE pamasmma_social_posts
-                            SET status = 'published',
-                                platform_post_id = :platform_post_id,
-                                published_at = now(),
-                                next_attempt_at = NULL,
-                                lease_expires_at = NULL,
-                                error = NULL
-                            WHERE id = :id AND status = 'processing'
-                            """
-                        ),
-                        {"platform_post_id": platform_post_id, "id": post["id"]},
-                    )
-                    await session.commit()
-            else:
-                post.update(
-                    {
-                        "status": "published",
-                        "platform_post_id": platform_post_id,
-                        "published_at": _now(),
-                        "next_attempt_at": None,
-                        "lease_expires_at": None,
-                        "error": None,
-                    }
-                )
-
-            processed += 1
-        except Exception as exc:
-            attempts = int(post.get("delivery_attempts") or 0)
-            retryable = _is_retryable_delivery_error(exc)
-            can_retry = retryable and attempts < settings.social_delivery_max_attempts
-            if can_retry:
-                retry_at = _now() + timedelta(seconds=_retry_delay_seconds(attempts))
-                if settings.is_persistent:
-                    assert AsyncSessionLocal is not None
-                    async with AsyncSessionLocal() as session:
-                        await session.execute(
-                            text(
-                                """
-                                UPDATE pamasmma_social_posts
-                                SET status = 'queued',
-                                    next_attempt_at = :next_attempt_at,
-                                    lease_expires_at = NULL,
-                                    error = :error
-                                WHERE id = :id
-                                  AND status = 'processing'
-                                """
-                            ),
-                            {
-                                "next_attempt_at": retry_at,
-                                "error": str(exc)[:2000],
-                                "id": post["id"],
-                            },
-                        )
-                        await session.commit()
-                else:
-                    post.update(
-                        {
-                            "status": "queued",
-                            "next_attempt_at": retry_at,
-                            "lease_expires_at": None,
-                            "error": str(exc)[:2000],
-                        }
-                    )
-            else:
-                if settings.is_persistent:
-                    assert AsyncSessionLocal is not None
-                    async with AsyncSessionLocal() as session:
-                        await session.execute(
-                            text(
-                                """
-                                UPDATE pamasmma_social_posts
-                                SET status = 'failed',
-                                    next_attempt_at = NULL,
-                                    lease_expires_at = NULL,
-                                    error = :error
-                                WHERE id = :id
-                                  AND status = 'processing'
-                                """
-                            ),
-                            {"error": str(exc)[:2000], "id": post["id"]},
-                        )
-                        await session.commit()
-                else:
-                    post.update(
-                        {
-                            "status": "failed",
-                            "next_attempt_at": None,
-                            "lease_expires_at": None,
-                            "error": str(exc)[:2000],
-                        }
-                    )
-
-    return processed
-
-
-def classify_engagement(
-    text_value: str | None,
-) -> tuple[str, str, str]:
-    value = (text_value or "").lower()
-
-    if any(
-        phrase in value
-        for phrase in (
-            "price",
-            "cost",
-            "buy",
-            "order",
-            "how much",
-        )
-    ):
-        return "lead", "neutral", "high"
-
-    if any(
-        phrase in value
-        for phrase in (
-            "refund",
-            "charged",
-            "broken",
-            "complaint",
-            "angry",
-            "scam",
-            "problem",
-        )
-    ):
-        return "complaint", "negative", "urgent"
-
-    if any(
-        phrase in value
-        for phrase in (
-            "love",
-            "great",
-            "amazing",
-            "thanks",
-            "beautiful",
-        )
-    ):
-        return "praise", "positive", "normal"
-
-    if any(
-        phrase in value
-        for phrase in (
-            "how",
-            "what",
-            "when",
-            "where",
-            "can i",
-        )
-    ):
-        return "question", "neutral", "normal"
-
-    return "conversation", "neutral", "normal"
-
-
-async def sync_engagement(
-    user_id: str,
-    account_id: str,
-) -> dict[str, Any]:
-    account = await get_account(user_id, account_id)
-    if not account:
-        raise ValueError("Social account not found.")
-
-    provider = get_provider(Platform(account["platform"]))
-    data = await provider.list_engagement(
-        await _access_token_for(account),
-        account["external_account_id"],
-    )
-    raw_items = data.get("items") or data.get("data") or []
-
-    created: list[dict[str, Any]] = []
-    for item in raw_items:
-        item_id = str(
-            item.get("id")
-            or item.get("comment_id")
-            or item.get("tweet_id")
-            or ""
-        )
-        if not item_id:
-            continue
-
-        snippet = (item.get("snippet") or {}).get("topLevelComment") or {}
-        snippet_data = snippet.get("snippet") or {}
-        text_value = (
-            item.get("text")
-            or item.get("message")
-            or snippet_data.get("textOriginal")
-        )
-        intent, sentiment, priority = classify_engagement(text_value)
-        record = {
-            "id": uuid.uuid4(),
-            "account_id": account["id"],
-            "item_id": item_id,
-            "kind": "comment_or_mention",
-            "author_name": (
-                item.get("author_name")
-                or (item.get("from") or {}).get("name")
-            ),
-            "text": text_value,
-            "intent": intent,
-            "sentiment": sentiment,
-            "priority": priority,
-            "responded_at": None,
-            "metadata": item,
-            "created_at": _now(),
-        }
-
-        if settings.is_persistent:
-            assert AsyncSessionLocal is not None
-            async with AsyncSessionLocal() as session:
-                await session.execute(
-                    text(
-                        """
-                        INSERT INTO pamasmma_social_engagement
-                        (
-                            id, account_id, item_id, kind, author_name,
-                            text, intent, sentiment, priority, metadata
-                        )
-                        VALUES
-                        (
-                            :id, :account_id, :item_id, :kind, :author_name,
-                            :text, :intent, :sentiment, :priority, :metadata
-                        )
-                        ON CONFLICT DO NOTHING
-                        """
-                    ),
-                    record,
-                )
-                await session.commit()
-        else:
-            memory_store.social_engagement.append(record)
-
-        created.append(
-            {
-                "id": str(record["id"]),
-                "item_id": item_id,
-                "intent": intent,
-                "sentiment": sentiment,
-                "priority": priority,
-                "text": text_value,
-            }
-        )
-
-    if created:
-        from app.embeddings.service import store_memory
-
-        summary_parts = []
-        for item in created[:25]:
-            summary_parts.append(
-                f"- {item['intent']}/{item['sentiment']}/{item['priority']}: "
-                f"{item['text'] or ''}"
-            )
-
-        await store_memory(
-            user_id=user_id,
-            system_id="S2",
-            content=(
-                f"Social engagement sync for {account['platform']} "
-                f"({account['external_account_id']})\n"
-                + "\n".join(summary_parts)[:8000]
-            ),
-            metadata={
-                "memory_type": "social_outcome",
-                "importance": 0.7,
-                "reliability": 0.8,
-                "platform": account["platform"],
-                "engagement_count": len(created),
-            },
-        )
-
-    return {"count": len(created), "items": created}
-
-
-async def reply_to_engagement(
-    user_id: str,
-    command: ReplyCommand,
-) -> dict[str, Any]:
-    account = await get_account(user_id, command.account_id)
-    if not account:
-        raise ValueError("Social account not found.")
-
-    command = command.model_copy(
-        update={
-            "external_account_id": account["external_account_id"],
-        }
-    )
-    result = await get_provider(Platform(account["platform"])).reply(
-        await _access_token_for(account),
-        command,
-    )
-    return {"status": "replied", "provider_response": result}
-
-
-async def list_engagement(
-    user_id: str,
-    limit: int = 100,
-) -> list[dict[str, Any]]:
-    if not settings.is_persistent:
-        account_ids = {
-            account["id"]
-            for account in memory_store.social_accounts
-            if account["user_id"] == user_id
-        }
-        memory_rows = [
-            entry
-            for entry in reversed(memory_store.social_engagement)
-            if entry["account_id"] in account_ids
-        ][:limit]
-        return [
-            {
-                key: (
-                    str(value)
-                    if key in {"id", "account_id"}
-                    else (
-                        value.isoformat()
-                        if hasattr(value, "isoformat")
-                        else value
-                    )
-                )
-                for key, value in entry.items()
-            }
-            for entry in memory_rows
-        ]
-
-    assert AsyncSessionLocal is not None
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            text(
-                """
-                SELECT e.*, a.platform
-                FROM pamasmma_social_engagement AS e
-                JOIN pamasmma_social_accounts AS a
-                  ON a.id = e.account_id
-                WHERE a.user_id = :user_id
-                ORDER BY e.created_at DESC
-                LIMIT :limit
-                """
-            ),
-            {"user_id": user_id, "limit": limit},
-        )
-        db_rows = result.mappings().all()
-
-    return [
-        {
-            key: (
-                str(value)
-                if key in {"id", "account_id"}
-                else (
-                    value.isoformat()
-                    if hasattr(value, "isoformat")
-                    else value
-                )
-            )
-            for key, value in dict(row).items()
-        }
-        for row in db_rows
-    ]
-
-
-async def plan_campaign(
-    user_id: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    account = await get_account(user_id, payload["account_id"])
-    if not account:
-        raise ValueError("Social account not found.")
-
-    campaign = {
-        "id": uuid.uuid4(),
-        "account_id": uuid.UUID(payload["account_id"]),
-        "ad_account_id": payload.get("ad_account_id"),
-        "external_campaign_id": None,
-        "name": payload["name"],
-        "objective": payload["objective"],
-        "budget": payload.get("daily_budget")
-        or payload.get("lifetime_budget"),
-        "currency": payload.get("currency", "USD"),
-        "status": "planned",
-        "config": payload,
-        "metrics": {},
-        "approved_at": None,
-        "created_at": _now(),
-    }
-
-    if not settings.is_persistent:
-        memory_store.social_campaigns.append(campaign)
-    else:
-        assert AsyncSessionLocal is not None
-        async with AsyncSessionLocal() as session:
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO pamasmma_social_campaigns
-                    (
-                        id, account_id, ad_account_id, name, objective,
-                        budget, currency, status, config, metrics
-                    )
-                    VALUES
-                    (
-                        :id, :account_id, :ad_account_id, :name, :objective,
-                        :budget, :currency, :status, :config, :metrics
-                    )
-                    """
-                ),
-                campaign,
-            )
-            await session.commit()
-
-    return {
-        "campaign_id": str(campaign["id"]),
-        "status": "planned",
-        "approval_required": True,
-    }
-
-
-async def approve_campaign(
-    user_id: str,
-    campaign_id: str,
-) -> dict[str, Any]:
-    if settings.is_persistent:
-        assert AsyncSessionLocal is not None
-        async with AsyncSessionLocal() as session:
-            db_result = await session.execute(
-                text(
-                    """
-                    SELECT c.*, a.user_id, a.platform, a.access_token_enc
-                    FROM pamasmma_social_campaigns AS c
-                    JOIN pamasmma_social_accounts AS a
-                      ON a.id = c.account_id
-                    WHERE c.id = :campaign_id
-                      AND a.user_id = :user_id
-                    """
-                ),
-                {"campaign_id": campaign_id, "user_id": user_id},
-            )
-            row = db_result.mappings().first()
-        campaign = dict(row) if row else None
-    else:
-        campaign = next(
-            (
-                item
-                for item in memory_store.social_campaigns
-                if str(item["id"]) == campaign_id
-            ),
-            None,
-        )
-        if campaign:
-            account = next(
-                (
-                    item
-                    for item in memory_store.social_accounts
-                    if item["id"] == campaign["account_id"]
-                    and item["user_id"] == user_id
-                ),
-                None,
-            )
-            if account:
-                campaign = {
-                    **campaign,
-                    "platform": account["platform"],
-                    "access_token_enc": account["access_token_enc"],
-                }
-
-    if not campaign:
-        raise ValueError("Campaign not found.")
-
-    provider = get_provider(Platform(campaign["platform"]))
-    provider.require(Capability.ADS_WRITE)
-
-    config = dict(campaign["config"])
-    config.setdefault("name", campaign["name"])
-    config.setdefault("objective", campaign["objective"])
-    config.setdefault("status", "PAUSED")
-
-    account = await get_account(user_id, str(campaign["account_id"]))
-    if not account:
-        raise ValueError("Social account not found.")
-
-    provider_result = await provider.create_campaign(
-        await _access_token_for(account),
-        campaign.get("ad_account_id") or "",
-        config,
-    )
-    external_id = _token_value(provider_result, "id", "campaign_id")
-
-    if settings.is_persistent:
-        assert AsyncSessionLocal is not None
-        async with AsyncSessionLocal() as session:
-            await session.execute(
-                text(
-                    """
-                    UPDATE pamasmma_social_campaigns
-                    SET status = 'created',
-                        external_campaign_id = :external_id,
-                        approved_at = now()
-                    WHERE id = :id
-                    """
-                ),
-                {
-                    "external_id": external_id,
-                    "id": campaign_id,
-                },
-            )
-            await session.commit()
-    else:
-        campaign.update(
-            {
-                "status": "created",
-                "external_campaign_id": external_id,
-                "approved_at": _now(),
-            }
-        )
-
-    return {
-        "status": "created",
-        "campaign_id": campaign_id,
-        "external_campaign_id": external_id,
-        "provider_response": provider_result,
-    }
-
-
-async def get_analytics(
-    user_id: str,
-    account_id: str,
-    start: str | None = None,
-    end: str | None = None,
-) -> dict[str, Any]:
-    account = await get_account(user_id, account_id)
-    if not account:
-        raise ValueError("Social account not found.")
-
-    provider = get_provider(Platform(account["platform"]))
-    result = await provider.analytics(
-        await _access_token_for(account),
-        account["external_account_id"],
-        start,
-        end,
-    )
-    return {
-        "platform": account["platform"],
-        "account_id": account_id,
-        "result": result,
-    }
-
-
-async def publish_batch(
-    user_id: str,
-    commands: list[PublishCommand],
-) -> dict[str, Any]:
-    """Publish independently; one provider failure never erases successes."""
-    results: list[dict[str, Any]] = []
-
-    for command in commands:
-        try:
-            result = await publish_now(user_id, command)
-            results.append(
-                {
-                    "account_id": command.account_id,
-                    **result,
-                    "ok": True,
-                }
-            )
-        except Exception as exc:
-            results.append(
-                {
-                    "account_id": command.account_id,
-                    "ok": False,
-                    "error": str(exc)[:2000],
-                }
-            )
-
-    return {
-        "results": results,
-        "succeeded": sum(1 for item in results if item["ok"]),
-        "failed": sum(1 for item in results if not item["ok"]),
-    }
-
-
-async def sync_all_accounts() -> dict[str, Any]:
-    """Synchronize active social accounts without crossing user boundaries."""
-    if settings.is_persistent:
-        assert AsyncSessionLocal is not None
-        async with AsyncSessionLocal() as session:
-            db_result = await session.execute(
-                text(
-                    """
-                    SELECT id::text AS id, user_id
-                    FROM pamasmma_social_accounts
-                    WHERE status = 'active'
-                    ORDER BY created_at
-                    LIMIT :limit
-                    """
-                ),
-                {"limit": settings.social_sync_batch_size},
-            )
-            account_rows = db_result.mappings().all()
-            accounts = [dict(row) for row in account_rows]
-    else:
-        accounts = [
-            {
-                "id": str(account["id"]),
-                "user_id": account["user_id"],
-            }
-            for account in memory_store.social_accounts
-            if account.get("status", "active") == "active"
-        ][: settings.social_sync_batch_size]
-
-    results: list[dict[str, Any]] = []
-    for account in accounts:
-        try:
-            sync_result = await sync_engagement(
-                account["user_id"],
-                account["id"],
-            )
-            results.append(
-                {
-                    "account_id": account["id"],
-                    "count": sync_result["count"],
-                    "ok": True,
-                }
-            )
-        except Exception as exc:
-            results.append(
-                {
-                    "account_id": account["id"],
-                    "ok": False,
-                    "error": str(exc)[:1000],
-                }
-            )
-
-    return {
-        "accounts": len(accounts),
-        "succeeded": sum(1 for item in results if item["ok"]),
-        "failed": sum(1 for item in results if not item["ok"]),
-        "results": results,
-    }
+{­r‡^Т‹­¦лH€€ђ\XШ][Ы€Щ\ќљXЩ\И›Ь€HSPTУSPHЫШЪX[Ь›ЭЭЭXњЮ\Э[K€€€‚љ[\ЬќњЫЫ‚љ[\Ьќ]ZY™њ›ЫH]][YH[\ЬќUЛ]][YK[YY[B™њ›ЫH\[™И[\Ьќ[ћB‚™њ›ЫHЬ[[Ъ[^H[\Ьќ^‚™њ›ЫH\ЫЫ™љYИ[\ЬќЩ]ЬЩ][™ЬВ™њ›ЫH\™]X\ЩH[\Ьќ\Ю[ФЩ\ЬЪ[Ы“ШШ[™њ›ЫH\њќ[ќ[YH[\ЬќY[[ЬћWЬЭЬ™B™њ›ЫH\њЩXЭ\љ]KЬћ\И[\ЬќXЬћ\ЬЩXЬ™][Ьћ\ЬЩXЬ™]™њ›ЫH\њЫШЪX[ЫЫќXЭИ[\Ьќ
+€Ш\Xљ[]K€]›Ь›K€X›\ЪЫЫ[X[™€™\PЫЫ[X[™€ЫШЪX[›ЭљY\‘\њ›Ь‹ЉB™њ›ЫH\њЫШЪX[њ›ЭљY\њЛY\\њИ[\ЬќЩ]Ь›ЭљY\‚‚њЩ][™ЬИHЩ]ЬЩ][™ЬК
+B‚‚™Y€Ы›ЭК
+HO€]][YN‚€™]\›€]][YK››ЭКUКB‚‚™Y€ЭЪЩ[—Э[YJ]N€XЭЬЭ‹[ћWK
+љЩ^\О€ЭЉHO€Э€›Ы™N‚€›Ь€Щ^H[€Щ^\О‚€[YHH]K™Щ]
+Щ^JB€Y€[YN‚€™]\›€ЭЉ[YJB€™]\›€›Ы™B‚‚™Y€ШШ\Xљ[]Y\К]›Ь›N€]›Ь›JHO€\ЭЬЭ—N‚€™]\›€ШШ\ќ[YH›Ь€Ш\[€Щ]Ь›ЭљY\Љ]›Ь›JKШ\Xљ[]Y\ЧB‚‚™Y€Ъ\ЧЬ™]ћXX›WЩ[]™\ћWЩ\њ›ЬЉ^О€^Щ\[ЫЉHO€›ЫЫ‚€Y€\Ъ[њЭ[ЩJ^ЛЫШЪX[›ЭљY\‘\њ›ЬЉN‚€™]\›€
+€^ЛЫЩH[€И›™]ЫЬљЧЩ\њ›Ь€‹њ›ЭљY\—Э[Y[Э]‹њ]WЫ[Z]YџB€Ь€^ЛњЭ]\ЧШЫЩH[€НЌKЋ_B€Ь€^ЛњЭ]\ЧШЫЩHЏHL€
+B€™]\›€\Ъ[њЭ[ЩJ^Л
+[Y[Э]\њ›Ь‹ЫЫ›™XЭ[Ы‘\њ›ЬЉJB‚‚™Y€Ь™]ћWЩ[^WЬЩXЫЫ™К][\€[ќ
+HO€[ќ‚€^Ы™[ќHX^
+][\HJB€[^HHЩ][™ЬЛњЫШЪX[Щ[]™\ћWЬ™]ћWШ\ЩWЬЩXЫЫ™И
+€
+ЉЉ™^Ы™[ќ
+B€™]\›€[ќ
+Z[Љ[^KНЊ
+JB‚‚\Ю[ИY€ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ€XЭЬЭ‹[ћWJHO€ЭЋ‚€€€”™]\›€H\ШX›HЪЩ[€[™™Yњ™\Ъ]ЪЬќH™Y›Ь™H^\ћHЪ[€ЬЬЪX›K€€€‚€ЪЩ[€HXЬћ\ЬЩXЬ™]
+XШЫЭ[ќИXШЩ\ЬЧЭЪЩ[—Щ[И—JB€^\™\ЧШ]HXШЫЭ[ќ™Щ]
+ќЪЩ[—Щ^\™\ЧШ]ЉB€™Yњ™\ЪЩ[ИHXШЫЭ[ќ™Щ]
+њ™Yњ™\ЪЭЪЩ[—Щ[ИЉB€Y€›Э^\™\ЧШ]Ь€›Э™Yњ™\ЪЩ[О‚€™]\›€ЪЩ[‚€Y€^\™\ЧШ]€Ы›ЭК
+H
+И[YY[JЩXЫЫ™ПLLЊ
+N‚€™]\›€ЪЩ[‚‚€›ЭљY\€HЩ]Ь›ЭљY\Љ]›Ь›JXШЫЭ[ќИњ]›Ь›H—JJB€ћN‚€™Yњ™\ЪYH]ШZ]›ЭљY\‹њ™Yњ™\ЪЭЪЩ[ЉXЬћ\ЬЩXЬ™]
+™Yњ™\ЪЩ[КJB€^Щ\ЫШЪX[›ЭљY\‘\њ›ЬЋ‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ[™\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™N‚€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€СUЭ]\ИH	Ь™X]]Ь™\]Z\™Y	Л\]YШ]H›ЭК
+B€ТT‘HYHљY€€€‚€
+K€ИљYЋ€XШЫЭ[ќИљY—_K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€XШЫЭ[ќИњЭ]\И—HHњ™X]]Ь™\]Z\™Y‚€Z\ЩB‚€™]ЧЭЪЩ[€HЭЪЩ[—Э[YJ™Yњ™\ЪYXШЩ\ЬЧЭЪЩ[€‹ќЪЩ[€ЉB€Y€›Э™]ЧЭЪЩ[Ћ‚€Z\ЩH[YQ\њ›ЬЉ”›ЭљY\€™Yњ™\Ъ™\ЬЫњЩHY›ЭЫЫќZ[€[€XШЩ\ЬИЪЩ[‹€ЉB‚€™]ЧЬ™Yњ™\ЪHЭЪЩ[—Э[YJ™Yњ™\ЪYњ™Yњ™\ЪЭЪЩ[€ЉB€^\™\ЧЪ[€H™Yњ™\ЪY™Щ]
+™^\™\ЧЪ[€ЉB€™]ЧЩ^\ћHH›Ы™B€Y€^\™\ЧЪ[Ћ‚€™]ЧЩ^\ћHH]][YK™њ›Ы][Y\Э[\
+€Ы›ЭК
+Kќ[Y\Э[\
+
+H
+И[ќ
+^\™\ЧЪ[ЉKUВ€
+B‚€XШЫЭ[ќИXШЩ\ЬЧЭЪЩ[—Щ[И—HH[Ьћ\ЬЩXЬ™]
+™]ЧЭЪЩ[ЉB€Y€™]ЧЬ™Yњ™\Ъ‚€XШЫЭ[ќИњ™Yњ™\ЪЭЪЩ[—Щ[И—HH[Ьћ\ЬЩXЬ™]
+™]ЧЬ™Yњ™\Ъ
+B€Y€™]ЧЩ^\ћN‚€XШЫЭ[ќИќЪЩ[—Щ^\™\ЧШ]—HH™]ЧЩ^\ћB€XШЫЭ[ќИњЭ]\И—HHXЭ]™H‚‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ[™\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™N‚€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€СUXШЩ\ЬЧЭЪЩ[—Щ[ИHXШЩ\ЬЧЭЪЩ[—Щ[Л€™Yњ™\ЪЭЪЩ[—Щ[ИHњ™Yњ™\ЪЭЪЩ[—Щ[Л€ЪЩ[—Щ^\™\ЧШ]HќЪЩ[—Щ^\™\ЧШ]€Э]\ИH	ШXЭ]™IЛ€\]YШ]H›ЭК
+B€ТT‘HYHљY€€€‚€
+K€В€љYЋ€XШЫЭ[ќИљY—K€XШЩ\ЬЧЭЪЩ[—Щ[ИЋ€XШЫЭ[ќИXШЩ\ЬЧЭЪЩ[—Щ[И—K€њ™Yњ™\ЪЭЪЩ[—Щ[ИЋ€XШЫЭ[ќ™Щ]
+њ™Yњ™\ЪЭЪЩ[—Щ[ИЉK€ќЪЩ[—Щ^\™\ЧШ]Ћ€XШЫЭ[ќ™Щ]
+ќЪЩ[—Щ^\™\ЧШ]ЉK€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚€™]\›€™]ЧЭЪЩ[‚‚‚™Y€ЬX›XЧШXШЫЭ[ќ
+™XЫЬ™€XЭЬЭ‹[ћWJHO€XЭЬЭ‹[ћWN‚€]›Ь›HH]›Ь›J™XЫЬ™Ињ]›Ь›H—JB€™]\›€В€љYЋ€ЭЉ™XЫЬ™ИљY—JK€њ]›Ь›HЋ€™XЫЬ™Ињ]›Ь›H—K€™^\›[ШXШЫЭ[ќЪYЋ€™XЫЬ™И™^\›[ШXШЫЭ[ќЪY—K€™\Ь^WЫ[YHЋ€™XЫЬ™™Щ]
+™\Ь^WЫ[YHЉK€њЭ]\ИЋ€™XЫЬ™™Щ]
+њЭ]\И‹XЭ]™HЉK€њШЫЬ\ИЋ€™XЫЬ™™Щ]
+њШЫЬ\И‹ЧJK€Ш\Xљ[]Y\ИЋ€ШШ\Xљ[]Y\К]›Ь›JK€B‚‚\Ю[ИY€Ь™X]WШXШЫЭ[ќ
+€\Щ\—ЪY€Э‹€]›Ь›N€]›Ь›K€ЪЩ[—Щ]N€XЭЬЭ‹[ћWK€^\›[ШXШЫЭ[ќЪY€Э€›Ы™HH›Ы™K€\Ь^WЫ[YN€Э€›Ы™HH›Ы™KЉHO€XЭЬЭ‹[ћWN‚€XШЩ\ЬИHЭЪЩ[—Э[YJЪЩ[—Щ]KXШЩ\ЬЧЭЪЩ[€‹ќЪЩ[€ЉB€Y€›ЭXШЩ\ЬО‚€Z\ЩH[YQ\њ›ЬЉ“Р]]™\ЬЫњЩHY›ЭЫЫќZ[€[€XШЩ\ЬИЪЩ[‹€ЉB‚€™Yњ™\ЪHЭЪЩ[—Э[YJЪЩ[—Щ]Kњ™Yњ™\ЪЭЪЩ[€ЉB€^\™\ЧЪ[€HЪЩ[—Щ]K™Щ]
+™^\™\ЧЪ[€ЉB€^\ћHH›Ы™B€Y€^\™\ЧЪ[Ћ‚€^\ћHH]][YK™њ›Ы][Y\Э[\
+Ы›ЭК
+Kќ[Y\Э[\
+
+H
+И[ќ
+^\™\ЧЪ[ЉKUКB‚€^\›[ЪYH^\›[ШXШЫЭ[ќЪYЬ€ЭЪЩ[—Э[YJ€ЪЩ[—Щ]Kќ\Щ\—ЪY‹љY‹њЭX€‚€
+B€Y€›Э^\›[ЪY‚€Z\ЩH[YQ\њ›ЬЉђ[€^\›[XШЫЭ[ќY\И™\]Z\™Y›Ь€\И›ЭљY\‹€ЉB‚€]ЧЬШЫЬHHЪЩ[—Щ]K™Щ]
+њШЫЬH‹€ЉB€Y€\Ъ[њЭ[ЩJ]ЧЬШЫЬK\Э
+N‚€ШЫЬ\ИHЬЭЉ][JKњЭљ\
+
+H›Ь€][H[€]ЧЬШЫЬHY€ЭЉ][JKњЭљ\
+
+WB€[ЩN‚€ШЫЬ\ИHВ€][KњЭљ\
+
+B€›Ь€][H[€ЭЉ]ЧЬШЫЬJKњ™\XЩJ‹‹€ЉKњЬ]
+
+B€Y€][KњЭљ\
+
+B€B€™XЫЬ™HВ€љYЋ€]ZYќ]ZY
+
+K€ќ\Щ\—ЪYЋ€\Щ\—ЪY€њ]›Ь›HЋ€]›Ь›Kќ[YK€™^\›[ШXШЫЭ[ќЪYЋ€^\›[ЪY€™\Ь^WЫ[YHЋ€\Ь^WЫ[YB€Ь€ЪЩ[—Щ]K™Щ]
+›[YHЉB€Ь€ЪЩ[—Щ]K™Щ]
+ќ\Щ\›[YHЉK€XШЩ\ЬЧЭЪЩ[—Щ[ИЋ€[Ьћ\ЬЩXЬ™]
+XШЩ\ЬКK€њ™Yњ™\ЪЭЪЩ[—Щ[ИЋ€[Ьћ\ЬЩXЬ™]
+™Yњ™\Ъ
+HY€™Yњ™\Ъ[ЩH›Ы™K€ќЪЩ[—Щ^\™\ЧШ]Ћ€^\ћK€њШЫЬ\ИЋ€ШЫЬ\Л€›Y]Y]HЋ€ЪЩ[—Щ]K™Щ]
+›Y]Y]H‹ЯJK€њЭ]\ИЋ€XЭ]™H‹€Ь™X]YШ]Ћ€Ы›ЭК
+K€ќ\]YШ]Ћ€Ы›ЭК
+K€B‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќЦО—HHВ€XШЫЭ[ќ€›Ь€XШЫЭ[ќ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€›Э
+€XШЫЭ[ќИќ\Щ\—ЪY—HOH\Щ\—ЪY€[™XШЫЭ[ќИњ]›Ь›H—HOH]›Ь›Kќ[YB€[™XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—HOH^\›[ЪY€
+B€B€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќЛ\[™
+™XЫЬ™
+B€™]\›€ЬX›XЧШXШЫЭ[ќ
+™XЫЬ™
+B‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€S”СT•S•И[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€
+€Y\Щ\—ЪY]›Ь›K^\›[ШXШЫЭ[ќЪY\Ь^WЫ[YK€XШЩ\ЬЧЭЪЩ[—Щ[Л™Yњ™\ЪЭЪЩ[—Щ[ЛЪЩ[—Щ^\™\ЧШ]€ШЫЬ\ЛY]Y]KЭ]\В€
+B€ђSQTВ€
+€љYќ\Щ\—ЪYњ]›Ь›K™^\›[ШXШЫЭ[ќЪY™\Ь^WЫ[YK€XШЩ\ЬЧЭЪЩ[—Щ[Лњ™Yњ™\ЪЭЪЩ[—Щ[ЛќЪЩ[—Щ^\™\ЧШ]€РTХ
+њШЫЬ\ИTИњЫЫЉKРTХ
+›Y]Y]HTИњЫЫЉKњЭ]\В€
+B€У€УУ‘“PХ
+\Щ\—ЪY]›Ь›K^\›[ШXШЫЭ[ќЪY
+B€ИTUHСU€\Ь^WЫ[YHHVУQQ™\Ь^WЫ[YK€XШЩ\ЬЧЭЪЩ[—Щ[ИHVУQQXШЩ\ЬЧЭЪЩ[—Щ[Л€™Yњ™\ЪЭЪЩ[—Щ[ИHVУQQњ™Yњ™\ЪЭЪЩ[—Щ[Л€ЪЩ[—Щ^\™\ЧШ]HVУQQќЪЩ[—Щ^\™\ЧШ]€ШЫЬ\ИHVУQQњШЫЬ\Л€Y]Y]HHVУQQ›Y]Y]K€Э]\ИH	ШXЭ]™IЛ€\]YШ]H›ЭК
+B€€€‚€
+K€В€
+Љњ™XЫЬ™€њШЫЬ\ИЋ€њЫЫ‹™[\КШЫЬ\КK€›Y]Y]HЋ€њЫЫ‹™[\К™XЫЬ™И›Y]Y]H—JK€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚€™]\›€ЬX›XЧШXШЫЭ[ќ
+™XЫЬ™
+B‚‚\Ю[ИY€\ЭШXШЫЭ[ќК\Щ\—ЪY€ЭЉHO€\ЭЩXЭЬЭ‹[ћWWN‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€™]\›€В€ЬX›XЧШXШЫЭ[ќ
+XШЫЭ[ќ
+B€›Ь€XШЫЭ[ќ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€XШЫЭ[ќИќ\Щ\—ЪY—HOH\Щ\—ЪY€B‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХY]›Ь›K^\›[ШXШЫЭ[ќЪY\Ь^WЫ[YK€Э]\ЛШЫЬ\В€”“УH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€ТT‘H\Щ\—ЪYHќ\Щ\—ЪY€Ф‘T€–HЬ™X]YШ]TРВ€€€‚€
+K€Иќ\Щ\—ЪYЋ€\Щ\—ЪYK€
+B€›ЭЬИH™\Э[›X\[™ЬК
+K[
+
+B‚€™]\›€В€В€љYЋ€ЭЉ›ЭЦИљY—JK€њ]›Ь›HЋ€›ЭЦИњ]›Ь›H—K€™^\›[ШXШЫЭ[ќЪYЋ€›ЭЦИ™^\›[ШXШЫЭ[ќЪY—K€™\Ь^WЫ[YHЋ€›ЭЦИ™\Ь^WЫ[YH—K€њЭ]\ИЋ€›ЭЦИњЭ]\И—K€њШЫЬ\ИЋ€›ЭЦИњШЫЬ\И—HЬ€ЧK€Ш\Xљ[]Y\ИЋ€ШШ\Xљ[]Y\К]›Ь›J›ЭЦИњ]›Ь›H—JJK€B€›Ь€›ЭИ[€›ЭЬВ€B‚‚\Ю[ИY€Щ]ШXШЫЭ[ќ
+\Щ\—ЪY€Э‹XШЫЭ[ќЪY€ЭЉHO€XЭЬЭ‹[ћWH›Ы™N‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€™]\›€™^
+€
+€XШЫЭ[ќ€›Ь€XШЫЭ[ќ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€ЭЉXШЫЭ[ќИљY—JHOHXШЫЭ[ќЪY€[™XШЫЭ[ќИќ\Щ\—ЪY—HOH\Щ\—ЪY€
+K€›Ы™K€
+B‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХ
+‚€”“УH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€ТT‘HYHљYS‘\Щ\—ЪYHќ\Щ\—ЪY€€€‚€
+K€ИљYЋ€XШЫЭ[ќЪYќ\Щ\—ЪYЋ€\Щ\—ЪYK€
+B€›ЭИH™\Э[›X\[™ЬК
+K™љ\њЭ
+
+B‚€™]\›€XЭ
+›ЭКHY€›ЭИ[ЩH›Ы™B‚‚\Ю[ИY€[]WШXШЫЭ[ќ
+\Щ\—ЪY€Э‹XШЫЭ[ќЪY€ЭЉHO€›ЫЫ‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYXШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€™]\›€[ЩB‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќЦО—HHВ€][B€›Ь€][H[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€ЭЉ][VИљY—JHOHXШЫЭ[ќЪY€B€™]\›€ќYB‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€SUH”“УH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€ТT‘HYHљYS‘\Щ\—ЪYHќ\Щ\—ЪY€€€‚€
+K€ИљYЋ€XШЫЭ[ќЪYќ\Щ\—ЪYЋ€\Щ\—ЪYK€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚€™]\›€ќYB‚‚\Ю[ИY€Ь\њЪ\ЭЬЬЭ
+ЬЭ€XЭЬЭ‹[ћWJHO€›Ы™N‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€Y[[ЬћWЬЭЬ™KњЫШЪX[ЬЬЭЛ\[™
+ЬЭ
+B€™]\›‚‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€S”СT•S•И[X\Ы[XWЬЫШЪX[ЬЬЭВ€
+€YXШЫЭ[ќЪY]›Ь›WЬЬЭЪYЭ]\ЛЫЫќ[ќ€ШЪY[YШ]X›\ЪYШ]Y]љXЬЛ\њ›Ь‚€
+B€ђSQTВ€
+€љYXШЫЭ[ќЪYњ]›Ь›WЬЬЭЪYњЭ]\Л€РTХ
+ЫЫќ[ќTИњЫЫЉKњШЪY[YШ]њX›\ЪYШ]€РTХ
+›Y]љXЬИTИњЫЫЉK™\њ›Ь‚€
+B€€€‚€
+K€В€
+ЉњЬЭ€ЫЫќ[ќЋ€њЫЫ‹™[\КЬЭИЫЫќ[ќ—JK€›Y]љXЬИЋ€њЫЫ‹™[\КЬЭИ›Y]љXЬИ—JK€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚‚\Ю[ИY€X›\ЪЫ›ЭК€\Щ\—ЪY€Э‹€ЫЫ[X[™€X›\ЪЫЫ[X[™ЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYЫЫ[X[™XШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€]›Ь›HH]›Ь›JXШЫЭ[ќИњ]›Ь›H—JB€›ЭљY\€HЩ]Ь›ЭљY\Љ]›Ь›JB€™\Э[H]ШZ]›ЭљY\‹њX›\Ъ
+€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€ЫЫ[X[™€XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—K€
+B€ЬЭHВ€љYЋ€]ZYќ]ZY
+
+K€XШЫЭ[ќЪYЋ€XШЫЭ[ќИљY—K€њ]›Ь›WЬЬЭЪYЋ€ЭЪЩ[—Э[YJ™\Э[љY‹њЬЭЪY‹ќ\љHЉK€њЭ]\ИЋ€њX›\ЪY‹€ЫЫќ[ќЋ€ЫЫ[X[™›[Щ[Щ[\
+[ЩOHљњЫЫ€ЉK€њШЪY[YШ]Ћ€›Ы™K€њX›\ЪYШ]Ћ€Ы›ЭК
+K€›Y]љXЬИЋ€ЯK€™\њ›Ь€Ћ€›Ы™K€Ь™X]YШ]Ћ€Ы›ЭК
+K€B€]ШZ]Ь\њЪ\ЭЬЬЭ
+ЬЭ
+B€™]\›€В€њЭ]\ИЋ€њX›\ЪY‹€њЬЭЪYЋ€ЭЉЬЭИљY—JK€њ]›Ь›WЬЬЭЪYЋ€ЬЭИњ]›Ь›WЬЬЭЪY—K€њ›ЭљY\—Ь™\ЬЫњЩHЋ€™\Э[€B‚‚\Ю[ИY€]Y]YWЬЬЭ
+€\Щ\—ЪY€Э‹€ЫЫ[X[™€X›\ЪЫЫ[X[™€ШЪY[YШ]€]][YKЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYЫЫ[X[™XШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€ЬЭHВ€љYЋ€]ZYќ]ZY
+
+K€XШЫЭ[ќЪYЋ€XШЫЭ[ќИљY—K€њ]›Ь›WЬЬЭЪYЋ€›Ы™K€њЭ]\ИЋ€њ]Y]YY‹€ЫЫќ[ќЋ€ЫЫ[X[™›[Щ[Щ[\
+[ЩOHљњЫЫ€ЉK€њШЪY[YШ]Ћ€ШЪY[YШ]€њX›\ЪYШ]Ћ€›Ы™K€›Y]љXЬИЋ€ЯK€™\њ›Ь€Ћ€›Ы™K€Ь™X]YШ]Ћ€Ы›ЭК
+K€B€]ШZ]Ь\њЪ\ЭЬЬЭ
+ЬЭ
+B€™]\›€В€њЭ]\ИЋ€њ]Y]YY‹€њЬЭЪYЋ€ЭЉЬЭИљY—JK€њШЪY[YШ]Ћ€ШЪY[YШ]љ\ЫЩ›Ь›X]
+
+K€B‚‚\Ю[ИY€›ШЩ\ЬЧЩYWЬЬЭК
+HO€[ќ‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€›ЭИHЫ›ЭК
+B€YHHВ€ЬЭ€›Ь€ЬЭ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ЬЬЭВ€Y€ЬЭИњЭ]\И—H[€Ињ]Y]YY‹њ›ШЩ\ЬЪ[™ИџB€[™
+€
+€ЬЭ™Щ]
+›™^Ш][\Ш]ЉH\И›Ы™B€[™ЬЭ™Щ]
+њШЪY[YШ]ЉB€[™ЬЭИњШЪY[YШ]—HH›ЭВ€
+B€Ь€
+ЬЭ™Щ]
+›™^Ш][\Ш]ЉH[™ЬЭИ›™^Ш][\Ш]—HH›ЭКB€Ь€
+€ЬЭИњЭ]\И—HOHњ›ШЩ\ЬЪ[™И‚€[™ЬЭ™Щ]
+›X\ЩWЩ^\™\ЧШ]ЉB€[™ЬЭИ›X\ЩWЩ^\™\ЧШ]—HH›ЭВ€
+B€
+B€B€[ЩN‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€И™XЫЭ™\€[]™\љY\ИЪЬЩHЫЬљЩ\€X\ЩH^\™Y[€]ЫZXШ[B€ИЫZ[HYHЫЬљИЪ]ТТTРТСQЫИ][\HЫЬљЩ\њИИ›ЭXЩK‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ЬЬЭВ€СUЭ]\ИH	Ь]Y]YY	Л€X\ЩWЩ^\™\ЧШ]H•S€ТT‘HЭ]\ИH	Ь›ШЩ\ЬЪ[™ЙВ€S‘X\ЩWЩ^\™\ЧШ]H›ЭК
+B€€€‚€
+B€
+B€™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€ТUЫZ[HTИ
+€СSPХY€”“УH[X\Ы[XWЬЫШЪX[ЬЬЭВ€ТT‘HЭ]\ИH	Ь]Y]YY	В€S‘
+€
+™^Ш][\Ш]TИ•SS‘ШЪY[YШ]H›ЭК
+JB€Ф€™^Ш][\Ш]H›ЭК
+B€
+B€Ф‘T€–HУРSTРСJ™^Ш][\Ш]ШЪY[YШ]
+KЬ™X]YШ]€“Ф€TUHТТTРТСQ€SRUL€
+B€TUH[X\Ы[XWЬЫШЪX[ЬЬЭИTИ€СUЭ]\ИH	Ь›ШЩ\ЬЪ[™ЙЛ€[]™\ћWШ][\ИH™[]™\ћWШ][\И
+ИK€\ЭШ][\Ш]H›ЭК
+K€X\ЩWЩ^\™\ЧШ]H›ЭК
+H
+ИXZЩWЪ[ќ\ќ[
+€ЩXЬИO€›X\ЩWЬЩXЫЫ™В€
+B€”“УHЫZ[B€ТT‘HљYHЫZ[KљY€‘UT“’S‘ИЉ‚€€€‚€
+K€И›X\ЩWЬЩXЫЫ™ИЋ€Щ][™ЬЛњЫШЪX[Щ[]™\ћWЫX\ЩWЬЩXЫЫ™ЯK€
+B€YHHЩXЭ
+›ЭКH›Ь€›ЭИ[€™\Э[›X\[™ЬК
+K[
+
+WB€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚€›ШЩ\ЬЩYH€›Ь€ЬЭ[€YN‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€][\H[ќ
+ЬЭ™Щ]
+™[]™\ћWШ][\ИЉHЬ€
+H
+ИB€ЬЭИњЭ]\И—HHњ›ШЩ\ЬЪ[™И‚€ЬЭИ™[]™\ћWШ][\И—HH][\€ЬЭИ›\ЭШ][\Ш]—HHЫ›ЭК
+B€ЬЭИ›X\ЩWЩ^\™\ЧШ]—HH
+€Ы›ЭК
+H
+И[YY[JЩXЫЫ™П\Щ][™ЬЛњЫШЪX[Щ[]™\ћWЫX\ЩWЬЩXЫЫ™КB€
+B€ћN‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХKЉ‹ЫЫќ[ќ€”“УH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќИTИB€“ТS€[X\Ы[XWЬЫШЪX[ЬЬЭИTИ€У€XШЫЭ[ќЪYHKљY€ТT‘HљYHњЬЭЪY€€€‚€
+K€ИњЬЭЪYЋ€ЬЭИљY—_K€
+B€›ЭИH™\Э[›X\[™ЬК
+K™љ\њЭ
+
+B€XШЫЭ[ќHXЭ
+›ЭКHY€›ЭИ[ЩH›Ы™B€[ЩN‚€XШЫЭ[ќH™^
+€
+€][B€›Ь€][H[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€][VИљY—HOHЬЭИXШЫЭ[ќЪY—B€
+K€›Ы™K€
+B‚€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Ь€ШЪY[YЬЭ›ИЫ™Щ\€^\ЭЛ€ЉB‚€ЫЫ[X[™HX›\ЪЫЫ[X[™›[Щ[Э[Y]JЬЭИЫЫќ[ќ—JB€™\Э[H]ШZ]Щ]Ь›ЭљY\Љ]›Ь›JXШЫЭ[ќИњ]›Ь›H—JJKњX›\Ъ
+€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€ЫЫ[X[™€XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—K€
+B€]›Ь›WЬЬЭЪYHЭЪЩ[—Э[YJ™\Э[љY‹њЬЭЪY‹ќ\љHЉB‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ЬЬЭВ€СUЭ]\ИH	ЬX›\ЪY	Л€]›Ь›WЬЬЭЪYHњ]›Ь›WЬЬЭЪY€X›\ЪYШ]H›ЭК
+K€™^Ш][\Ш]H•S€X\ЩWЩ^\™\ЧШ]H•S€\њ›Ь€H•S€ТT‘HYHљYS‘Э]\ИH	Ь›ШЩ\ЬЪ[™ЙВ€€€‚€
+K€Ињ]›Ь›WЬЬЭЪYЋ€]›Ь›WЬЬЭЪYљYЋ€ЬЭИљY—_K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€ЬЭќ\]J€В€њЭ]\ИЋ€њX›\ЪY‹€њ]›Ь›WЬЬЭЪYЋ€]›Ь›WЬЬЭЪY€њX›\ЪYШ]Ћ€Ы›ЭК
+K€›™^Ш][\Ш]Ћ€›Ы™K€›X\ЩWЩ^\™\ЧШ]Ћ€›Ы™K€™\њ›Ь€Ћ€›Ы™K€B€
+B‚€›ШЩ\ЬЩY
+ПHB€^Щ\^Щ\[Ы€\И^О‚€][\ИH[ќ
+ЬЭ™Щ]
+™[]™\ћWШ][\ИЉHЬ€
+B€™]ћXX›HHЪ\ЧЬ™]ћXX›WЩ[]™\ћWЩ\њ›ЬЉ^КB€Ш[—Ь™]ћHH™]ћXX›H[™][\ИЩ][™ЬЛњЫШЪX[Щ[]™\ћWЫX^Ш][\В€Y€Ш[—Ь™]ћN‚€™]ћWШ]HЫ›ЭК
+H
+И[YY[JЩXЫЫ™ПWЬ™]ћWЩ[^WЬЩXЫЫ™К][\КJB€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ЬЬЭВ€СUЭ]\ИH	Ь]Y]YY	Л€™^Ш][\Ш]H›™^Ш][\Ш]€X\ЩWЩ^\™\ЧШ]H•S€\њ›Ь€H™\њ›Ь‚€ТT‘HYHљY€S‘Э]\ИH	Ь›ШЩ\ЬЪ[™ЙВ€€€‚€
+K€В€›™^Ш][\Ш]Ћ€™]ћWШ]€™\њ›Ь€Ћ€ЭЉ^КVОЊЊK€љYЋ€ЬЭИљY—K€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€ЬЭќ\]J€В€њЭ]\ИЋ€њ]Y]YY‹€›™^Ш][\Ш]Ћ€™]ћWШ]€›X\ЩWЩ^\™\ЧШ]Ћ€›Ы™K€™\њ›Ь€Ћ€ЭЉ^КVОЊЊK€B€
+B€[ЩN‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ЬЬЭВ€СUЭ]\ИH	ЩZ[Y	Л€™^Ш][\Ш]H•S€X\ЩWЩ^\™\ЧШ]H•S€\њ›Ь€H™\њ›Ь‚€ТT‘HYHљY€S‘Э]\ИH	Ь›ШЩ\ЬЪ[™ЙВ€€€‚€
+K€И™\њ›Ь€Ћ€ЭЉ^КVОЊЊKљYЋ€ЬЭИљY—_K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€ЬЭќ\]J€В€њЭ]\ИЋ€™Z[Y‹€›™^Ш][\Ш]Ћ€›Ы™K€›X\ЩWЩ^\™\ЧШ]Ћ€›Ы™K€™\њ›Ь€Ћ€ЭЉ^КVОЊЊK€B€
+B‚€™]\›€›ШЩ\ЬЩY‚‚™Y€Ы\ЬЪYћWЩ[™ШYЩ[Y[ќ
+€^Э[YN€Э€›Ы™KЉHO€\VЬЭ‹Э‹Э—N‚€[YHH
+^Э[YHЬ€€ЉK›ЭЩ\Љ
+B‚€Y€[ћJ€\ЩH[€[YB€›Ь€\ЩH[€
+€њљXЩH‹€ЫЬЭ‹€ќ^H‹€›Ь™\€‹€љЭИ]XЪ‹€
+B€
+N‚€™]\›€›XY‹›™]][‹љYЪ‚‚€Y€[ћJ€\ЩH[€[YB€›Ь€\ЩH[€
+€њ™Yќ[™‹€Ъ\™ЩY‹€њ›ЪЩ[€‹€ЫЫ\Z[ќ‹€[™ЬћH‹€њШШ[H‹€њ›Ш›[H‹€
+B€
+N‚€™]\›€ЫЫ\Z[ќ‹›™YШ]]™H‹ќ\™Щ[ќ‚‚€Y€[ћJ€\ЩH[€[YB€›Ь€\ЩH[€
+€›Э™H‹€™Ь™X]‹€[X^љ[™И‹€ќ[љЬИ‹€™X]]Yќ[‹€
+B€
+N‚€™]\›€њZ\ЩH‹њЬЪ]]™H‹››Ь›X[‚‚€Y€[ћJ€\ЩH[€[YB€›Ь€\ЩH[€
+€љЭИ‹€ќЪ]‹€ќЪ[€‹€ќЪ\™H‹€Ш[€H‹€
+B€
+N‚€™]\›€њ]Y\Э[Ы€‹›™]][‹››Ь›X[‚‚€™]\›€ЫЫќ™\њШ][Ы€‹›™]][‹››Ь›X[‚‚‚\Ю[ИY€Ю[ЧЩ[™ШYЩ[Y[ќ
+€\Щ\—ЪY€Э‹€XШЫЭ[ќЪY€Э‹ЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYXШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€›ЭљY\€HЩ]Ь›ЭљY\Љ]›Ь›JXШЫЭ[ќИњ]›Ь›H—JJB€]HH]ШZ]›ЭљY\‹›\ЭЩ[™ШYЩ[Y[ќ
+€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—K€
+B€]ЧЪ][\ИH]K™Щ]
+љ][\ИЉHЬ€]K™Щ]
+™]HЉHЬ€ЧB‚€Ь™X]Y€\ЭЩXЭЬЭ‹[ћWWHHЧB€›Ь€][H[€]ЧЪ][\О‚€][WЪYHЭЉ€][K™Щ]
+љYЉB€Ь€][K™Щ]
+ЫЫ[Y[ќЪYЉB€Ь€][K™Щ]
+ќЩY]ЪYЉB€Ь€€‚€
+B€Y€›Э][WЪY‚€ЫЫќ[ќYB‚€Ыљ\]H
+][K™Щ]
+њЫљ\]ЉHЬ€ЯJK™Щ]
+ќЬ]™[ЫЫ[Y[ќЉHЬ€ЯB€Ыљ\]Щ]HHЫљ\]™Щ]
+њЫљ\]ЉHЬ€ЯB€^Э[YHH
+€][K™Щ]
+ќ^ЉB€Ь€][K™Щ]
+›Y\ЬШYЩHЉB€Ь€Ыљ\]Щ]K™Щ]
+ќ^ЬљYЪ[[ЉB€
+B€[ќ[ќЩ[ќ[Y[ќљ[Ьљ]HHЫ\ЬЪYћWЩ[™ШYЩ[Y[ќ
+^Э[YJB€™XЫЬ™HВ€љYЋ€]ZYќ]ZY
+
+K€XШЫЭ[ќЪYЋ€XШЫЭ[ќИљY—K€љ][WЪYЋ€][WЪY€љЪ[™Ћ€ЫЫ[Y[ќЫЬ—ЫY[ќ[Ы€‹€]]Ь—Ы[YHЋ€
+€][K™Щ]
+]]Ь—Ы[YHЉB€Ь€
+][K™Щ]
+™њ›ЫHЉHЬ€ЯJK™Щ]
+›[YHЉB€
+K€ќ^Ћ€^Э[YK€љ[ќ[ќЋ€[ќ[ќ€њЩ[ќ[Y[ќЋ€Щ[ќ[Y[ќ€њљ[Ьљ]HЋ€љ[Ьљ]K€њ™\ЬЫ™YШ]Ћ€›Ы™K€›Y]Y]HЋ€][K€Ь™X]YШ]Ћ€Ы›ЭК
+K€B‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€S”СT•S•И[X\Ы[XWЬЫШЪX[Щ[™ШYЩ[Y[ќ€
+€YXШЫЭ[ќЪY][WЪYЪ[™]]Ь—Ы[YK€^[ќ[ќЩ[ќ[Y[ќљ[Ьљ]KY]Y]B€
+B€ђSQTВ€
+€љYXШЫЭ[ќЪYљ][WЪYљЪ[™]]Ь—Ы[YK€ќ^љ[ќ[ќњЩ[ќ[Y[ќњљ[Ьљ]K€РTХ
+›Y]Y]HTИњЫЫЉB€
+B€У€УУ‘“PХИ“ХS‘В€€€‚€
+K€КЉњ™XЫЬ™›Y]Y]HЋ€њЫЫ‹™[\К™XЫЬ™И›Y]Y]H—J_K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€Y[[ЬћWЬЭЬ™KњЫШЪX[Щ[™ШYЩ[Y[ќ\[™
+™XЫЬ™
+B‚€Ь™X]Y\[™
+€В€љYЋ€ЭЉ™XЫЬ™ИљY—JK€љ][WЪYЋ€][WЪY€љ[ќ[ќЋ€[ќ[ќ€њЩ[ќ[Y[ќЋ€Щ[ќ[Y[ќ€њљ[Ьљ]HЋ€љ[Ьљ]K€ќ^Ћ€^Э[YK€B€
+B‚€Y€Ь™X]Y‚€њ›ЫH\™[X™Y[™ЬЛњЩ\ќљXЩH[\ЬќЭЬ™WЫY[[ЬћB‚€Э[[X\ћWЬ\ќИHЧB€›Ь€][H[€Ь™X]YОЊЌWN‚€Э[[X\ћWЬ\ќЛ\[™
+€€‹HЪ][VЙЪ[ќ[ќ	Ч_KЮЪ][VЙЬЩ[ќ[Y[ќ	Ч_KЮЪ][VЙЬљ[Ьљ]IЧ_N€‚€€ћЪ][VЙЭ^	ЧHЬ€	ЙЯH‚€
+B‚€]ШZ]ЭЬ™WЫY[[ЬћJ€\Щ\—ЪY]\Щ\—ЪY€Ю\Э[WЪYH”М€‹€ЫЫќ[ќJ€€”ЫШЪX[[™ШYЩ[Y[ќЮ[И›Ь€ШXШЫЭ[ќЙЬ]›Ь›IЧ_H‚€€ЉШXШЫЭ[ќЙЩ^\›[ШXШЫЭ[ќЪY	Ч_JW€‚€
+И—€‹љ›Ъ[ЉЭ[[X\ћWЬ\ќКVОЋB€
+K€Y]Y]O^В€›Y[[ЬћWЭ\HЋ€њЫШЪX[ЫЭ]ЫЫYH‹€љ[\Ьќ[ЩHЋ€ЌЛ€њ™[XXљ[]HЋ€Ћ€њ]›Ь›HЋ€XШЫЭ[ќИњ]›Ь›H—K€™[™ШYЩ[Y[ќШЫЭ[ќЋ€[ЉЬ™X]Y
+K€K€
+B‚€™]\›€ИЫЭ[ќЋ€[ЉЬ™X]Y
+Kљ][\ИЋ€Ь™X]YB‚‚\Ю[ИY€™\WЭЧЩ[™ШYЩ[Y[ќ
+€\Щ\—ЪY€Э‹€ЫЫ[X[™€™\PЫЫ[X[™ЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYЫЫ[X[™XШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€ЫЫ[X[™HЫЫ[X[™›[Щ[ШЫЬJ€\]O^В€™^\›[ШXШЫЭ[ќЪYЋ€XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—K€B€
+B€™\Э[H]ШZ]Щ]Ь›ЭљY\Љ]›Ь›JXШЫЭ[ќИњ]›Ь›H—JJKњ™\J€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€ЫЫ[X[™€
+B€™]\›€ИњЭ]\ИЋ€њ™\YY‹њ›ЭљY\—Ь™\ЬЫњЩHЋ€™\Э[B‚‚\Ю[ИY€\ЭЩ[™ШYЩ[Y[ќ
+€\Щ\—ЪY€Э‹€[Z]€[ќHLЉHO€\ЭЩXЭЬЭ‹[ћWWN‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€XШЫЭ[ќЪYИHВ€XШЫЭ[ќИљY—B€›Ь€XШЫЭ[ќ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€XШЫЭ[ќИќ\Щ\—ЪY—HOH\Щ\—ЪY€B€Y[[ЬћWЬ›ЭЬИHВ€[ќћB€›Ь€[ќћH[€™]™\њЩY
+Y[[ЬћWЬЭЬ™KњЫШЪX[Щ[™ШYЩ[Y[ќ
+B€Y€[ќћVИXШЫЭ[ќЪY—H[€XШЫЭ[ќЪYВ€VО›[Z]B€™]\›€В€В€Щ^N€
+€ЭЉ[YJB€Y€Щ^H[€ИљY‹XШЫЭ[ќЪYџB€[ЩH
+€[YKљ\ЫЩ›Ь›X]
+
+B€Y€\Ш]Љ[YKљ\ЫЩ›Ь›X]ЉB€[ЩH[YB€
+B€
+B€›Ь€Щ^K[YH[€[ќћKљ][\К
+B€B€›Ь€[ќћH[€Y[[ЬћWЬ›ЭЬВ€B‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХKЉ‹Kњ]›Ь›B€”“УH[X\Ы[XWЬЫШЪX[Щ[™ШYЩ[Y[ќTИB€“ТS€[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќИTИB€У€KљYHKXШЫЭ[ќЪY€ТT‘HKќ\Щ\—ЪYHќ\Щ\—ЪY€Ф‘T€–HKЬ™X]YШ]TРВ€SRU›[Z]€€€‚€
+K€Иќ\Щ\—ЪYЋ€\Щ\—ЪY›[Z]Ћ€[Z]K€
+B€—Ь›ЭЬИH™\Э[›X\[™ЬК
+K[
+
+B‚€™]\›€В€В€Щ^N€
+€ЭЉ[YJB€Y€Щ^H[€ИљY‹XШЫЭ[ќЪYџB€[ЩH
+€[YKљ\ЫЩ›Ь›X]
+
+B€Y€\Ш]Љ[YKљ\ЫЩ›Ь›X]ЉB€[ЩH[YB€
+B€
+B€›Ь€Щ^K[YH[€XЭ
+›ЭКKљ][\К
+B€B€›Ь€›ЭИ[€—Ь›ЭЬВ€B‚‚\Ю[ИY€[—ШШ[\ZYЫЉ€\Щ\—ЪY€Э‹€^[ШY€XЭЬЭ‹[ћWKЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪY^[ШYИXШЫЭ[ќЪY—JB€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€Ш[\ZYЫ€HВ€љYЋ€]ZYќ]ZY
+
+K€XШЫЭ[ќЪYЋ€]ZY•URQ
+^[ШYИXШЫЭ[ќЪY—JK€YШXШЫЭ[ќЪYЋ€^[ШY™Щ]
+YШXШЫЭ[ќЪYЉK€™^\›[ШШ[\ZYЫ—ЪYЋ€›Ы™K€›[YHЋ€^[ШYИ›[YH—K€›Шљ™XЭ]™HЋ€^[ШYИ›Шљ™XЭ]™H—K€ќYЩ]Ћ€^[ШY™Щ]
+™Z[WШќYЩ]ЉB€Ь€^[ШY™Щ]
+›Y™][YWШќYЩ]ЉK€Э\њ™[ЮHЋ€^[ШY™Щ]
+Э\њ™[ЮH‹•TСЉK€њЭ]\ИЋ€њ[›™Y‹€ЫЫ™љYИЋ€^[ШY€›Y]љXЬИЋ€ЯK€\›Э™YШ]Ћ€›Ы™K€Ь™X]YШ]Ћ€Ы›ЭК
+K€B‚€Y€›ЭЩ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€Y[[ЬћWЬЭЬ™KњЫШЪX[ШШ[\ZYЫњЛ\[™
+Ш[\ZYЫЉB€[ЩN‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€S”СT•S•И[X\Ы[XWЬЫШЪX[ШШ[\ZYЫњВ€
+€YXШЫЭ[ќЪYYШXШЫЭ[ќЪY[YKШљ™XЭ]™K€ќYЩ]Э\њ™[ЮKЭ]\ЛЫЫ™љYЛY]љXЬВ€
+B€ђSQTВ€
+€љYXШЫЭ[ќЪYYШXШЫЭ[ќЪY›[YK›Шљ™XЭ]™K€ќYЩ]Э\њ™[ЮKњЭ]\Л€РTХ
+ЫЫ™љYИTИњЫЫЉKРTХ
+›Y]љXЬИTИњЫЫЉB€
+B€€€‚€
+K€В€
+ЉШ[\ZYЫ‹€ЫЫ™љYИЋ€њЫЫ‹™[\КШ[\ZYЫ–ИЫЫ™љYИ—JK€›Y]љXЬИЋ€њЫЫ‹™[\КШ[\ZYЫ–И›Y]љXЬИ—JK€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B‚€™]\›€В€Ш[\ZYЫ—ЪYЋ€ЭЉШ[\ZYЫ–ИљY—JK€њЭ]\ИЋ€њ[›™Y‹€\›Э[Ь™\]Z\™YЋ€ќYK€B‚‚\Ю[ИY€\›Э™WШШ[\ZYЫЉ€\Щ\—ЪY€Э‹€Ш[\ZYЫ—ЪY€Э‹ЉHO€XЭЬЭ‹[ћWN‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€—Ь™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХЛЉ‹Kќ\Щ\—ЪYKњ]›Ь›KKXШЩ\ЬЧЭЪЩ[—Щ[В€”“УH[X\Ы[XWЬЫШЪX[ШШ[\ZYЫњИTИВ€“ТS€[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќИTИB€У€KљYHЛXШЫЭ[ќЪY€ТT‘HЛљYHШ[\ZYЫ—ЪY€S‘Kќ\Щ\—ЪYHќ\Щ\—ЪY€€€‚€
+K€ИШ[\ZYЫ—ЪYЋ€Ш[\ZYЫ—ЪYќ\Щ\—ЪYЋ€\Щ\—ЪYK€
+B€›ЭИH—Ь™\Э[›X\[™ЬК
+K™љ\њЭ
+
+B€Ш[\ZYЫ€HXЭ
+›ЭКHY€›ЭИ[ЩH›Ы™B€[ЩN‚€Ш[\ZYЫ€H™^
+€
+€][B€›Ь€][H[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШШ[\ZYЫњВ€Y€ЭЉ][VИљY—JHOHШ[\ZYЫ—ЪY€
+K€›Ы™K€
+B€Y€Ш[\ZYЫЋ‚€XШЫЭ[ќH™^
+€
+€][B€›Ь€][H[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€][VИљY—HOHШ[\ZYЫ–ИXШЫЭ[ќЪY—B€[™][VИќ\Щ\—ЪY—HOH\Щ\—ЪY€
+K€›Ы™K€
+B€Y€XШЫЭ[ќ‚€Ш[\ZYЫ€HВ€
+ЉШ[\ZYЫ‹€њ]›Ь›HЋ€XШЫЭ[ќИњ]›Ь›H—K€XШЩ\ЬЧЭЪЩ[—Щ[ИЋ€XШЫЭ[ќИXШЩ\ЬЧЭЪЩ[—Щ[И—K€B‚€Y€›ЭШ[\ZYЫЋ‚€Z\ЩH[YQ\њ›ЬЉђШ[\ZYЫ€›Э›Э[™€ЉB‚€›ЭљY\€HЩ]Ь›ЭљY\Љ]›Ь›JШ[\ZYЫ–Ињ]›Ь›H—JJB€›ЭљY\‹њ™\]Z\™JШ\Xљ[]KђQЧХФ’UJB‚€ЫЫ™љYИHXЭ
+Ш[\ZYЫ–ИЫЫ™љYИ—JB€ЫЫ™љYЛњЩ]Y][
+›[YH‹Ш[\ZYЫ–И›[YH—JB€ЫЫ™љYЛњЩ]Y][
+›Шљ™XЭ]™H‹Ш[\ZYЫ–И›Шљ™XЭ]™H—JB€ЫЫ™љYЛњЩ]Y][
+њЭ]\И‹”UTСQЉB‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYЭЉШ[\ZYЫ–ИXШЫЭ[ќЪY—JJB€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€›ЭљY\—Ь™\Э[H]ШZ]›ЭљY\‹Ь™X]WШШ[\ZYЫЉ€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€Ш[\ZYЫ‹™Щ]
+YШXШЫЭ[ќЪYЉHЬ€€‹€ЫЫ™љYЛ€
+B€^\›[ЪYHЭЪЩ[—Э[YJ›ЭљY\—Ь™\Э[љY‹Ш[\ZYЫ—ЪYЉB‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€TUH[X\Ы[XWЬЫШЪX[ШШ[\ZYЫњВ€СUЭ]\ИH	ШЬ™X]Y	Л€^\›[ШШ[\ZYЫ—ЪYH™^\›[ЪY€\›Э™YШ]H›ЭК
+B€ТT‘HYHљY€€€‚€
+K€В€™^\›[ЪYЋ€^\›[ЪY€љYЋ€Ш[\ZYЫ—ЪY€K€
+B€]ШZ]Щ\ЬЪ[Ы‹ЫЫ[Z]
+
+B€[ЩN‚€Ш[\ZYЫ‹ќ\]J€В€њЭ]\ИЋ€Ь™X]Y‹€™^\›[ШШ[\ZYЫ—ЪYЋ€^\›[ЪY€\›Э™YШ]Ћ€Ы›ЭК
+K€B€
+B‚€™]\›€В€њЭ]\ИЋ€Ь™X]Y‹€Ш[\ZYЫ—ЪYЋ€Ш[\ZYЫ—ЪY€™^\›[ШШ[\ZYЫ—ЪYЋ€^\›[ЪY€њ›ЭљY\—Ь™\ЬЫњЩHЋ€›ЭљY\—Ь™\Э[€B‚‚\Ю[ИY€Щ]Ш[[]XЬК€\Щ\—ЪY€Э‹€XШЫЭ[ќЪY€Э‹€Э\ќ€Э€›Ы™HH›Ы™K€[™€Э€›Ы™HH›Ы™KЉHO€XЭЬЭ‹[ћWN‚€XШЫЭ[ќH]ШZ]Щ]ШXШЫЭ[ќ
+\Щ\—ЪYXШЫЭ[ќЪY
+B€Y€›ЭXШЫЭ[ќ‚€Z\ЩH[YQ\њ›ЬЉ”ЫШЪX[XШЫЭ[ќ›Э›Э[™€ЉB‚€›ЭљY\€HЩ]Ь›ЭљY\Љ]›Ь›JXШЫЭ[ќИњ]›Ь›H—JJB€™\Э[H]ШZ]›ЭљY\‹[[]XЬК€]ШZ]ШXШЩ\ЬЧЭЪЩ[—Щ›ЬЉXШЫЭ[ќ
+K€XШЫЭ[ќИ™^\›[ШXШЫЭ[ќЪY—K€Э\ќ€[™€
+B€™]\›€В€њ]›Ь›HЋ€XШЫЭ[ќИњ]›Ь›H—K€XШЫЭ[ќЪYЋ€XШЫЭ[ќЪY€њ™\Э[Ћ€™\Э[€B‚‚\Ю[ИY€X›\ЪШ]Ъ
+€\Щ\—ЪY€Э‹€ЫЫ[X[™О€\ЭФX›\ЪЫЫ[X[™KЉHO€XЭЬЭ‹[ћWN‚€€€”X›\Ъ[™\[™[ќNИЫ™H›ЭљY\€Z[\™H™]™\€\\Щ\ИЭXШЩ\ЬЩ\Л€€€‚€™\Э[О€\ЭЩXЭЬЭ‹[ћWWHHЧB‚€›Ь€ЫЫ[X[™[€ЫЫ[X[™О‚€ћN‚€™\Э[H]ШZ]X›\ЪЫ›ЭК\Щ\—ЪYЫЫ[X[™
+B€™\Э[Л\[™
+€В€XШЫЭ[ќЪYЋ€ЫЫ[X[™XШЫЭ[ќЪY€
+Љњ™\Э[€›ЪИЋ€ќYK€B€
+B€^Щ\^Щ\[Ы€\И^О‚€™\Э[Л\[™
+€В€XШЫЭ[ќЪYЋ€ЫЫ[X[™XШЫЭ[ќЪY€›ЪИЋ€[ЩK€™\њ›Ь€Ћ€ЭЉ^КVОЊЊK€B€
+B‚€™]\›€В€њ™\Э[ИЋ€™\Э[Л€њЭXШЩYYYЋ€Э[JH›Ь€][H[€™\Э[ИY€][VИ›ЪИ—JK€™Z[YЋ€Э[JH›Ь€][H[€™\Э[ИY€›Э][VИ›ЪИ—JK€B‚‚\Ю[ИY€Ю[ЧШ[ШXШЫЭ[ќК
+HO€XЭЬЭ‹[ћWN‚€€€”Ю[Ъ›Ыљ^™HXЭ]™HЫШЪX[XШЫЭ[ќИЪ]Э]Ь›ЬЬЪ[™И\Щ\€›Э[™\љY\Л€€€‚€Y€Щ][™ЬЛљ\ЧЬ\њЪ\Э[ќ‚€\ЬЩ\ќ\Ю[ФЩ\ЬЪ[Ы“ШШ[\И›Э›Ы™B€\Ю[ИЪ]\Ю[ФЩ\ЬЪ[Ы“ШШ[
+
+H\ИЩ\ЬЪ[ЫЋ‚€—Ь™\Э[H]ШZ]Щ\ЬЪ[Ы‹™^XЭ]J€^
+€€€‚€СSPХYЋќ^TИY\Щ\—ЪY€”“УH[X\Ы[XWЬЫШЪX[ШXШЫЭ[ќВ€ТT‘HЭ]\ИH	ШXЭ]™IВ€Ф‘T€–HЬ™X]YШ]€SRU›[Z]€€€‚€
+K€И›[Z]Ћ€Щ][™ЬЛњЫШЪX[ЬЮ[ЧШ]ЪЬЪ^™_K€
+B€XШЫЭ[ќЬ›ЭЬИH—Ь™\Э[›X\[™ЬК
+K[
+
+B€XШЫЭ[ќИHЩXЭ
+›ЭКH›Ь€›ЭИ[€XШЫЭ[ќЬ›ЭЬЧB€[ЩN‚€XШЫЭ[ќИHВ€В€љYЋ€ЭЉXШЫЭ[ќИљY—JK€ќ\Щ\—ЪYЋ€XШЫЭ[ќИќ\Щ\—ЪY—K€B€›Ь€XШЫЭ[ќ[€Y[[ЬћWЬЭЬ™KњЫШЪX[ШXШЫЭ[ќВ€Y€XШЫЭ[ќ™Щ]
+њЭ]\И‹XЭ]™HЉHOHXЭ]™H‚€VО€Щ][™ЬЛњЫШЪX[ЬЮ[ЧШ]ЪЬЪ^™WB‚€™\Э[О€\ЭЩXЭЬЭ‹[ћWWHHЧB€›Ь€XШЫЭ[ќ[€XШЫЭ[ќО‚€ћN‚€Ю[ЧЬ™\Э[H]ШZ]Ю[ЧЩ[™ШYЩ[Y[ќ
+€XШЫЭ[ќИќ\Щ\—ЪY—K€XШЫЭ[ќИљY—K€
+B€™\Э[Л\[™
+€В€XШЫЭ[ќЪYЋ€XШЫЭ[ќИљY—K€ЫЭ[ќЋ€Ю[ЧЬ™\Э[ИЫЭ[ќ—K€›ЪИЋ€ќYK€B€
+B€^Щ\^Щ\[Ы€\И^О‚€™\Э[Л\[™
+€В€XШЫЭ[ќЪYЋ€XШЫЭ[ќИљY—K€›ЪИЋ€[ЩK€™\њ›Ь€Ћ€ЭЉ^КVОЊLK€B€
+B‚€™]\›€В€XШЫЭ[ќИЋ€[ЉXШЫЭ[ќКK€њЭXШЩYYYЋ€Э[JH›Ь€][H[€™\Э[ИY€][VИ›ЪИ—JK€™Z[YЋ€Э[JH›Ь€][H[€™\Э[ИY€›Э][VИ›ЪИ—JK€њ™\Э[ИЋ€™\Э[Л€B§r›§іН}уЌ4
