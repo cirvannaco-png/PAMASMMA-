@@ -144,17 +144,34 @@ jobs:
       - name: Verify Valkey snapshot restore
         run: |
           set -euo pipefail
-          trap 'docker rm -f valkey-restore >/dev/null 2>&1 || true' EXIT
+          cleanup() {
+            if docker inspect valkey-restore >/dev/null 2>&1; then
+              docker logs valkey-restore || true
+              docker rm -f valkey-restore >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
           docker run --rm --network host valkey/valkey:8-alpine \
             valkey-cli -h 127.0.0.1 -p 6379 SET pamasmma:recovery:smoke durable-value
           docker run --rm --network host --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/backup" valkey/valkey:8-alpine \
             valkey-cli -h 127.0.0.1 -p 6379 --rdb /backup/valkey.rdb
-          docker run --rm -d --name valkey-restore -p 6380:6379 \
-            -v "$RUNNER_TEMP/valkey.rdb:/data/dump.rdb:ro" valkey/valkey:8-alpine
+          docker run -d --name valkey-restore -p 6380:6379 \
+            -v "$RUNNER_TEMP/valkey.rdb:/data/dump.rdb" valkey/valkey:8-alpine \
+            valkey-server --dir /data --dbfilename dump.rdb --save ""
+          ready=0
           for attempt in $(seq 1 20); do
-            if docker exec valkey-restore valkey-cli ping >/dev/null 2>&1; then break; fi
+            if docker exec valkey-restore valkey-cli ping >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            running=$(docker inspect -f '{{.State.Running}}' valkey-restore 2>/dev/null || echo false)
+            if [ "$running" != "true" ]; then
+              docker logs valkey-restore || true
+              exit 1
+            fi
             sleep 1
           done
+          test "$ready" = "1"
           restored_value=$(docker exec valkey-restore valkey-cli GET pamasmma:recovery:smoke)
           test "$restored_value" = "durable-value"
           echo "Valkey snapshot restored successfully."
