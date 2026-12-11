@@ -64,3 +64,43 @@ def test_persistent_scheduler_uses_postgres_jobstore(monkeypatch) -> None:
     )
     assert "default" in configured["jobstores"]  # type: ignore[operator]
     assert len(added) == 8
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    __import__("os").getenv("RUN_DURABLE_TESTS") != "1",
+    reason="real PostgreSQL scheduler persistence is opt-in",
+)
+async def test_scheduler_jobs_survive_scheduler_restart() -> None:
+    """Exercise APScheduler's real SQLAlchemyJobStore against CI PostgreSQL."""
+    from uuid import uuid4
+
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    job_id = "durable_scheduler_" + uuid4().hex
+    first = AsyncIOScheduler(timezone="UTC")
+    first.configure(jobstores={"default": jobs.SQLAlchemyJobStore(url=jobs._durable_jobstore_url())})
+    first.start(paused=True)
+    try:
+        first.add_job(
+            jobs.job_health_report,
+            IntervalTrigger(hours=24),
+            id=job_id,
+            replace_existing=True,
+        )
+    finally:
+        first.shutdown(wait=False)
+
+    second = AsyncIOScheduler(timezone="UTC")
+    second.configure(jobstores={"default": jobs.SQLAlchemyJobStore(url=jobs._durable_jobstore_url())})
+    second.start(paused=True)
+    try:
+        restored = second.get_job(job_id)
+        assert restored is not None
+        assert restored.id == job_id
+        assert restored.func is jobs.job_health_report
+        second.remove_job(job_id)
+    finally:
+        second.shutdown(wait=False)
+
