@@ -4,6 +4,7 @@ Enabled only by the dedicated CI durable-infrastructure job.
 """
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
@@ -59,7 +60,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "012"
+         ) == "014"
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
@@ -93,4 +94,65 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_social_campaigns",
         "pamasmma_mcp_connectors",
         "pamasmma_mcp_tool_audit",
+        "pamasmma_jarvis_conversations",
+        "pamasmma_jarvis_messages",
+        "pamasmma_jarvis_voice_sessions",
+        "pamasmma_jarvis_voice_delegations",
+        "pamasmma_jarvis_voice_usage",
     }.issubset(tables)
+
+    # Scheduled social delivery records must survive process restarts. This
+    # creates a future-dated queue item and verifies its persisted state only;
+    # it never invokes a social provider or publishes externally.
+    from app.social.contracts import Platform, PublishCommand
+    from app.social.store import create_account, process_due_posts, queue_post
+
+    social_user_id = "durable-social-" + uuid.uuid4().hex
+    social_account = await create_account(
+        social_user_id,
+        Platform.X,
+        {
+            "access_token": "durable-ci-token",
+            "user_id": "durable-ci-account",
+            "scope": "tweet.write",
+        },
+        external_account_id="durable-ci-account",
+        display_name="Durable CI Account",
+    )
+    queued_post_id = None
+    try:
+        scheduled_at = datetime.now(UTC) + timedelta(minutes=5)
+        queued = await queue_post(
+            social_user_id,
+            PublishCommand(
+                account_id=social_account["id"],
+                text="Durable scheduled-post persistence smoke test.",
+            ),
+            scheduled_at,
+        )
+        queued_post_id = queued["post_id"]
+        async with AsyncSessionLocal() as session:
+            stored = (
+                await session.execute(
+                    text(
+                        "SELECT status, scheduled_at FROM pamasmma_social_posts "
+                        "WHERE id = CAST(:post_id AS uuid)"
+                    ),
+                    {"post_id": queued_post_id},
+                )
+            ).mappings().one()
+        assert stored["status"] == "queued"
+        assert stored["scheduled_at"] is not None
+        assert await process_due_posts() == 0
+    finally:
+        async with AsyncSessionLocal() as session:
+            if queued_post_id:
+                await session.execute(
+                    text("DELETE FROM pamasmma_social_posts WHERE id = CAST(:post_id AS uuid)"),
+                    {"post_id": queued_post_id},
+                )
+            await session.execute(
+                text("DELETE FROM pamasmma_social_accounts WHERE id = CAST(:account_id AS uuid)"),
+                {"account_id": social_account["id"]},
+            )
+            await session.commit()
