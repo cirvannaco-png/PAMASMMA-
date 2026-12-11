@@ -158,23 +158,28 @@ jobs:
           API_BASE: https://pamasmma-api-staging.onrender.com
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-max-time 150 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health" -o /tmp/health.json
+          curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health" -o /tmp/health.json
           python - <<'PY'
           import json
           with open('/tmp/health.json', encoding='utf-8') as f:
               data = json.load(f)
           assert data.get('status') == 'healthy', data
-          assert data.get('persistence') == 'memory', data
+          assert data.get('persistence') == 'postgres', data
+          assert data.get('database') is True, data
+          assert data.get('redis') is True, data
           assert data.get('intelligence') == 'kernel', data
-          print('API liveness healthy; staging is explicitly ephemeral/kernel mode.')
+          print('API liveness healthy; staging Postgres and Redis dependencies are reachable.')
           PY
-          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-max-time 150 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health/ready" -o /tmp/readiness.json
+          curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health/ready" -o /tmp/readiness.json
           python - <<'PY'
           import json
           with open('/tmp/readiness.json', encoding='utf-8') as f:
               data = json.load(f)
           assert data.get('status') == 'ready', data
-          print('API readiness endpoint returns ready.')
+          assert data.get('database') is True, data
+          assert data.get('redis') is True, data
+          assert data.get('persistence') == 'postgres', data
+          print('API readiness endpoint confirms durable Postgres and Redis dependencies.')
           PY
 
       - name: Verify frontend and API CORS contract
