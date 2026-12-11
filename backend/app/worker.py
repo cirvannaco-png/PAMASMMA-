@@ -7,8 +7,11 @@ Alembic head before starting recurring jobs during a fresh deployment.
 import asyncio
 import logging
 import signal
+from pathlib import Path
 from time import monotonic
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from app.config import get_settings
@@ -18,19 +21,30 @@ from app.scheduler.jobs import configure_scheduler, scheduler
 
 log = logging.getLogger(__name__)
 settings = get_settings()
-SCHEMA_HEAD = "009"
 SCHEMA_WAIT_TIMEOUT_SECONDS = 180
 SCHEMA_WAIT_INITIAL_DELAY_SECONDS = 2
 SCHEMA_WAIT_MAX_DELAY_SECONDS = 10
 
 
+def get_schema_head() -> str:
+    """Resolve the repository's current Alembic head instead of pinning a stale revision."""
+    backend_dir = Path(__file__).resolve().parents[1]
+    config = Config(str(backend_dir / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_dir / "migrations"))
+    head = ScriptDirectory.from_config(config).get_current_head()
+    if head is None:
+        raise RuntimeError("PAMASMMA Alembic migration graph has no current head.")
+    return head
+
+
 async def wait_for_schema_head() -> None:
-    """Wait for the database to reach the worker-compatible migration head."""
+    """Wait for the database to reach the repository's current Alembic head."""
     if not settings.is_persistent:
         return
     if engine is None:
         raise RuntimeError("Database engine is unavailable in durable worker mode.")
 
+    schema_head = get_schema_head()
     deadline = monotonic() + SCHEMA_WAIT_TIMEOUT_SECONDS
     delay = SCHEMA_WAIT_INITIAL_DELAY_SECONDS
 
@@ -42,12 +56,12 @@ async def wait_for_schema_head() -> None:
                 )
                 row = result.first()
             current = str(row[0]) if row else None
-            if current == SCHEMA_HEAD:
-                log.info("Worker schema check passed at Alembic head %s", SCHEMA_HEAD)
+            if current == schema_head:
+                log.info("Worker schema check passed at Alembic head %s", schema_head)
                 return
             log.warning(
                 "Worker waiting for Alembic head %s; current=%s",
-                SCHEMA_HEAD,
+                schema_head,
                 current or "uninitialized",
             )
         except Exception as exc:
@@ -60,7 +74,7 @@ async def wait_for_schema_head() -> None:
         delay = min(delay * 2, SCHEMA_WAIT_MAX_DELAY_SECONDS)
 
     raise RuntimeError(
-        f"Database did not reach Alembic head {SCHEMA_HEAD} within "
+        f"Database did not reach Alembic head {schema_head} within "
         f"{SCHEMA_WAIT_TIMEOUT_SECONDS} seconds."
     )
 
