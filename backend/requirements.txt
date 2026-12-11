@@ -2,7 +2,7 @@
 # Python 3.11+
 
 # ── Web Framework ────────────────────────────────────────────────────────────
-fastapi==0.115.5
+fastapi==0.167.0
 uvicorn[standard]==0.32.1
 pydantic==2.12.5
 pydantic-settings==2.6.1
@@ -17,7 +17,7 @@ redis[asyncio]==5.2.0
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 pyotp==2.9.0
-PyJWT==2.10.1
+PyJWT==2.15.1
 webauthn==2.8.0
 cryptography==50.0.2
 
@@ -32,16 +32,16 @@ pytz==2024.2
 # ── Logging / Observability ───────────────────────────────────────────────────
 structlog==24.4.0
 
-# ── Testing ───────────────────────────────────────────────────────────────────
-pytest==8.3.4
-pytest-asyncio==0.24.0
-pytest-cov==6.0.0
+# HTTP client used by the MCP transport and provider integrations
 httpx==0.28.0
 
 # Knowledge ingestion
-pypdf==5.1.0
+pypdf==7.3.1
 python-docx==1.1.2
-python-multipart==0.0.20
+python-multipart==0.0.34
 # Model Context Protocol
-mcp==2.0.0
+mcp==2.3.0
 jsonschema==4.26.0
+
+# Hardened XML parsing for untrusted EPUB/XHTML uploads
+defusedxml==0.7.1
