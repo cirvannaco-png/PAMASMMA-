@@ -124,7 +124,41 @@ jobs:
           EMBEDDING_PROVIDER: local
           RUN_DURABLE_TESTS: "1"
         run: pytest tests/test_durable_smoke.py -v
-
+      - name: Verify Postgres backup and restore
+        env:
+          PGPASSWORD: pamasmma
+        run: |
+          set -euo pipefail
+          docker run --rm --network host -e PGPASSWORD -v "$RUNNER_TEMP:/backup" postgres:18 \
+            pg_dump -h 127.0.0.1 -U pamasmma -d pamasmma -Fc -f /backup/pamasmma.dump
+          docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE pamasmma_restore"
+          docker run --rm --network host -e PGPASSWORD -v "$RUNNER_TEMP:/backup" postgres:18 \
+            pg_restore -h 127.0.0.1 -U pamasmma -d pamasmma_restore --no-owner --no-privileges --exit-on-error /backup/pamasmma.dump
+          restored_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d pamasmma_restore -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
+          test "$restored_head" = "014"
+          docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE pamasmma_restore"
+          echo "Postgres backup restored successfully at Alembic head $restored_head."
+      - name: Verify Valkey snapshot restore
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f valkey-restore >/dev/null 2>&1 || true' EXIT
+          docker run --rm --network host valkey/valkey:8-alpine \
+            valkey-cli -h 127.0.0.1 -p 6379 SET pamasmma:recovery:smoke durable-value
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/backup" valkey/valkey:8-alpine \
+            valkey-cli -h 127.0.0.1 -p 6379 --rdb /backup/valkey.rdb
+          docker run --rm -d --name valkey-restore -p 6380:6379 \
+            -v "$RUNNER_TEMP/valkey.rdb:/data/dump.rdb:ro" valkey/valkey:8-alpine
+          for attempt in $(seq 1 20); do
+            if docker exec valkey-restore valkey-cli ping >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          restored_value=$(docker exec valkey-restore valkey-cli GET pamasmma:recovery:smoke)
+          test "$restored_value" = "durable-value"
+          echo "Valkey snapshot restored successfully."
+ 
   frontend:
     name: Frontend — Type-check & Lint
     runs-on: ubuntu-latest
