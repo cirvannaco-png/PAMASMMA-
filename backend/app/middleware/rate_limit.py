@@ -31,7 +31,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         path = request.url.path
-        if path in {"/health", "/", "/docs", "/openapi.json"}:
+        # Health probes must remain observable even when a shared proxy IP has
+        # exhausted the application request budget.
+        if path in {"/health", "/", "/docs", "/openapi.json"} or path.startswith("/health/"):
             return cast(Response, await call_next(request))
 
         client_ip = self._get_client_ip(request)
