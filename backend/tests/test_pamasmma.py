@@ -201,7 +201,7 @@ def test_totp_secret_encryption_round_trip():
 @pytest.mark.asyncio
 async def test_webauthn_registration_requires_authenticated_session(client):
     response = await client.post("/api/v1/auth/webauthn/register/begin")
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
