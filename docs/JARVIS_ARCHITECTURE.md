@@ -1,8 +1,8 @@
 # PAMASMMA JARVIS — Architecture and Delivery Blueprint
 
-**Status:** Proposed architecture; documentation-only change  
-**Target repository:** `cirvannaco-png/PAMASMMA-`  
-**Target branch:** `main`  
+**Status:** Proposed architecture; documentation-only change
+**Target repository:** `cirvannaco-png/PAMASMMA-`
+**Target branch:** `main`
 **Scope:** PAMASMMA only. JARVIS has no integration with Midas-touch2.
 
 ## 1. Executive decision
