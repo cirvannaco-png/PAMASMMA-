@@ -9,7 +9,7 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    branch: hf-pamasmma-deployment-fix
+    branch: main
     autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: pip install -r backend/requirements.txt
