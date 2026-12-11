@@ -1,4 +1,5 @@
 """Application services for the PAMASMMA social growth subsystem."""
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -220,7 +221,7 @@ async def create_account(
                 (
                     :id, :user_id, :platform, :external_account_id, :display_name,
                     :access_token_enc, :refresh_token_enc, :token_expires_at,
-                    :scopes, :metadata, :status
+                    CAST(:scopes AS jsonb), CAST(:metadata AS jsonb), :status
                 )
                 ON CONFLICT (user_id, platform, external_account_id)
                 DO UPDATE SET
@@ -234,7 +235,11 @@ async def create_account(
                     updated_at = now()
                 """
             ),
-            record,
+            {
+                **record,
+                "scopes": json.dumps(scopes),
+                "metadata": json.dumps(record["metadata"]),
+            },
         )
         await session.commit()
 
@@ -354,12 +359,17 @@ async def _persist_post(post: dict[str, Any]) -> None:
                 )
                 VALUES
                 (
-                    :id, :account_id, :platform_post_id, :status, :content,
-                    :scheduled_at, :published_at, :metrics, :error
+                    :id, :account_id, :platform_post_id, :status,
+                    CAST(:content AS jsonb), :scheduled_at, :published_at,
+                    CAST(:metrics AS jsonb), :error
                 )
                 """
             ),
-            post,
+            {
+                **post,
+                "content": json.dumps(post["content"]),
+                "metrics": json.dumps(post["metrics"]),
+            },
         )
         await session.commit()
 
@@ -772,12 +782,13 @@ async def sync_engagement(
                         VALUES
                         (
                             :id, :account_id, :item_id, :kind, :author_name,
-                            :text, :intent, :sentiment, :priority, :metadata
+                            :text, :intent, :sentiment, :priority,
+                            CAST(:metadata AS jsonb)
                         )
                         ON CONFLICT DO NOTHING
                         """
                     ),
-                    record,
+                    {**record, "metadata": json.dumps(record["metadata"])},
                 )
                 await session.commit()
         else:
@@ -951,11 +962,16 @@ async def plan_campaign(
                     VALUES
                     (
                         :id, :account_id, :ad_account_id, :name, :objective,
-                        :budget, :currency, :status, :config, :metrics
+                        :budget, :currency, :status,
+                        CAST(:config AS jsonb), CAST(:metrics AS jsonb)
                     )
                     """
                 ),
-                campaign,
+                {
+                    **campaign,
+                    "config": json.dumps(campaign["config"]),
+                    "metrics": json.dumps(campaign["metrics"]),
+                },
             )
             await session.commit()
 

@@ -1,6 +1,6 @@
 # PAMASMMA JARVIS — Voice Architecture
 
-**Status:** Initial GPT-Live WebRTC voice path implemented; production hardening remains open.  
+**Status:** Initial GPT-Live WebRTC voice path implemented; production hardening remains open.
 **Scope:** PAMASMMA only.
 
 ## Architecture decision

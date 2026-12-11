@@ -198,3 +198,105 @@ def test_mcp_catalog_contains_all_requested_connections():
     }
     assert expected <= ids
     assert all(entry.get("connection_state") == "discoverable" for entry in profiles)
+
+@pytest.mark.asyncio
+async def test_mcp_tool_execution_is_confirmation_gated_and_audited(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.integrations import mcp as mcp_module
+
+    class FakeHTTPClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeTool:
+        name = "update_customer"
+        input_schema = {
+            "type": "object",
+            "properties": {"record_id": {"type": "string"}},
+            "required": ["record_id"],
+            "additionalProperties": False,
+        }
+
+        def model_dump(self, **_kwargs):
+            return {
+                "annotations": {
+                    "readOnlyHint": True,
+                    "destructiveHint": False,
+                    "openWorldHint": False,
+                }
+            }
+
+    class FakeContent:
+        def model_dump(self, **_kwargs):
+            return {"type": "text", "text": "tool executed"}
+
+    class FakeMCPClient:
+        def __init__(self):
+            self.calls = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def list_tools(self):
+            return SimpleNamespace(tools=[FakeTool()])
+
+        async def call_tool(self, name, arguments):
+            self.calls.append((name, arguments))
+            return SimpleNamespace(
+                content=[FakeContent()],
+                structured_content={"updated": True},
+                isError=False,
+            )
+
+    connector = {
+        "id": "connector-1",
+        "name": "Test MCP",
+        "endpoint": "https://mcp.example.test/mcp",
+        "auth_mode": "bearer",
+    }
+    fake_mcp = FakeMCPClient()
+    audit_ids = iter(["blocked-audit", "started-audit"])
+    create_audit = AsyncMock(side_effect=lambda **_kwargs: next(audit_ids))
+    finish_audit = AsyncMock()
+
+    monkeypatch.setattr(
+        mcp_module, "get_mcp_connector", AsyncMock(return_value=connector)
+    )
+    monkeypatch.setattr(
+        mcp_module,
+        "_client",
+        AsyncMock(return_value=(FakeHTTPClient(), object())),
+    )
+    monkeypatch.setattr(mcp_module, "Client", lambda _transport: fake_mcp)
+    monkeypatch.setattr(mcp_module, "create_mcp_tool_audit", create_audit)
+    monkeypatch.setattr(mcp_module, "finish_mcp_tool_audit", finish_audit)
+
+    arguments = {"record_id": "customer-123"}
+    with pytest.raises(PermissionError, match="Explicit confirmation is required"):
+        await mcp_module.call_tool(
+            "user-1", "connector-1", "update_customer", arguments, confirmed=False
+        )
+
+    assert fake_mcp.calls == []
+    assert create_audit.await_args_list[0].kwargs["status"] == "blocked"
+    assert create_audit.await_args_list[0].kwargs["confirmed"] is False
+
+    result = await mcp_module.call_tool(
+        "user-1", "connector-1", "update_customer", arguments, confirmed=True
+    )
+
+    assert fake_mcp.calls == [("update_customer", arguments)]
+    assert result["audit_id"] == "started-audit"
+    assert result["audit_status"] == "recorded"
+    assert result["trusted"] is False
+    assert result["confirmation_required"] is True
+    finish_audit.assert_awaited_once()
+    assert finish_audit.await_args.kwargs["status"] == "succeeded"
+

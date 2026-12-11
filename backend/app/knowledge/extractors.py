@@ -7,7 +7,9 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from xml.etree import ElementTree
+
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from app.config import get_settings
 
@@ -130,6 +132,8 @@ def _extract_epub(path: Path) -> list[ExtractedSegment]:
 
             try:
                 root = ElementTree.fromstring(archive.read(item))
+            except DefusedXmlException as exc:
+                raise ValueError("EPUB contains unsafe XML content.") from exc
             except (ElementTree.ParseError, UnicodeDecodeError):
                 continue
 
