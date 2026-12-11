@@ -198,3 +198,109 @@ def test_mcp_catalog_contains_all_requested_connections():
     }
     assert expected <= ids
     assert all(entry.get("connection_state") == "discoverable" for entry in profiles)
+
+@pytest.mark.asyncio
+async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.integrations import mcp as broker
+
+    connector = {
+        "id": "connector-e2e",
+        "name": "Local MCP test connector",
+        "endpoint": "https://mcp.example.com/mcp",
+        "auth_mode": "bearer",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(
+        broker,
+        "get_mcp_connector",
+        AsyncMock(return_value=connector),
+    )
+
+    class FakeHTTPClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    tool = SimpleNamespace(
+        name="search_documents",
+        input_schema={
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+    )
+    invocation = {"count": 0}
+
+    class FakeMCPClient:
+        def __init__(self, _transport):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def list_tools(self):
+            return SimpleNamespace(tools=[tool])
+
+        async def call_tool(self, name, arguments):
+            assert name == "search_documents"
+            assert arguments == {"query": "release checklist"}
+            invocation["count"] += 1
+            return SimpleNamespace(
+                content=[
+                    SimpleNamespace(
+                        model_dump=lambda mode: {
+                            "type": "text",
+                            "text": "one matching document",
+                        }
+                    )
+                ],
+                structured_content={"matches": 1},
+                isError=False,
+            )
+
+    monkeypatch.setattr(
+        broker,
+        "_client",
+        AsyncMock(return_value=(FakeHTTPClient(), object())),
+    )
+    monkeypatch.setattr(broker, "Client", FakeMCPClient)
+    create_audit = AsyncMock(
+        side_effect=["blocked-audit", "started-audit"]
+    )
+    finish_audit = AsyncMock()
+    monkeypatch.setattr(broker, "create_mcp_tool_audit", create_audit)
+    monkeypatch.setattr(broker, "finish_mcp_tool_audit", finish_audit)
+
+    with pytest.raises(PermissionError, match="Explicit confirmation is required"):
+        await broker.call_tool(
+            "founder-test",
+            "connector-e2e",
+            "search_documents",
+            {"query": "release checklist"},
+            confirmed=False,
+        )
+
+    assert invocation["count"] == 0
+    assert create_audit.await_args_list[0].kwargs["status"] == "blocked"
+
+    result = await broker.call_tool(
+        "founder-test",
+        "connector-e2e",
+        "search_documents",
+        {"query": "release checklist"},
+        confirmed=True,
+    )
+
+    assert invocation["count"] == 1
+    assert result["content"][0]["text"] == "one matching document"
+    assert result["structured_content"] == {"matches": 1}
+    assert result["audit_id"] == "started-audit"
+    assert result["audit_status"] == "recorded"
+    assert finish_audit.await_args.kwargs["status"] == "succeeded"
