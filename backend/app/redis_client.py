@@ -3,7 +3,6 @@
 The historical module name is retained to avoid breaking internal imports, but
 persistent state is now stored in PostgreSQL. No Redis service is required.
 """
-import json
 import logging
 import time
 from typing import Any
