@@ -19,7 +19,8 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import engine
-from app.runtime_store import compare_and_delete, compare_and_set, get as store_get, set_value
+from app.runtime_store import compare_and_delete, compare_and_set, set_value
+from app.runtime_store import get as store_get
 from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
