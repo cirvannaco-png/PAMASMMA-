@@ -124,7 +124,7 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
             return {"status": "completed", "job_id": job_id}
         except Exception:
             log.exception("QStash scheduled job failed", extra={"job_id": job_id})
-            raise HTTPException(status_code=500, detail="Scheduled job failed.")
+            raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
         finally:
             await connection.execute(
                 text("SELECT pg_advisory_unlock(:lock_id)"),
