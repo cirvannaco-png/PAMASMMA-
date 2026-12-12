@@ -5,9 +5,10 @@ short-lived caches and QStash delivery claims. All mutations are executed by
 PostgreSQL so multiple API/worker replicas share the same correctness boundary.
 """
 import json
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import AsyncSessionLocal
@@ -62,7 +63,7 @@ async def delete(key: str) -> bool:
     async with _session() as session:
         result = await session.execute(text(f"DELETE FROM {TABLE} WHERE key=:key"), {"key": key})
         await session.commit()
-        return bool(result.rowcount)
+        return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def pop(key: str) -> Any | None:
@@ -127,7 +128,7 @@ async def reconcile_session_ttls(ttl: int) -> int:
             {"ttl": max(1, int(ttl))},
         )
         await session.commit()
-        return int(result.rowcount or 0)
+        return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 async def purge_expired(limit: int = 1000) -> int:
