@@ -38,7 +38,7 @@ async def get(key: str) -> Any | None:
 async def set_value(key: str, value: Any, ttl: int | None = None, nx: bool = False) -> bool:
     payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
     expiry = "now() + make_interval(secs => :ttl)" if ttl is not None else "NULL"
-    async with await _session() as session:
+    async with _session() as session:
         if nx:
             statement = text(
                 f"INSERT INTO {TABLE} (key,value,expires_at) VALUES (:key,CAST(:value AS jsonb),{expiry}) "
@@ -59,14 +59,14 @@ async def set_value(key: str, value: Any, ttl: int | None = None, nx: bool = Fal
 
 
 async def delete(key: str) -> bool:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(text(f"DELETE FROM {TABLE} WHERE key=:key"), {"key": key})
         await session.commit()
         return bool(result.rowcount)
 
 
 async def pop(key: str) -> Any | None:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(f"DELETE FROM {TABLE} WHERE key=:key AND (expires_at IS NULL OR expires_at > now()) RETURNING value"),
             {"key": key},
@@ -77,7 +77,7 @@ async def pop(key: str) -> Any | None:
 
 
 async def increment_window(key: str, window_seconds: int) -> int:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(
                 f"INSERT INTO {TABLE} (key,value,expires_at) "
@@ -105,7 +105,7 @@ async def compare_and_set(key: str, expected: Any, replacement: Any, ttl: int | 
     }
     if ttl is not None:
         params["ttl"] = max(1, int(ttl))
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(
                 f"UPDATE {TABLE} SET value=CAST(:replacement AS jsonb),expires_at={expiry},updated_at=now() "
@@ -118,7 +118,7 @@ async def compare_and_set(key: str, expected: Any, replacement: Any, ttl: int | 
 
 
 async def reconcile_session_ttls(ttl: int) -> int:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(
                 f"UPDATE {TABLE} SET expires_at=now()+make_interval(secs => :ttl),updated_at=now() "
@@ -131,7 +131,7 @@ async def reconcile_session_ttls(ttl: int) -> int:
 
 
 async def purge_expired(limit: int = 1000) -> int:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(
                 f"DELETE FROM {TABLE} WHERE key IN (SELECT key FROM {TABLE} "
@@ -144,13 +144,13 @@ async def purge_expired(limit: int = 1000) -> int:
 
 
 async def ping() -> bool:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(text("SELECT to_regclass('public.pamasmma_runtime_kv') IS NOT NULL"))
         return bool(result.scalar_one())
 
 
 async def compare_and_delete(key: str, expected: Any) -> bool:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(f"DELETE FROM {TABLE} WHERE key=:key AND value=CAST(:expected AS jsonb) RETURNING key"),
             {"key": key, "expected": json.dumps(expected, separators=(",", ":"))},
