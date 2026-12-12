@@ -145,8 +145,8 @@ async def purge_expired(limit: int = 1000) -> int:
 
 async def ping() -> bool:
     async with await _session() as session:
-        await session.execute(text("SELECT 1"))
-        return True
+        result = await session.execute(text("SELECT to_regclass('public.pamasmma_runtime_kv') IS NOT NULL"))
+        return bool(result.scalar_one())
 
 
 async def compare_and_delete(key: str, expected: Any) -> bool:
