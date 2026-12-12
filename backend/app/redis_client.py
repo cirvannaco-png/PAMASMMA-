@@ -7,9 +7,9 @@ import logging
 import time
 from typing import Any
 
+from app import runtime_store
 from app.config import get_settings
 from app.runtime import memory_store
-from app import runtime_store
 
 log = logging.getLogger(__name__)
 settings = get_settings()
