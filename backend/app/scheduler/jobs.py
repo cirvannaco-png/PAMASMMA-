@@ -48,22 +48,10 @@ async def job_memory_purge() -> None:
 async def job_session_cleanup() -> None:
     """J2: Reconcile TTLs on the actual versioned session namespace."""
     try:
-        from app.redis_client import redis_client
-        if redis_client is None:
-            raise RuntimeError("Redis client is unavailable in durable scheduler mode")
-        cursor = 0
-        cleaned = 0
-        while True:
-            cursor, keys = await redis_client.scan(
-                cursor, match=SESSION_KEY_PATTERN, count=100
-            )
-            for key in keys:
-                if await redis_client.ttl(key) == -1:
-                    await redis_client.expire(key, 1800)
-                    cleaned += 1
-            if cursor == 0:
-                break
-        log.info("[J2] Session cleanup complete — reconciled %s keys", cleaned)
+        from app.runtime_store import purge_expired, reconcile_session_ttls
+        reconciled = await reconcile_session_ttls(1800)
+        purged = await purge_expired(limit=5000)
+        log.info("[J2] Runtime-store cleanup complete — reconciled %s sessions, purged %s expired keys", reconciled, purged)
     except Exception as exc:
         log.error("[J2] Session cleanup failed: %s", exc)
         raise
@@ -121,15 +109,12 @@ async def job_social_engagement_sync() -> None:
 async def job_health_report() -> None:
     try:
         from app.database import engine
-        from app.redis_client import redis_ping
+        from app.runtime_store import ping as runtime_store_ping
         if engine is None:
             raise RuntimeError("Database engine is unavailable in durable scheduler mode")
-        redis_ok = await redis_ping()
-        async with engine.connect() as conn:
-            from sqlalchemy import text
-            await conn.execute(text("SELECT 1"))
+        await runtime_store_ping()
         await _emit_scheduler_event(
-            "J6", "health_report", {"redis": redis_ok, "database": True}
+            "J6", "health_report", {"runtime_store": True, "database": True}
         )
     except Exception as exc:
         log.error("[J6] Health report failed: %s", exc)

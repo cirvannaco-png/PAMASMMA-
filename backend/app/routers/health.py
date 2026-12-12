@@ -18,6 +18,7 @@ async def _dependency_status() -> dict:
         return {
             "database": False,
             "redis": False,
+            "runtime_store": False,
             "persistence": "memory",
             "intelligence": settings.model_provider,
             "embeddings": settings.embedding_provider,
@@ -33,10 +34,11 @@ async def _dependency_status() -> dict:
         except Exception:
             pass
 
-    redis_ok = await redis_ping()
+    runtime_store_ok = await redis_ping()
     return {
         "database": db_ok,
-        "redis": redis_ok,
+        "redis": runtime_store_ok,
+        "runtime_store": runtime_store_ok,
         "persistence": "postgres",
         "intelligence": settings.model_provider,
         "embeddings": settings.embedding_provider,

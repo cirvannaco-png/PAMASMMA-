@@ -2,7 +2,7 @@
 
 This is deliberately not a resident APScheduler process. QStash delivers one
 signed request per approved job; PostgreSQL advisory locks prevent overlap and
-Redis delivery claims suppress repeated QStash message deliveries.
+PostgreSQL delivery claims suppress repeated QStash message deliveries.
 Destructive retention purge and automatic social publishing are not exposed.
 """
 import base64
@@ -19,7 +19,8 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import engine
-from app.redis_client import redis_client
+from app.runtime_store import compare_and_delete, compare_and_set, set_value
+from app.runtime_store import get as store_get
 from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
@@ -45,21 +46,6 @@ _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
-_RELEASE_CLAIM_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('DEL', KEYS[1])
-end
-return 0
-"""
-_COMPLETE_CLAIM_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    redis.call('SET', KEYS[1], 'completed', 'EX', ARGV[2])
-    return 1
-end
-return 0
-"""
-
-
 def verify_qstash_signature(
     signature: str,
     body: bytes,
@@ -101,37 +87,28 @@ def verify_qstash_signature(
 
 
 def _delivery_key(jti: str) -> str:
-    """Hash the signed message ID before using it in a Redis key."""
+    """Hash the signed message ID before using it as a PostgreSQL runtime-store key."""
     digest = hashlib.sha256(jti.encode("utf-8")).hexdigest()
     return f"pamasmma:qstash:delivery:{digest}"
 
 
-async def _claim_delivery(redis, key: str, token: str) -> str:
-    """Return claimed, completed, or running for a signed message delivery."""
-    acquired = await redis.set(
-        key, f"running:{token}", ex=_DELIVERY_LEASE_SECONDS, nx=True
-    )
+async def _claim_delivery(key: str, token: str) -> str:
+    """Atomically claim a signed delivery using PostgreSQL uniqueness + TTL."""
+    acquired = await set_value(key, {"state": "running", "token": token}, ttl=_DELIVERY_LEASE_SECONDS, nx=True)
     if acquired:
         return "claimed"
-    existing = await redis.get(key)
-    if existing == "completed":
+    existing = await store_get(key)
+    if isinstance(existing, dict) and existing.get("state") == "completed":
         return "completed"
     return "running"
 
 
-async def _release_delivery(redis, key: str, token: str) -> None:
-    await redis.eval(_RELEASE_CLAIM_SCRIPT, 1, key, f"running:{token}")
+async def _release_delivery(key: str, token: str) -> None:
+    await compare_and_delete(key, {"state": "running", "token": token})
 
 
-async def _complete_delivery(redis, key: str, token: str) -> bool:
-    result = await redis.eval(
-        _COMPLETE_CLAIM_SCRIPT,
-        1,
-        key,
-        f"running:{token}",
-        _DELIVERY_RETENTION_SECONDS,
-    )
-    return bool(result)
+async def _complete_delivery(key: str, token: str) -> bool:
+    return await compare_and_set(key, {"state": "running", "token": token}, {"state": "completed"}, ttl=_DELIVERY_RETENTION_SECONDS)
 
 
 @router.post("/{job_id}")
@@ -143,8 +120,6 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
         raise HTTPException(status_code=404, detail="Unknown scheduled job.")
     if engine is None:
         raise HTTPException(status_code=503, detail="Persistent database is unavailable.")
-    if redis_client is None:
-        raise HTTPException(status_code=503, detail="Persistent Redis is unavailable.")
     if not settings.qstash_scheduler_base_url:
         raise HTTPException(status_code=503, detail="Scheduler destination URL is not configured.")
 
@@ -172,7 +147,7 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
     delivery_key = _delivery_key(jti)
     claim_token = token_urlsafe(24)
     try:
-        claim_status = await _claim_delivery(redis_client, delivery_key, claim_token)
+        claim_status = await _claim_delivery(delivery_key, claim_token)
     except Exception:
         log.exception("QStash delivery deduplication unavailable")
         raise HTTPException(status_code=503, detail="Delivery protection unavailable.") from None
@@ -191,12 +166,12 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
             )
             await connection.commit()
             if not acquired:
-                await _release_delivery(redis_client, delivery_key, claim_token)
+                await _release_delivery(delivery_key, claim_token)
                 raise HTTPException(status_code=409, detail="Scheduled job is already running.")
 
             try:
                 await job()
-                if not await _complete_delivery(redis_client, delivery_key, claim_token):
+                if not await _complete_delivery(delivery_key, claim_token):
                     log.error("QStash job ran but delivery completion could not be recorded")
                     raise HTTPException(
                         status_code=503, detail="Delivery completion could not be recorded."
@@ -207,7 +182,7 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
                 raise
             except Exception:
                 log.exception("QStash scheduled job failed", extra={"job_id": job_id})
-                await _release_delivery(redis_client, delivery_key, claim_token)
+                await _release_delivery(delivery_key, claim_token)
                 raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
             finally:
                 await connection.execute(
@@ -219,5 +194,5 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
         raise
     except Exception:
         log.exception("QStash scheduler execution failed", extra={"job_id": job_id})
-        await _release_delivery(redis_client, delivery_key, claim_token)
+        await _release_delivery(delivery_key, claim_token)
         raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
