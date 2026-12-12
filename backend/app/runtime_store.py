@@ -141,7 +141,7 @@ async def purge_expired(limit: int = 1000) -> int:
             {"limit": max(1, min(int(limit), 10000))},
         )
         await session.commit()
-        return int(result.rowcount or 0)
+        return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 async def ping() -> bool:
