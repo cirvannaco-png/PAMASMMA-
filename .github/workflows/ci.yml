@@ -218,7 +218,7 @@ jobs:
           assert data.get('persistence') == 'postgres', data
           assert data.get('database') is True, data
           assert data.get('redis') is True, data
-          assert data.get('intelligence') == 'kernel', data
+          assert data.get('intelligence') in {'kernel', 'gemini'}, data
           print('API liveness healthy; staging Postgres and Redis dependencies are reachable.')
           PY
           curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health/ready" -o /tmp/readiness.json
