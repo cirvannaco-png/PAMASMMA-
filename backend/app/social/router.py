@@ -22,6 +22,7 @@ from app.social.contracts import (
     ReplyCommand,
     SocialProviderError,
 )
+from app.social.postiz_router import router as postiz_router
 from app.social.providers.adapters import PROVIDERS, get_provider
 from app.social.store import (
     approve_campaign,
@@ -531,3 +532,6 @@ async def campaign_approve(
             detail=str(exc),
         ) from exc
 
+
+
+router.include_router(postiz_router)
