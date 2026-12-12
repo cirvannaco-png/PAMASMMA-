@@ -53,7 +53,7 @@ def verify_qstash_signature(
     if not signature or not current_key or not next_key:
         return False
 
-    claims = None
+    claims: dict[str, object] | None = None
     for key in (current_key, next_key):
         try:
             claims = jwt.decode(
