@@ -4,7 +4,7 @@ import time
 
 import jwt
 
-from app.scheduler.qstash_router import verify_qstash_signature
+from app.scheduler.qstash_router import verify_qstash_signature  # noqa: I001
 
 
 CURRENT_KEY = "current-test-signing-key"
