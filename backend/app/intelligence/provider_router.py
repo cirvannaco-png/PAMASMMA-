@@ -112,4 +112,7 @@ class ProviderRouter:
         if name == "anthropic":
             from app.intelligence.providers.anthropic import AnthropicProvider
             return AnthropicProvider()
+        if name == "gemini":
+            from app.intelligence.providers.gemini import GeminiProvider
+            return GeminiProvider()
         raise ValueError(f"Unsupported provider {name!r}")
