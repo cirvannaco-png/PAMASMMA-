@@ -1,4 +1,6 @@
 """Contract tests for the Gemini API provider adapter."""
+import json
+
 import httpx
 import pytest
 from pydantic import SecretStr
@@ -22,7 +24,7 @@ async def test_gemini_generate_maps_messages_and_uses_secret_header(monkeypatch)
     async def handler(request: httpx.Request) -> httpx.Response:
         seen["url"] = str(request.url)
         seen["key"] = request.headers.get("x-goog-api-key")
-        seen["payload"] = __import__("json").loads(request.content)
+        seen["payload"] = json.loads(request.content)
         return httpx.Response(
             200,
             json={
