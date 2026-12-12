@@ -101,7 +101,7 @@ def verify_qstash_signature(
 
 
 def _delivery_key(jti: str) -> str:
-    """Hash the signed message ID before using it in a Redis key."""
+    """Hash the signed message ID before using it as a PostgreSQL runtime-store key."""
     digest = hashlib.sha256(jti.encode("utf-8")).hexdigest()
     return f"pamasmma:qstash:delivery:{digest}"
 
@@ -196,7 +196,7 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
                 raise
             except Exception:
                 log.exception("QStash scheduled job failed", extra={"job_id": job_id})
-                await _release_delivery(redis_client, delivery_key, claim_token)
+                await _release_delivery(delivery_key, claim_token)
                 raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
             finally:
                 await connection.execute(
@@ -208,5 +208,5 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
         raise
     except Exception:
         log.exception("QStash scheduler execution failed", extra={"job_id": job_id})
-        await _release_delivery(redis_client, delivery_key, claim_token)
+        await _release_delivery(delivery_key, claim_token)
         raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
