@@ -50,7 +50,7 @@ async def set_value(key: str, value: Any, ttl: int | None = None, nx: bool = Fal
                 f"ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,expires_at=EXCLUDED.expires_at,updated_at=now() "
                 f"RETURNING key"
             )
-        params = {"key": key, "value": payload}
+        params: dict[str, Any] = {"key": key, "value": payload}
         if ttl is not None:
             params["ttl"] = max(1, int(ttl))
         result = await session.execute(statement, params)
