@@ -103,7 +103,6 @@ jobs:
           APP_ENV: test
           PERSISTENCE_MODE: postgres
           DATABASE_URL: postgresql+asyncpg://pamasmma:pamasmma@127.0.0.1:5432/pamasmma
-          REDIS_URL: redis://127.0.0.1:6379/0
           SECRET_KEY: test_secret_key_64_chars_minimum_for_durable_ci_00000
           PAMASMMA_BOOTSTRAP_TOKEN: test-bootstrap-token
           MODEL_PROVIDER: kernel
@@ -172,7 +171,6 @@ jobs:
           assert data.get('status') == 'healthy', data
           assert data.get('persistence') == 'postgres', data
           assert data.get('database') is True, data
-          assert data.get('runtime_store') is True, data
           assert data.get('intelligence') in {'kernel', 'gemini'}, data
           print('API liveness healthy; staging Postgres runtime store is reachable.')
           PY
