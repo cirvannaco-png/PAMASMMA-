@@ -28,7 +28,6 @@ from app.routers.cognitive import router as cognitive_router
 from app.routers.events import broadcast
 from app.routers.events import router as events_router
 from app.routers.health import router as health_router
-from app.scheduler.jobs import configure_scheduler, scheduler
 from app.social.router import router as social_router
 
 settings = get_settings()
@@ -67,17 +66,10 @@ async def lifespan(app: FastAPI):
         pg_event_bus.subscribe(channel, broadcast)
     await pg_event_bus.start_listening()
 
-    if settings.scheduler_enabled:
-        configure_scheduler()
-        scheduler.start()
-        log.info("Scheduler started")
-    else:
-        log.info("Scheduler disabled")
+    log.info("Recurring jobs are owned by the dedicated worker process")
 
     yield
 
-    if settings.scheduler_enabled:
-        scheduler.shutdown(wait=False)
     await pg_event_bus.disconnect()
     await close_redis()
     await close_db()
