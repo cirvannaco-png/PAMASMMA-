@@ -97,6 +97,10 @@ class Settings(BaseSettings):
 
     scheduler_timezone: str = "Africa/Nairobi"
     scheduler_enabled: bool = False
+    qstash_scheduler_enabled: bool = False
+    qstash_scheduler_base_url: str | None = None
+    qstash_current_signing_key: SecretStr | None = None
+    qstash_next_signing_key: SecretStr | None = None
 
     rate_limit_auth_per_minute: int = 5
     rate_limit_api_per_minute: int = 60
