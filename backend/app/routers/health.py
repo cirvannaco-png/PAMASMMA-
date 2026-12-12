@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import engine
-from app.redis_client import redis_ping
+from app.runtime_store import ping as runtime_store_ping
 
 router = APIRouter(prefix="/health", tags=["Health"])
 settings = get_settings()
@@ -18,6 +18,7 @@ async def _dependency_status() -> dict:
         return {
             "database": False,
             "redis": False,
+            "runtime_store": False,
             "persistence": "memory",
             "intelligence": settings.model_provider,
             "embeddings": settings.embedding_provider,
@@ -33,10 +34,11 @@ async def _dependency_status() -> dict:
         except Exception:
             pass
 
-    redis_ok = await redis_ping()
+    runtime_store_ok = await runtime_store_ping()
     return {
         "database": db_ok,
-        "redis": redis_ok,
+        "redis": runtime_store_ok,
+        "runtime_store": runtime_store_ok,
         "persistence": "postgres",
         "intelligence": settings.model_provider,
         "embeddings": settings.embedding_provider,
