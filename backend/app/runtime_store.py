@@ -146,3 +146,13 @@ async def ping() -> bool:
     async with await _session() as session:
         await session.execute(text("SELECT 1"))
         return True
+
+
+async def compare_and_delete(key: str, expected: Any) -> bool:
+    async with await _session() as session:
+        result = await session.execute(
+            text(f"DELETE FROM {TABLE} WHERE key=:key AND value=CAST(:expected AS jsonb) RETURNING key"),
+            {"key": key, "expected": json.dumps(expected, separators=(",", ":"))},
+        )
+        await session.commit()
+        return result.scalar_one_or_none() is not None
