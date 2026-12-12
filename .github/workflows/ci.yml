@@ -37,7 +37,7 @@ jobs:
           ruff check app/ tests/
       - name: Type check (mypy)
         run: |
-          pip install mypy types-redis
+          pip install mypy
           mypy app/ --ignore-missing-imports --no-strict-optional
       - name: Run tests
         env:
@@ -59,7 +59,7 @@ jobs:
           file: backend/coverage.xml
 
   durable-backend:
-    name: Durable Backend — Postgres + Valkey
+    name: Durable Backend — PostgreSQL runtime store
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -79,15 +79,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-      valkey:
-        image: valkey/valkey:8-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "valkey-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -102,7 +93,6 @@ jobs:
           APP_ENV: test
           PERSISTENCE_MODE: postgres
           DATABASE_URL: postgresql+asyncpg://pamasmma:pamasmma@127.0.0.1:5432/pamasmma
-          REDIS_URL: redis://127.0.0.1:6379/0
           SECRET_KEY: test_secret_key_64_chars_minimum_for_durable_ci_00000
           PAMASMMA_BOOTSTRAP_TOKEN: test-bootstrap-token
           MODEL_PROVIDER: kernel
@@ -133,45 +123,10 @@ jobs:
             pg_restore -h 127.0.0.1 -U pamasmma -d pamasmma_restore --no-owner --no-privileges --exit-on-error /backup/pamasmma.dump
           restored_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d pamasmma_restore -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
-          test "$restored_head" = "014"
+          test "$restored_head" = "015"
           docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE pamasmma_restore"
           echo "Postgres backup restored successfully at Alembic head $restored_head."
-      - name: Verify Valkey snapshot restore
-        run: |
-          set -euo pipefail
-          cleanup() {
-            if docker inspect valkey-restore >/dev/null 2>&1; then
-              docker logs valkey-restore || true
-              docker rm -f valkey-restore >/dev/null 2>&1 || true
-            fi
-          }
-          trap cleanup EXIT
-          docker run --rm --network host valkey/valkey:8-alpine \
-            valkey-cli -h 127.0.0.1 -p 6379 SET pamasmma:recovery:smoke durable-value
-          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/backup" valkey/valkey:8-alpine \
-            valkey-cli -h 127.0.0.1 -p 6379 --rdb /backup/valkey.rdb
-          docker run -d --name valkey-restore -p 6380:6379 \
-            -v "$RUNNER_TEMP/valkey.rdb:/data/dump.rdb" valkey/valkey:8-alpine \
-            valkey-server --dir /data --dbfilename dump.rdb --save ""
-          ready=0
-          for attempt in $(seq 1 20); do
-            if docker exec valkey-restore valkey-cli ping >/dev/null 2>&1; then
-              ready=1
-              break
-            fi
-            running=$(docker inspect -f '{{.State.Running}}' valkey-restore 2>/dev/null || echo false)
-            if [ "$running" != "true" ]; then
-              docker logs valkey-restore || true
-              exit 1
-            fi
-            sleep 1
-          done
-          test "$ready" = "1"
-          restored_value=$(docker exec valkey-restore valkey-cli GET pamasmma:recovery:smoke)
-          test "$restored_value" = "durable-value"
-          echo "Valkey snapshot restored successfully."
-
   frontend:
     name: Frontend — Type-check & Lint
     runs-on: ubuntu-latest
@@ -217,9 +172,9 @@ jobs:
           assert data.get('status') == 'healthy', data
           assert data.get('persistence') == 'postgres', data
           assert data.get('database') is True, data
-          assert data.get('redis') is True, data
+          assert data.get('runtime_store') is True, data
           assert data.get('intelligence') in {'kernel', 'gemini'}, data
-          print('API liveness healthy; staging Postgres and Redis dependencies are reachable.')
+          print('API liveness healthy; staging Postgres runtime store is reachable.')
           PY
           curl --fail --silent --show-error --retry 2 --retry-delay 3 --retry-max-time 20 --retry-all-errors --connect-timeout 10 --max-time 30 "$API_BASE/health/ready" -o /tmp/readiness.json
           python - <<'PY'
@@ -230,7 +185,7 @@ jobs:
           assert data.get('database') is True, data
           assert data.get('redis') is True, data
           assert data.get('persistence') == 'postgres', data
-          print('API readiness endpoint confirms durable Postgres and Redis dependencies.')
+          print('API readiness endpoint confirms durable PostgreSQL runtime store.')
           PY
       - name: Verify frontend and API CORS contract
         env:
