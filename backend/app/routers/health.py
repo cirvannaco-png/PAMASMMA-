@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import engine
-from app.runtime_store import ping as runtime_store_ping
+from app.redis_client import redis_ping
 
 router = APIRouter(prefix="/health", tags=["Health"])
 settings = get_settings()
@@ -34,7 +34,7 @@ async def _dependency_status() -> dict:
         except Exception:
             pass
 
-    runtime_store_ok = await runtime_store_ping()
+    runtime_store_ok = await redis_ping()
     return {
         "database": db_ok,
         "redis": runtime_store_ok,
