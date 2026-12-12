@@ -32,6 +32,14 @@ services:
         sync: false
       - key: SCHEDULER_ENABLED
         value: "false"
+      - key: QSTASH_SCHEDULER_ENABLED
+        value: "true"
+      - key: QSTASH_SCHEDULER_BASE_URL
+        value: https://pamasmma-api.onrender.com
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
       - key: MODEL_PROVIDER
         value: kernel
       - key: EMBEDDING_PROVIDER
@@ -112,95 +120,6 @@ services:
         sync: false
       - key: SOCIAL_REDDIT_SCOPES
         value: identity,submit,read,comment
-      - key: SOCIAL_TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: SOCIAL_WHATSAPP_ACCESS_TOKEN
-        sync: false
-      - key: SOCIAL_AUTOPILOT_ENABLED
-        value: "false"
-      - key: SOCIAL_ADS_AUTONOMOUS_ENABLED
-        value: "false"
-
-  - type: worker
-    name: pamasmma-worker
-    runtime: python
-    plan: starter
-    region: frankfurt
-    branch: main
-    autoDeployTrigger: checksPass
-    numInstances: 1
-    buildCommand: pip install -r backend/requirements.txt
-    startCommand: cd backend && python -m app.worker
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.11.9"
-      - key: APP_ENV
-        value: production
-      - key: DEBUG
-        value: "false"
-      - key: SECRET_KEY
-        fromService:
-          name: pamasmma-api
-          type: web
-          envVarKey: SECRET_KEY
-      - key: PAMASMMA_BOOTSTRAP_TOKEN
-        fromService:
-          name: pamasmma-api
-          type: web
-          envVarKey: PAMASMMA_BOOTSTRAP_TOKEN
-      - key: PERSISTENCE_MODE
-        value: postgres
-      - key: DATABASE_URL
-        fromService:
-          name: pamasmma-api
-          type: web
-          envVarKey: DATABASE_URL
-      - key: SCHEDULER_ENABLED
-        value: "true"
-      - key: MODEL_PROVIDER
-        value: kernel
-      - key: EMBEDDING_PROVIDER
-        value: local
-      - key: SOCIAL_META_CLIENT_ID
-        sync: false
-      - key: SOCIAL_META_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_META_GRAPH_VERSION
-        value: v23.0
-      - key: SOCIAL_META_SCOPES
-        value: pages_show_list,pages_manage_posts,pages_read_engagement,instagram_basic,instagram_content_publish,instagram_manage_comments
-      - key: SOCIAL_TIKTOK_CLIENT_KEY
-        sync: false
-      - key: SOCIAL_TIKTOK_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_YOUTUBE_CLIENT_ID
-        sync: false
-      - key: SOCIAL_YOUTUBE_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_YOUTUBE_SCOPES
-        value: https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly
-      - key: SOCIAL_LINKEDIN_CLIENT_ID
-        sync: false
-      - key: SOCIAL_LINKEDIN_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_LINKEDIN_VERSION
-        value: "202609"
-      - key: SOCIAL_X_CLIENT_ID
-        sync: false
-      - key: SOCIAL_X_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_THREADS_CLIENT_ID
-        sync: false
-      - key: SOCIAL_THREADS_CLIENT_SECRET
-        sync: false
-      - key: SOCIAL_PINTEREST_APP_ID
-        sync: false
-      - key: SOCIAL_PINTEREST_APP_SECRET
-        sync: false
-      - key: SOCIAL_REDDIT_CLIENT_ID
-        sync: false
-      - key: SOCIAL_REDDIT_CLIENT_SECRET
-        sync: false
       - key: SOCIAL_TELEGRAM_BOT_TOKEN
         sync: false
       - key: SOCIAL_WHATSAPP_ACCESS_TOKEN
