@@ -8,20 +8,21 @@ import json
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import AsyncSessionLocal
 
 TABLE = "pamasmma_runtime_kv"
 
 
-async def _session():
+def _session() -> AsyncSession:
     if AsyncSessionLocal is None:
         raise RuntimeError("Persistent PostgreSQL runtime store is unavailable")
     return AsyncSessionLocal()
 
 
 async def get(key: str) -> Any | None:
-    async with await _session() as session:
+    async with _session() as session:
         result = await session.execute(
             text(f"SELECT value FROM {TABLE} WHERE key=:key AND (expires_at IS NULL OR expires_at > now())"),
             {"key": key},
