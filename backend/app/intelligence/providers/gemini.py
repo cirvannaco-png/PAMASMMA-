@@ -33,7 +33,7 @@ class GeminiProvider:
             })
         if not contents:
             raise ValueError("Gemini requires at least one non-empty user message.")
-        payload = {
+        payload: dict[str, object] = {
             "contents": contents,
             "generationConfig": {"maxOutputTokens": max(1, min(max_tokens, 8192))},
         }
@@ -46,18 +46,15 @@ class GeminiProvider:
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
         )
-        request = {
-            "url": url,
-            "headers": {"x-goog-api-key": self.api_key},
-            "json": self._payload(system_prompt, messages, max_tokens),
-        }
+        headers = {"x-goog-api-key": self.api_key}
+        payload = self._payload(system_prompt, messages, max_tokens)
         if self._client is not None:
-            response = await self._client.post(**request)
+            response = await self._client.post(url, headers=headers, json=payload)
             response.raise_for_status()
             data = response.json()
         else:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(**request)
+                response = await client.post(url, headers=headers, json=payload)
                 response.raise_for_status()
                 data = response.json()
 
