@@ -42,6 +42,7 @@ async def job_memory_purge() -> None:
         log.info("[J1] Memory purge complete — deleted %s records", deleted)
     except Exception as exc:
         log.error("[J1] Memory purge failed: %s", exc)
+        raise
 
 
 async def job_session_cleanup() -> None:
@@ -65,6 +66,7 @@ async def job_session_cleanup() -> None:
         log.info("[J2] Session cleanup complete — reconciled %s keys", cleaned)
     except Exception as exc:
         log.error("[J2] Session cleanup failed: %s", exc)
+        raise
 
 
 async def job_behavioral_consistency_audit() -> None:
@@ -77,6 +79,7 @@ async def job_behavioral_consistency_audit() -> None:
         )
     except Exception as exc:
         log.error("[J3] Behavioral audit failed: %s", exc)
+        raise
 
 
 async def job_market_signal_digest() -> None:
@@ -84,6 +87,7 @@ async def job_market_signal_digest() -> None:
         await _emit_scheduler_event("J4", "market_signal_digest")
     except Exception as exc:
         log.error("[J4] Market digest failed: %s", exc)
+        raise
 
 
 async def job_narrative_coherence_check() -> None:
@@ -91,6 +95,7 @@ async def job_narrative_coherence_check() -> None:
         await _emit_scheduler_event("J5", "narrative_coherence_check")
     except Exception as exc:
         log.error("[J5] Narrative coherence check failed: %s", exc)
+        raise
 
 
 async def job_social_due_posts() -> None:
@@ -100,6 +105,7 @@ async def job_social_due_posts() -> None:
         log.info("[J7] Social scheduled posts processed — %s", count)
     except Exception as exc:
         log.error("[J7] Social scheduled-post processing failed: %s", exc)
+        raise
 
 
 async def job_social_engagement_sync() -> None:
@@ -109,6 +115,7 @@ async def job_social_engagement_sync() -> None:
         log.info("[J8] Social engagement sync complete — %s", result)
     except Exception as exc:
         log.error("[J8] Social engagement sync failed: %s", exc)
+        raise
 
 
 async def job_health_report() -> None:
@@ -126,6 +133,7 @@ async def job_health_report() -> None:
         )
     except Exception as exc:
         log.error("[J6] Health report failed: %s", exc)
+        raise
 
 
 async def _emit_scheduler_event(
