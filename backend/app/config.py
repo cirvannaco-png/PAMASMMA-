@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     social_delivery_retry_base_seconds: int = 30
     social_delivery_lease_seconds: int = 300
 
+    # Postiz workspace API integration. Keep the key server-side only.
+    postiz_api_key: SecretStr | None = None
+    postiz_api_url: str = "https://api.postiz.com"
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"

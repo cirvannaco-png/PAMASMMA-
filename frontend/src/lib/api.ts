@@ -407,6 +407,10 @@ export const social = {
   reply: (body:{account_id:string;item_id:string;text:string}) => apiFetch<{status:string}>("/social/engagement/reply", {method:"POST",body:JSON.stringify(body)}),
   planCampaign: (body:any) => apiFetch<{campaign_id:string;status:string;approval_required:boolean}>("/social/campaigns", {method:"POST",body:JSON.stringify(body)}),
   approveCampaign: (campaignId:string) => apiFetch<{status:string;campaign_id:string;external_campaign_id?:string|null}>("/social/campaigns/" + encodeURIComponent(campaignId) + "/approve", {method:"POST"}),
+  postizStatus: () => apiFetch<{configured:boolean;connected:boolean;mode?:string;organization?:string|null;error_status?:number}>("/social/postiz/status"),
+  postizIntegrations: () => apiFetch<{integrations:Array<{id:string;name:string;identifier:string;disabled:boolean;picture?:string|null}>;count:number}>("/social/postiz/integrations"),
+  postizCreateDraft: (body:{integration_ids:string[];content:string}) => apiFetch<{status:string;result:unknown}>("/social/postiz/drafts", {method:"POST",body:JSON.stringify(body)}),
+  generatePost: (body:{brand:string;topic:string;audience:string;objective:string;platform:string;tone:string;call_to_action:string;key_points:string}) => apiFetch<{content:string;generation_mode:string;notice?:string;provider?:string;confidence?:number}>("/social/postiz/content/generate", {method:"POST",body:JSON.stringify(body)}),
 };
 
 

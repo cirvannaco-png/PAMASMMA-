@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
 
 import { social } from "@/lib/api";
+import { PostizContentStudio } from "@/components/social/PostizContentStudio";
 
 type Account = {
   id: string;
@@ -36,7 +37,7 @@ type Engagement = {
   author_name?: string | null;
 };
 
-type Tab = "accounts" | "publish" | "engagement" | "analytics" | "ads";
+type Tab = "accounts" | "publish" | "content" | "engagement" | "analytics" | "ads";
 
 const PLATFORM_LABELS: Record<string, string> = {
   facebook: "Facebook",
@@ -498,7 +499,7 @@ export function SocialCommandCenter() {
         }}
       >
         {(
-          ["accounts", "publish", "engagement", "analytics", "ads"] as Tab[]
+          ["accounts", "publish", "content", "engagement", "analytics", "ads"] as Tab[]
         ).map((item) => (
           <button
             key={item}
@@ -898,6 +899,8 @@ export function SocialCommandCenter() {
             </button>
           </div>
         )}
+
+        {tab === "content" && <PostizContentStudio />}
 
         {tab === "engagement" && (
           <div>
