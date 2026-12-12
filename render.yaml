@@ -2,23 +2,7 @@
 # The API serves HTTP traffic; the dedicated worker owns recurring jobs.
 # External social OAuth credentials remain sync:false and must be supplied in Render.
 
-databases:
-  - name: pamasmma-production-db
-    databaseName: pamasmma
-    plan: basic-1gb
-    region: frankfurt
-    postgresMajorVersion: "18"
-    diskSizeGB: 1
-
 services:
-  - type: keyvalue
-    name: pamasmma-cache-prod
-    plan: starter
-    region: frankfurt
-    maxmemoryPolicy: noeviction
-    persistenceMode: journal-snapshot
-    ipAllowList: []
-
   - type: web
     name: pamasmma-api
     runtime: python
@@ -45,14 +29,7 @@ services:
       - key: PERSISTENCE_MODE
         value: postgres
       - key: DATABASE_URL
-        fromDatabase:
-          name: pamasmma-production-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: pamasmma-cache-prod
-          type: keyvalue
-          property: connectionString
+        sync: false
       - key: SCHEDULER_ENABLED
         value: "false"
       - key: MODEL_PROVIDER
@@ -176,11 +153,6 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: pamasmma-production-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: pamasmma-cache-prod
-          type: keyvalue
           property: connectionString
       - key: SCHEDULER_ENABLED
         value: "true"
