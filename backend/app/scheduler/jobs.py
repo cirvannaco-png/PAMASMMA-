@@ -48,9 +48,10 @@ async def job_memory_purge() -> None:
 async def job_session_cleanup() -> None:
     """J2: Reconcile TTLs on the actual versioned session namespace."""
     try:
-        from app.runtime_store import reconcile_session_ttls
-        cleaned = await reconcile_session_ttls(1800)
-        log.info("[J2] Session cleanup complete — reconciled %s keys", cleaned)
+        from app.runtime_store import purge_expired, reconcile_session_ttls
+        reconciled = await reconcile_session_ttls(1800)
+        purged = await purge_expired(limit=5000)
+        log.info("[J2] Runtime-store cleanup complete — reconciled %s sessions, purged %s expired keys", reconciled, purged)
     except Exception as exc:
         log.error("[J2] Session cleanup failed: %s", exc)
         raise
