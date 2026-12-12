@@ -41,7 +41,8 @@ async def get_session(session_id: str) -> dict | None:
         if "expires_at" in item and item["expires_at"] <= time.monotonic():
             memory_store.sessions.pop(session_id, None)
             return None
-        return item.get("value", item)
+        value = item.get("value", item)
+        return value if isinstance(value, dict) else None
     value = await runtime_store.get(f"{NS_SESSION}{session_id}")
     return value if isinstance(value, dict) else None
 
