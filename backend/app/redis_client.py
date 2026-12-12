@@ -70,17 +70,14 @@ async def refresh_session(session_id: str) -> bool:
 
 async def store_webauthn_challenge(user_id: str, challenge: str, ttl: int = 120) -> None:
     if not settings.is_persistent:
-        memory_store.webauthn_challenges[user_id] = {"value": challenge, "expires_at": time.monotonic() + ttl}
+        memory_store.webauthn_challenges[user_id] = challenge
         return
     await runtime_store.set_value(f"{NS_WEBAUTHN}challenge:{user_id}", challenge, ttl=ttl)
 
 
 async def pop_webauthn_challenge(user_id: str) -> str | None:
     if not settings.is_persistent:
-        item = memory_store.webauthn_challenges.pop(user_id, None)
-        if isinstance(item, dict) and item.get("expires_at", 0) <= time.monotonic():
-            return None
-        return item.get("value") if isinstance(item, dict) else item
+        return memory_store.webauthn_challenges.pop(user_id, None)
     value = await runtime_store.pop(f"{NS_WEBAUTHN}challenge:{user_id}")
     return value if isinstance(value, str) else None
 
