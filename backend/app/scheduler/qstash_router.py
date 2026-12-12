@@ -2,7 +2,7 @@
 
 This is deliberately not a resident APScheduler process. QStash delivers one
 signed request per approved job; PostgreSQL advisory locks prevent overlap and
-Redis delivery claims suppress repeated QStash message deliveries.
+PostgreSQL delivery claims suppress repeated QStash message deliveries.
 Destructive retention purge and automatic social publishing are not exposed.
 """
 import base64
@@ -45,21 +45,6 @@ _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
-_RELEASE_CLAIM_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('DEL', KEYS[1])
-end
-return 0
-"""
-_COMPLETE_CLAIM_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    redis.call('SET', KEYS[1], 'completed', 'EX', ARGV[2])
-    return 1
-end
-return 0
-"""
-
-
 def verify_qstash_signature(
     signature: str,
     body: bytes,
