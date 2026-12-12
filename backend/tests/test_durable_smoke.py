@@ -26,7 +26,8 @@ async def test_durable_postgres_runtime_store_auth_and_kernel() -> None:
     assert AsyncSessionLocal is not None
     assert await redis_ping()
 
-    from app.runtime_store import compare_and_delete, compare_and_set, get as runtime_get, increment_window, set_value
+    from app.runtime_store import compare_and_delete, compare_and_set, increment_window, set_value
+    from app.runtime_store import get as runtime_get
     claim_key = "durable-claim-" + uuid.uuid4().hex
     running = {"state": "running", "token": "owner-a"}
     assert await set_value(claim_key, running, ttl=30, nx=True)
