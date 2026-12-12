@@ -1,10 +1,11 @@
+# ruff: noqa: I001
 import base64
 import hashlib
 import time
 
 import jwt
 
-from app.scheduler.qstash_router import verify_qstash_signature  # noqa: I001
+from app.scheduler.qstash_router import verify_qstash_signature
 
 
 CURRENT_KEY = "current-test-signing-key"
