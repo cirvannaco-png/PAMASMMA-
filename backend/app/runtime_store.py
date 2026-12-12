@@ -41,7 +41,7 @@ async def set_value(key: str, value: Any, ttl: int | None = None, nx: bool = Fal
         if nx:
             statement = text(
                 f"INSERT INTO {TABLE} (key,value,expires_at) VALUES (:key,CAST(:value AS jsonb),{expiry}) "
-                "ON CONFLICT (key) DO NOTHING RETURNING key"
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,expires_at=EXCLUDED.expires_at,updated_at=now() WHERE pamasmma_runtime_kv.expires_at IS NOT NULL AND pamasmma_runtime_kv.expires_at <= now() RETURNING key"
             )
         else:
             statement = text(
@@ -108,7 +108,7 @@ async def compare_and_set(key: str, expected: Any, replacement: Any, ttl: int | 
         result = await session.execute(
             text(
                 f"UPDATE {TABLE} SET value=CAST(:replacement AS jsonb),expires_at={expiry},updated_at=now() "
-                "WHERE key=:key AND value=CAST(:expected AS jsonb) RETURNING key"
+                "WHERE key=:key AND value=CAST(:expected AS jsonb) AND (expires_at IS NULL OR expires_at > now()) RETURNING key"
             ),
             params,
         )
