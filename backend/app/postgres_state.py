@@ -47,6 +47,16 @@ async def get(namespace: str, key: str) -> str | None:
         return result
 
 
+async def refresh_ttl(namespace: str, key: str, ttl: int) -> bool:
+    async with _engine().begin() as conn:
+        result = await conn.execute(text(f"""
+            UPDATE {TABLE} SET expires_at=now() + (:ttl * interval '1 second'), updated_at=now()
+            WHERE namespace=:namespace AND state_key=:key
+              AND (expires_at IS NULL OR expires_at > now())
+        """), {"namespace": namespace, "key": key, "ttl": ttl})
+        return bool(result.rowcount)
+
+
 async def delete(namespace: str, key: str) -> bool:
     async with _engine().begin() as conn:
         result = await conn.execute(text(f"""
