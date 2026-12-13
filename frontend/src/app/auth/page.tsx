@@ -25,7 +25,7 @@ export default function AuthPage() {
 
   const [mode, setMode] = useState<AuthMode>("loading");
   const [method, setMethod] = useState<SignInMethod>("totp");
-  const [enrollmentToken, setBootstrapToken] = useState("");
+  const [enrollmentToken, setEnrollmentToken] = useState("");
   const [secret, setSecret] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [code, setCode] = useState("");
@@ -73,16 +73,16 @@ export default function AuthPage() {
   };
 
   const handleSetup = async () => {
-    if (!bootstrapToken.trim()) {
+    if (!enrollmentToken.trim()) {
       toast.error("Enter the one-time enrollment credential.");
       return;
     }
 
     setLoading(true);
     try {
-      const data = await auth.totpSetup(FOUNDER_ID, FOUNDER_USERNAME, bootstrapToken.trim());
+      const data = await auth.totpSetup(FOUNDER_ID, FOUNDER_USERNAME, enrollmentToken.trim());
       setSecret(data.secret);
-      setBootstrapToken("");
+      setEnrollmentToken("");
       setQrDataUrl(await QRCode.toDataURL(data.uri, {
         width: 220,
         margin: 2,
@@ -163,8 +163,8 @@ export default function AuthPage() {
               </div>
               <input
                 type="password"
-                value={bootstrapToken}
-                onChange={(event) => setBootstrapToken(event.target.value)}
+                value={enrollmentToken}
+                onChange={(event) => setEnrollmentToken(event.target.value)}
                 placeholder="Bootstrap enrollment token"
                 autoComplete="off"
                 className="mt-5 w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
