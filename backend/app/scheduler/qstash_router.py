@@ -11,13 +11,16 @@ from fastapi import APIRouter, HTTPException, Request
 from jwt import PyJWTError
 from sqlalchemy import text
 
+from app import postgres_state as state
 from app.config import get_settings
 from app.database import engine
-from app import postgres_state as state
 from app.scheduler.jobs import (
-    job_behavioral_consistency_audit, job_health_report,
-    job_market_signal_digest, job_narrative_coherence_check,
-    job_session_cleanup, job_social_engagement_sync,
+    job_behavioral_consistency_audit,
+    job_health_report,
+    job_market_signal_digest,
+    job_narrative_coherence_check,
+    job_session_cleanup,
+    job_social_engagement_sync,
 )
 
 log = logging.getLogger(__name__)
