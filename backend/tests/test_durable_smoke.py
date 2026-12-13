@@ -2,8 +2,8 @@
 Durable Postgres + Valkey smoke tests.
 Enabled only by the dedicated CI durable-infrastructure job.
 """
-import os
 import asyncio
+import os
 import uuid
 
 import pyotp
@@ -121,6 +121,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_sessions",
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
+        "pamasmma_runtime_state",
         "pamasmma_runtime_state",
     }.issubset(tables)
 
