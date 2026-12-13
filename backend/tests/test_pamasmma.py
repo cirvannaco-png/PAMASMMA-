@@ -62,7 +62,7 @@ async def test_auth_status_rejects_unknown_identity(client):
 
 
 @pytest.mark.asyncio
-async def test_totp_setup_requires_bootstrap_token(client):
+async def test_totp_setup_requires_enrollment_token(client):
     response = await client.post(
         "/api/v1/auth/totp/setup",
         json={
@@ -70,7 +70,7 @@ async def test_totp_setup_requires_bootstrap_token(client):
             "username": "kelson@cirvanna.co",
         },
     )
-    assert response.status_code in {401, 422}
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -79,12 +79,15 @@ async def test_totp_setup_success(client):
         "app.auth.router.check_rate_limit",
         new=AsyncMock(return_value=(True, 4)),
     ), patch(
+        "app.auth.router.consume_enrollment_token",
+        new=AsyncMock(return_value=True),
+    ), patch(
         "app.auth.router.setup_totp",
         new=AsyncMock(return_value="JBSWY3DPEHPK3PXP"),
     ):
         response = await client.post(
             "/api/v1/auth/totp/setup",
-            headers={"X-Bootstrap-Token": "test-bootstrap-token"},
+            headers={"X-Enrollment-Token": "test-enrollment-token"},
             json={
                 "user_id": "kelson-mwangi-cirvanna",
                 "username": "kelson@cirvanna.co",
