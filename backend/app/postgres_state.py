@@ -25,16 +25,22 @@ def _engine():
 
 async def put(namespace: str, key: str, value: str, ttl: int | None = None) -> None:
     async with _engine().begin() as conn:
-        await conn.execute(text(f"""
-            INSERT INTO {TABLE} (namespace, state_key, value, expires_at, updated_at)
-            VALUES (:namespace, :key, :value,
-                    CASE WHEN :ttl IS NULL THEN NULL
-                         ELSE now() + (:ttl * interval '1 second') END, now())
-            ON CONFLICT (namespace, state_key) DO UPDATE
-            SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at,
-                updated_at = now()
-        """), {"namespace": namespace, "key": key, "value": value, "ttl": ttl})
-
+        if ttl is None:
+            await conn.execute(text(f"""
+                INSERT INTO {TABLE} (namespace, state_key, value, expires_at, updated_at)
+                VALUES (:namespace, :key, :value, NULL, now())
+                ON CONFLICT (namespace, state_key) DO UPDATE
+                SET value=EXCLUDED.value, expires_at=NULL, updated_at=now()
+            """), {"namespace": namespace, "key": key, "value": value})
+        else:
+            await conn.execute(text(f"""
+                INSERT INTO {TABLE} (namespace, state_key, value, expires_at, updated_at)
+                VALUES (:namespace, :key, :value,
+                        now() + (CAST(:ttl AS integer) * interval '1 second'), now())
+                ON CONFLICT (namespace, state_key) DO UPDATE
+                SET value=EXCLUDED.value, expires_at=EXCLUDED.expires_at,
+                    updated_at=now()
+            """), {"namespace": namespace, "key": key, "value": value, "ttl": ttl})
 
 async def get(namespace: str, key: str) -> str | None:
     async with _engine().begin() as conn:
@@ -67,12 +73,13 @@ async def delete(namespace: str, key: str) -> bool:
 async def take(namespace: str, key: str) -> str | None:
     """Atomically consume a value once, ignoring expired entries."""
     async with _engine().begin() as conn:
-        return await conn.scalar(text(f"""
+        result = await conn.scalar(text(f"""
             DELETE FROM {TABLE}
             WHERE namespace=:namespace AND state_key=:key
               AND (expires_at IS NULL OR expires_at > now())
             RETURNING value
         """), {"namespace": namespace, "key": key})
+        return cast(str | None, result)
 
 
 async def increment_window(namespace: str, key: str, window_seconds: int) -> int:
