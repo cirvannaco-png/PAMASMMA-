@@ -25,7 +25,7 @@ export default function AuthPage() {
 
   const [mode, setMode] = useState<AuthMode>("loading");
   const [method, setMethod] = useState<SignInMethod>("totp");
-  const [bootstrapToken, setBootstrapToken] = useState("");
+  const [enrollmentToken, setBootstrapToken] = useState("");
   const [secret, setSecret] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [code, setCode] = useState("");
@@ -74,7 +74,7 @@ export default function AuthPage() {
 
   const handleSetup = async () => {
     if (!bootstrapToken.trim()) {
-      toast.error("Enter the bootstrap enrollment token.");
+      toast.error("Enter the one-time enrollment credential.");
       return;
     }
 
@@ -177,7 +177,7 @@ export default function AuthPage() {
                 {loading ? "Creating secure enrollment…" : "Create authenticator →"}
               </button>
               <p className="mt-4 text-center text-[10px] leading-5 text-[#414166]">
-                The bootstrap token is never stored in browser storage.
+                The enrollment credential is never stored in browser storage.
               </p>
             </div>
           </div>
