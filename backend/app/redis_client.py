@@ -5,8 +5,7 @@ keep their existing behavior while Redis is no longer a required service.
 """
 import json
 import time
-from typing import cast
-from typing import Any
+from typing import Any, cast
 
 from app import postgres_state as state
 from app.config import get_settings
