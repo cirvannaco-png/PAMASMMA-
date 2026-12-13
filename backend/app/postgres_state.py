@@ -81,6 +81,17 @@ async def take(namespace: str, key: str) -> str | None:
         """), {"namespace": namespace, "key": key})
         return cast(str | None, result)
 
+ 
+async def take_if_value(namespace: str, key: str, expected_value: str) -> bool:
+    """Atomically consume a live value only when its stored hash matches."""
+    async with _engine().begin() as conn:
+        result = await conn.execute(text(f"""
+            DELETE FROM {TABLE}
+            WHERE namespace=:namespace AND state_key=:key AND value=:value
+              AND (expires_at IS NULL OR expires_at > now())
+        """), {"namespace": namespace, "key": key, "value": expected_value})
+        return bool(result.rowcount)
+
 
 async def increment_window(namespace: str, key: str, window_seconds: int) -> int:
     """Atomic fixed-window counter; first request establishes the window."""
