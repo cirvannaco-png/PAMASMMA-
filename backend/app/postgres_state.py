@@ -8,9 +8,6 @@ system of record for the rest of the application.
 """
 from __future__ import annotations
 
-from datetime import timedelta
-from typing import Any
-
 from sqlalchemy import text
 
 from app.database import engine
@@ -86,10 +83,7 @@ async def increment_window(namespace: str, key: str, window_seconds: int) -> int
             SET value = CASE
                     WHEN {TABLE}.expires_at IS NULL OR {TABLE}.expires_at <= now()
                     THEN '1' ELSE (({TABLE}.value)::bigint + 1)::text END,
-                expires_at = CASE
-                    WHEN {TABLE}.expires_at IS NULL OR {TABLE}.expires_at <= now()
-                    THEN now() + (:ttl * interval '1 second')
-                    ELSE {TABLE}.expires_at END,
+                expires_at = now() + (:ttl * interval '1 second'),
                 updated_at = now()
             RETURNING value
         """), {"namespace": namespace, "key": key, "ttl": window_seconds})
