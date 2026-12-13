@@ -90,3 +90,58 @@ async def test_consume_rejects_empty_or_oversized_token_without_database_access(
         assert not await consume_enrollment_token("founder", "x" * 257)
 
     take.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_render_bootstrap_token_is_accepted_only_for_initial_setup():
+    from fastapi import HTTPException
+    from pydantic import SecretStr
+
+    import app.auth.router as auth_router
+
+    settings = SimpleNamespace(
+        founder_user_id="founder",
+        bootstrap_token=SecretStr("existing-render-secret"),
+    )
+    with (
+        patch.object(auth_router, "settings", settings),
+        patch.object(
+            auth_router, "get_auth_status",
+            new=AsyncMock(return_value={"setup_required": True}),
+        ),
+        patch.object(
+            auth_router, "consume_enrollment_token",
+            new=AsyncMock(return_value=False),
+        ) as consume,
+    ):
+        await auth_router._enforce_enrollment_credential("existing-render-secret")
+
+    consume.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_render_bootstrap_token_is_rejected_after_initial_setup():
+    from fastapi import HTTPException
+    from pydantic import SecretStr
+
+    import app.auth.router as auth_router
+
+    settings = SimpleNamespace(
+        founder_user_id="founder",
+        bootstrap_token=SecretStr("existing-render-secret"),
+    )
+    with (
+        patch.object(auth_router, "settings", settings),
+        patch.object(
+            auth_router, "get_auth_status",
+            new=AsyncMock(return_value={"setup_required": False}),
+        ),
+        patch.object(
+            auth_router, "consume_enrollment_token",
+            new=AsyncMock(return_value=False),
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await auth_router._enforce_enrollment_credential("existing-render-secret")
+
+    assert exc.value.status_code == 409
