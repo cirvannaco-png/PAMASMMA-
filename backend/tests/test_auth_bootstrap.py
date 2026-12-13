@@ -144,3 +144,28 @@ async def test_existing_render_bootstrap_token_is_rejected_after_initial_setup()
             await auth_router._enforce_enrollment_credential("existing-render-secret")
 
     assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_pending_totp_secret_closes_first_time_setup_and_keeps_verification_available():
+    from types import SimpleNamespace
+
+    import app.auth.service as auth_service
+
+    with (
+        patch.object(auth_service, "settings", SimpleNamespace(is_persistent=False)),
+        patch.object(
+            auth_service.memory_store,
+            "users",
+            {"founder": {"totp_secret_enc": "encrypted-secret", "totp_enabled": False}},
+        ),
+        patch.object(auth_service.memory_store, "webauthn_credentials", set()),
+    ):
+        status = await auth_service.get_auth_status("founder")
+
+    assert status == {
+        "setup_required": False,
+        "totp_enabled": False,
+        "totp_pending": True,
+        "webauthn_registered": False,
+    }
