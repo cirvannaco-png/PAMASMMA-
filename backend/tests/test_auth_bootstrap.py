@@ -169,3 +169,32 @@ async def test_pending_totp_secret_closes_first_time_setup_and_keeps_verificatio
         "totp_pending": True,
         "webauthn_registered": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_operator_credential_is_rejected_after_initial_setup_closes():
+    from fastapi import HTTPException
+    from pydantic import SecretStr
+
+    import app.auth.router as auth_router
+
+    settings = SimpleNamespace(
+        founder_user_id="founder",
+        bootstrap_token=SecretStr(""),
+    )
+    with (
+        patch.object(auth_router, "settings", settings),
+        patch.object(
+            auth_router, "get_auth_status",
+            new=AsyncMock(return_value={"setup_required": False}),
+        ),
+        patch.object(
+            auth_router, "consume_enrollment_token",
+            new=AsyncMock(return_value=True),
+        ) as consume,
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await auth_router._enforce_enrollment_credential("previously-issued-fallback")
+
+    assert exc.value.status_code == 409
+    consume.assert_not_awaited()
