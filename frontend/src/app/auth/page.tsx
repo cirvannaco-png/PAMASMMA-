@@ -242,12 +242,12 @@ export default function AuthPage() {
                   }
                 >
                   <div className="text-[11px] font-semibold">{item.label}</div>
-                  <div className="mt-1 text-[9px] text-[#49496D]">{item.id === "totp" && secret && !status.totp_enabled ? "Ready to verify" : item.enabled ? "Available" : "Not configured"}</div>
+                  <div className="mt-1 text-[9px] text-[#49496D]">{item.id === "totp" && (secret || status.totp_pending) && !status.totp_enabled ? "Ready to verify" : item.enabled ? "Available" : "Not configured"}</div>
                 </button>
               ))}
             </div>
 
-            {method === "totp" && (status.totp_enabled || Boolean(secret)) && (
+            {method === "totp" && (status.totp_enabled || status.totp_pending || Boolean(secret)) && (
               <div className="mt-5">
                 <input
                   inputMode="numeric"
