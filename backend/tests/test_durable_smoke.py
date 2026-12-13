@@ -122,7 +122,6 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
         "pamasmma_runtime_state",
-        "pamasmma_runtime_state",
     }.issubset(tables)
 
     from app.jarvis.service import (
