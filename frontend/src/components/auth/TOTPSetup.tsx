@@ -14,7 +14,7 @@ import { Button } from "@/components/ui";
 interface TOTPSetupProps {
   userId: string;
   username: string;
-  bootstrapToken: string;
+  enrollmentToken: string;
   onComplete: (secret: string) => void;
 }
 
