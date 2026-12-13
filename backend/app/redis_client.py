@@ -7,9 +7,9 @@ import json
 import time
 from typing import Any
 
+from app import postgres_state as state
 from app.config import get_settings
 from app.runtime import memory_store
-from app import postgres_state as state
 
 settings = get_settings()
 # Compatibility sentinel for legacy tests/integrations; no Redis connection is created.
