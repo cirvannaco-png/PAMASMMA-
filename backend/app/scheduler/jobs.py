@@ -1,10 +1,12 @@
 """PAMASMMA scheduler jobs backed by PostgreSQL."""
 import logging
 from datetime import UTC, datetime
+
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
