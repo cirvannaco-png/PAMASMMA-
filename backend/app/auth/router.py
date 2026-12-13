@@ -94,15 +94,19 @@ async def _enforce_enrollment_credential(provided_token: str | None) -> None:
             detail="Invalid, expired, or already-used enrollment credential.",
         )
 
-    configured = settings.bootstrap_token.get_secret_value()
-    if configured and hmac.compare_digest(provided_token, configured):
-        auth_status = await get_auth_status(settings.founder_user_id)
-        if auth_status["setup_required"]:
-            return
+    # Re-check setup state for both credential types. A fallback credential
+    # issued earlier must not remain usable after another enrollment path closes
+    # first-time setup (for example, a TOTP secret or passkey was configured).
+    auth_status = await get_auth_status(settings.founder_user_id)
+    if not auth_status["setup_required"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Initial administrator enrollment is already complete.",
         )
+
+    configured = settings.bootstrap_token.get_secret_value()
+    if configured and hmac.compare_digest(provided_token, configured):
+        return
 
     if await consume_enrollment_token(settings.founder_user_id, provided_token):
         return
