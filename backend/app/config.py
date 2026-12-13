@@ -186,8 +186,8 @@ class Settings(BaseSettings):
             self.secret_key = token_urlsafe(48)
         if self.is_production and not self.bootstrap_token.get_secret_value().strip():
             raise ValueError("PAMASMMA_BOOTSTRAP_TOKEN must be configured in production.")
-        if self.is_persistent and (not self.database_url or not self.redis_url):
-            raise ValueError("DATABASE_URL and REDIS_URL are required when PERSISTENCE_MODE=postgres.")
+        if self.is_persistent and not self.database_url:
+            raise ValueError("DATABASE_URL is required when PERSISTENCE_MODE=postgres.")
         if self.social_delivery_max_attempts < 1:
             raise ValueError("SOCIAL_DELIVERY_MAX_ATTEMPTS must be at least 1.")
         if self.social_delivery_retry_base_seconds < 1:

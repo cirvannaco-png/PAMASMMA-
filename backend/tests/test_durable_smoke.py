@@ -2,6 +2,7 @@
 Durable Postgres + Valkey smoke tests.
 Enabled only by the dedicated CI durable-infrastructure job.
 """
+import asyncio
 import os
 import uuid
 
@@ -25,6 +26,28 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
     assert engine is not None
     assert AsyncSessionLocal is not None
     assert await redis_ping()
+
+    # PostgreSQL-backed Redis compatibility: TTL, atomic consume, counters,
+    # and lease/idempotency claims must survive independent app instances.
+    from app import postgres_state
+    state_key = uuid.uuid4().hex
+    await postgres_state.put("durable-test", state_key, "payload", 30)
+    assert await postgres_state.get("durable-test", state_key) == "payload"
+    assert await postgres_state.take("durable-test", state_key) == "payload"
+    assert await postgres_state.take("durable-test", state_key) is None
+    assert await postgres_state.increment_window("durable-test-rate", state_key, 60) == 1
+    assert await postgres_state.increment_window("durable-test-rate", state_key, 60) == 2
+    claim_key = uuid.uuid4().hex
+    claim_results = await asyncio.gather(
+        postgres_state.claim("durable-test-claim", claim_key, "worker-a", 30),
+        postgres_state.claim("durable-test-claim", claim_key, "worker-b", 30),
+    )
+    assert sorted(claim_results) == ["claimed", "running"]
+    winning_token = "worker-a" if claim_results[0] == "claimed" else "worker-b"
+    assert await postgres_state.complete_claim(
+        "durable-test-claim", claim_key, winning_token, 60
+    )
+    assert await postgres_state.claim("durable-test-claim", claim_key, "retry", 30) == "completed"
 
     session_id = "durable-smoke-" + uuid.uuid4().hex
     await set_session(session_id, {"user_id": "durable-smoke"})
@@ -59,7 +82,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "014"
+         ) == "015"
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
@@ -98,6 +121,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_sessions",
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
+        "pamasmma_runtime_state",
     }.issubset(tables)
 
     from app.jarvis.service import (
