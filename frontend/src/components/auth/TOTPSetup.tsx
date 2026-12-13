@@ -20,7 +20,7 @@ interface TOTPSetupProps {
 
 type Step = "generate" | "scan" | "verify";
 
-export function TOTPSetup({ userId, username, bootstrapToken, onComplete }: TOTPSetupProps) {
+export function TOTPSetup({ userId, username, enrollmentToken, onComplete }: TOTPSetupProps) {
   const [step, setStep]           = useState<Step>("generate");
   const [secret, setSecret]       = useState("");
   const [uri, setUri]             = useState("");
@@ -31,7 +31,7 @@ export function TOTPSetup({ userId, username, bootstrapToken, onComplete }: TOTP
   const handleGenerate = async () => {
     setLoading(true);
     try {
-      const res = await auth.totpSetup(userId, username, bootstrapToken);
+      const res = await auth.totpSetup(userId, username, enrollmentToken);
       setSecret(res.secret);
       setUri(res.uri);
       const dataUrl = await QRCode.toDataURL(res.uri, {
