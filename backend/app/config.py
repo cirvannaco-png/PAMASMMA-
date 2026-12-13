@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     debug: bool = False
 
     secret_key: str | None = Field(default=None, min_length=32)
+    # Existing Render secret: accepted only for first-founder enrollment.
+    bootstrap_token: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="PAMASMMA_BOOTSTRAP_TOKEN",
+    )
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
     jwt_refresh_token_expire_days: int = 7
