@@ -81,7 +81,7 @@ async def take(namespace: str, key: str) -> str | None:
         """), {"namespace": namespace, "key": key})
         return cast(str | None, result)
 
- 
+
 async def take_if_value(namespace: str, key: str, expected_value: str) -> bool:
     """Atomically consume a live value only when its stored hash matches."""
     async with _engine().begin() as conn:
