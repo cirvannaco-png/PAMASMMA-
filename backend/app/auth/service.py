@@ -26,8 +26,8 @@ async def setup_totp(user_id: str, username: str) -> str:
 
     if not settings.is_persistent:
         existing = memory_store.users.get(user_id)
-        if existing and existing.get("totp_enabled"):
-            raise TotpAlreadyConfiguredError("TOTP is already configured.")
+        if existing and (existing.get("totp_enabled") or existing.get("totp_secret_enc")):
+            raise TotpAlreadyConfiguredError("TOTP is already configured or pending verification.")
         if existing and existing.get("username") != username:
             raise ValueError("Identity mismatch.")
         memory_store.users[user_id] = {
@@ -44,7 +44,7 @@ async def setup_totp(user_id: str, username: str) -> str:
         from sqlalchemy import select
 
         result = await session.execute(
-            select(User).where(User.user_key == user_id)
+            select(User).where(User.user_key == user_id).with_for_update()
         )
         user = result.scalar_one_or_none()
 
@@ -53,8 +53,8 @@ async def setup_totp(user_id: str, username: str) -> str:
             session.add(user)
         elif user.username != username:
             raise ValueError("Identity mismatch.")
-        elif user.totp_enabled:
-            raise TotpAlreadyConfiguredError("TOTP is already configured.")
+        elif user.totp_enabled or user.totp_secret_enc:
+            raise TotpAlreadyConfiguredError("TOTP is already configured or pending verification.")
 
         user.totp_secret_enc = encrypt_secret(secret)
         user.totp_enabled = False
