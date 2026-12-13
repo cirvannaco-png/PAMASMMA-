@@ -40,8 +40,6 @@ services:
         value: "false"
       - key: SECRET_KEY
         generateValue: true
-      - key: PAMASMMA_BOOTSTRAP_TOKEN
-        generateValue: true
       - key: PERSISTENCE_MODE
         value: postgres
       - key: DATABASE_URL
@@ -166,11 +164,6 @@ services:
           name: pamasmma-api
           type: web
           envVarKey: SECRET_KEY
-      - key: PAMASMMA_BOOTSTRAP_TOKEN
-        fromService:
-          name: pamasmma-api
-          type: web
-          envVarKey: PAMASMMA_BOOTSTRAP_TOKEN
       - key: PERSISTENCE_MODE
         value: postgres
       - key: DATABASE_URL
