@@ -22,7 +22,7 @@ from app.scheduler.jobs import (
 
 log = logging.getLogger(__name__)
 settings = get_settings()
-router = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
+redis_client = None  # Compatibility sentinel; delivery claims now use PostgreSQL.\nrouter = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
 Job = Callable[[], Awaitable[None]]
 _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
     "J2": (714202, job_session_cleanup), "J3": (714203, job_behavioral_consistency_audit),
@@ -31,6 +31,37 @@ _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
+
+
+_RELEASE_CLAIM_SCRIPT = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
+_COMPLETE_CLAIM_SCRIPT = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    redis.call('SET', KEYS[1], 'completed', 'EX', ARGV[2])
+    return 1
+end
+return 0
+"""
+
+
+async def _claim_delivery(redis, key: str, token: str) -> str:
+    acquired = await redis.set(key, f"running:{token}", ex=_DELIVERY_LEASE_SECONDS, nx=True)
+    if acquired:
+        return "claimed"
+    return "completed" if await redis.get(key) == "completed" else "running"
+
+
+async def _release_delivery(redis, key: str, token: str) -> None:
+    await redis.eval(_RELEASE_CLAIM_SCRIPT, 1, key, f"running:{token}")
+
+
+async def _complete_delivery(redis, key: str, token: str) -> bool:
+    return bool(await redis.eval(_COMPLETE_CLAIM_SCRIPT, 1, key,
+                                 f"running:{token}", _DELIVERY_RETENTION_SECONDS))
 
 
 def verify_qstash_signature(signature: str, body: bytes, destination_url: str,
