@@ -12,6 +12,8 @@ from app.runtime import memory_store
 from app import postgres_state as state
 
 settings = get_settings()
+# Compatibility sentinel for legacy tests/integrations; no Redis connection is created.
+redis_client = None
 
 
 async def set_session(session_id: str, data: dict, ttl: int | None = None) -> None:
