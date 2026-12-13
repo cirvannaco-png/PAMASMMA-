@@ -8,6 +8,8 @@ system of record for the rest of the application.
 """
 from __future__ import annotations
 
+from typing import cast
+
 from sqlalchemy import text
 
 from app.database import engine
@@ -41,7 +43,7 @@ async def get(namespace: str, key: str) -> str | None:
             WHERE namespace=:namespace AND state_key=:key
               AND (expires_at IS NULL OR expires_at > now())
         """), {"namespace": namespace, "key": key})
-        return result
+        return cast(str | None, result)
 
 
 async def refresh_ttl(namespace: str, key: str, ttl: int) -> bool:
