@@ -3,6 +3,7 @@ Durable Postgres + Valkey smoke tests.
 Enabled only by the dedicated CI durable-infrastructure job.
 """
 import os
+import asyncio
 import uuid
 
 import pyotp
@@ -37,7 +38,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
     assert await postgres_state.increment_window("durable-test-rate", state_key, 60) == 1
     assert await postgres_state.increment_window("durable-test-rate", state_key, 60) == 2
     claim_key = uuid.uuid4().hex
-    claim_results = await __import__("asyncio").gather(
+    claim_results = await asyncio.gather(
         postgres_state.claim("durable-test-claim", claim_key, "worker-a", 30),
         postgres_state.claim("durable-test-claim", claim_key, "worker-b", 30),
     )
@@ -120,6 +121,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_sessions",
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
+        "pamasmma_runtime_state",
     }.issubset(tables)
 
     from app.jarvis.service import (
