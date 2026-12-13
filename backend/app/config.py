@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 30
     jwt_refresh_token_expire_days: int = 7
     allowed_origins: list[str] = ["http://localhost:3000"]
-    bootstrap_token: SecretStr = SecretStr("")
 
     founder_user_id: str = "kelson-mwangi-cirvanna"
     founder_username: str = "kelson@cirvanna.co"
@@ -184,8 +183,6 @@ class Settings(BaseSettings):
             if self.is_production:
                 raise ValueError("SECRET_KEY must be configured in production.")
             self.secret_key = token_urlsafe(48)
-        if self.is_production and not self.bootstrap_token.get_secret_value().strip():
-            raise ValueError("PAMASMMA_BOOTSTRAP_TOKEN must be configured in production.")
         if self.is_persistent and not self.database_url:
             raise ValueError("DATABASE_URL is required when PERSISTENCE_MODE=postgres.")
         if self.social_delivery_max_attempts < 1:
