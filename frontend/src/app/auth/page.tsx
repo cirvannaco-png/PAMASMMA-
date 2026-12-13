@@ -33,6 +33,7 @@ export default function AuthPage() {
   const [status, setStatus] = useState({
     setup_required: false,
     totp_enabled: false,
+    totp_pending: false,
     webauthn_registered: false,
   });
 
@@ -60,7 +61,7 @@ export default function AuthPage() {
 
   const loginMethods = useMemo(
     () => [
-      { id: "totp" as const, label: "Authenticator", enabled: status.totp_enabled || Boolean(secret) },
+      { id: "totp" as const, label: "Authenticator", enabled: status.totp_enabled || status.totp_pending || Boolean(secret) },
       { id: "webauthn" as const, label: "Passkey / Security Key", enabled: status.webauthn_registered },
     ],
     [status, secret],
@@ -93,6 +94,7 @@ export default function AuthPage() {
         ...current,
         setup_required: false,
         totp_enabled: false,
+        totp_pending: true,
         webauthn_registered: false,
       }));
       toast.success("Authenticator secret created. Scan it, then sign in.");
@@ -279,7 +281,7 @@ export default function AuthPage() {
               </div>
             )}
 
-            {!status.totp_enabled && !status.webauthn_registered && !secret && (
+            {!status.totp_enabled && !status.totp_pending && !status.webauthn_registered && !secret && (
               <div className="mt-5 rounded-2xl border border-[#D4AF3730] bg-[#D4AF3708] p-4 text-xs leading-6 text-[#8F835B]">
                 Enrollment is incomplete. Refresh this page after finishing authenticator setup.
               </div>
