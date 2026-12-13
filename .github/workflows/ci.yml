@@ -199,7 +199,7 @@ jobs:
     name: Staging API, CORS, frontend and auth smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Check API liveness and readiness
         env:
@@ -240,7 +240,7 @@ jobs:
           grep -q '<html' /tmp/home.html
           curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/cors-headers -o /tmp/cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H "Origin: $WEB_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-enrollment-token'
           grep -Fiq "access-control-allow-origin: $WEB_ORIGIN" /tmp/cors-headers
-          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/hostile-cors-headers -o /tmp/hostile-cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-bootstrap-token'
+          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/hostile-cors-headers -o /tmp/hostile-cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-enrollment-token'
           if grep -Fiq 'access-control-allow-origin: https://evil.example' /tmp/hostile-cors-headers; then
             echo 'Hostile origin was reflected by the CORS policy.'
             exit 1
@@ -251,9 +251,17 @@ jobs:
           API_BASE: https://pamasmma-api-staging.onrender.com
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 -o /tmp/auth-response.json -w '%{http_code}' -X POST "$API_BASE/api/v1/auth/totp/setup" -H 'Content-Type: application/json' -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' --data '{"user_id":"kelson-mwangi-cirvanna","username":"kelson@cirvanna.co"}')
-          test "$code" = '401'
-          echo 'Founder enrollment endpoint rejects an invalid token (HTTP 401).'
+          for attempt in $(seq 1 24); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 -o /tmp/auth-response.json -w '%{http_code}' -X POST "$API_BASE/api/v1/auth/totp/setup" -H 'Content-Type: application/json' -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' --data '{"user_id":"kelson-mwangi-cirvanna","username":"kelson@cirvanna.co"}')
+            if [ "$code" = '401' ]; then
+              echo 'Founder enrollment endpoint rejects an invalid token (HTTP 401).'
+              exit 0
+            fi
+            echo "Waiting for the updated staging API; got HTTP $code (attempt $attempt/24)." >&2
+            sleep 5
+          done
+          echo "Updated staging API did not return HTTP 401 for invalid enrollment credentials." >&2
+          exit 1
 
   docker:
     name: Docker Build Check
