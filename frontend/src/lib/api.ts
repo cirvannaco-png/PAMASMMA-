@@ -161,6 +161,7 @@ export const auth = {
     apiFetch<{
       setup_required: boolean;
       totp_enabled: boolean;
+      totp_pending: boolean;
       webauthn_registered: boolean;
     }>(`/auth/status?user_id=${encodeURIComponent(user_id)}`),
 
