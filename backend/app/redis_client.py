@@ -5,6 +5,7 @@ keep their existing behavior while Redis is no longer a required service.
 """
 import json
 import time
+from typing import cast
 from typing import Any
 
 from app import postgres_state as state
@@ -28,7 +29,7 @@ async def get_session(session_id: str) -> dict | None:
     if not settings.is_persistent:
         return memory_store.sessions.get(session_id)
     raw = await state.get("session", session_id)
-    return json.loads(raw) if raw else None
+    return cast(dict | None, json.loads(raw) if raw else None)
 
 
 async def delete_session(session_id: str) -> None:
@@ -69,7 +70,7 @@ async def get_webauthn_credential(user_id: str) -> dict | None:
         credential = memory_store.webauthn_credentials.get(user_id)
         return dict(credential) if credential else None
     raw = await state.get("webauthn_credential", user_id)
-    return json.loads(raw) if raw else None
+    return cast(dict | None, json.loads(raw) if raw else None)
 
 
 async def check_rate_limit(identifier: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
