@@ -173,7 +173,7 @@ export const auth = {
       "/auth/totp/setup",
       {
         method: "POST",
-        headers: { "X-Enrollment-Token": bootstrapToken },
+        headers: { "X-Enrollment-Token": enrollmentToken },
         body: JSON.stringify({ user_id, username }),
       },
     ),
