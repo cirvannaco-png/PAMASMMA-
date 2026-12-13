@@ -48,6 +48,7 @@ async def test_auth_status_is_non_sensitive(client):
     assert set(response.json()) == {
         "setup_required",
         "totp_enabled",
+        "totp_pending",
         "webauthn_registered",
     }
 
