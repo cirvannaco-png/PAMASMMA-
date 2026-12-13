@@ -94,7 +94,6 @@ async def test_consume_rejects_empty_or_oversized_token_without_database_access(
 
 @pytest.mark.asyncio
 async def test_existing_render_bootstrap_token_is_accepted_only_for_initial_setup():
-    from fastapi import HTTPException
     from pydantic import SecretStr
 
     import app.auth.router as auth_router
