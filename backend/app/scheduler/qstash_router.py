@@ -22,7 +22,8 @@ from app.scheduler.jobs import (
 
 log = logging.getLogger(__name__)
 settings = get_settings()
-redis_client = None  # Compatibility sentinel; delivery claims now use PostgreSQL.\nrouter = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
+redis_client = None  # Compatibility sentinel; delivery claims now use PostgreSQL.
+router = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
 Job = Callable[[], Awaitable[None]]
 _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
     "J2": (714202, job_session_cleanup), "J3": (714203, job_behavioral_consistency_audit),
