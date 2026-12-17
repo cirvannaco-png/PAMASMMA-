@@ -8,6 +8,7 @@ import logging
 import re
 from collections.abc import AsyncGenerator, Callable
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
 from sqlalchemy import text
@@ -21,13 +22,29 @@ settings = get_settings()
 _CHANNEL_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
-def _sqlalchemy_database_url(url: str) -> str:
-    """Normalize provider-neutral PostgreSQL URLs for SQLAlchemy asyncio."""
+def _asyncpg_database_url(url: str) -> str:
+    """Normalize PostgreSQL URLs and translate libpq SSL options for asyncpg."""
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://") :]
-    if url.startswith("postgresql://"):
-        return "postgresql+asyncpg://" + url[len("postgresql://") :]
-    return url
+
+    parsed = urlsplit(url)
+    query = parse_qsl(parsed.query, keep_blank_values=True)
+    sslmode = next((value for key, value in query if key == "sslmode"), None)
+    if sslmode is not None:
+        query = [(key, value) for key, value in query if key != "sslmode"]
+        if not any(key == "ssl" for key, _ in query):
+            query.append(("ssl", sslmode))
+
+    scheme = "postgresql" if parsed.scheme == "postgresql+asyncpg" else parsed.scheme
+    return urlunsplit((scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment))
+
+
+def _sqlalchemy_database_url(url: str) -> str:
+    """Normalize provider-neutral PostgreSQL URLs for SQLAlchemy asyncio."""
+    normalized = _asyncpg_database_url(url)
+    if normalized.startswith("postgresql://"):
+        return "postgresql+asyncpg://" + normalized[len("postgresql://") :]
+    return normalized
 
 
 engine = None
@@ -98,7 +115,7 @@ class PGEventBus:
         if settings.is_persistent:
             assert settings.database_url is not None
             self._conn = await asyncpg.connect(
-                settings.database_url.replace("+asyncpg", "")
+                _asyncpg_database_url(settings.database_url)
             )
             log.info("PGEventBus connected")
         else:
