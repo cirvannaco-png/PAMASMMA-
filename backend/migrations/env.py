@@ -6,12 +6,20 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import get_settings
-from app.database import Base
+from app.database import Base, _sqlalchemy_database_url
 from app import models  # noqa: F401 — register ORM metadata for Alembic
 
 config = context.config
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+database_url = (
+    _sqlalchemy_database_url(settings.database_url)
+    if settings.database_url
+    else None
+)
+if database_url:
+    # Alembic's ConfigParser treats '%' as interpolation syntax. Preserve
+    # percent-encoded credentials when handing the URL to SQLAlchemy.
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -19,9 +27,15 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def _require_database_url() -> str:
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is required to run Alembic migrations.")
+    return database_url
+
+
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=_require_database_url(),
         target_metadata=target_metadata,
         literal_binds=True,
     )
@@ -36,6 +50,7 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_async_migrations() -> None:
+    _require_database_url()
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
