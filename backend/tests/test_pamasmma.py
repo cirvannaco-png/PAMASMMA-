@@ -374,18 +374,14 @@ async def test_sse_events_are_user_isolated():
 
 
 def test_postgres_url_normalization():
-    from app.database import _sqlalchemy_database_url
+    from app.database import _asyncpg_database_url, _sqlalchemy_database_url
 
     assert (
-        _sqlalchemy_database_url(
-            "postgresql://user:pass@host.example/db"
-        )
+        _sqlalchemy_database_url("postgresql://user:pass@host.example/db")
         == "postgresql+asyncpg://user:pass@host.example/db"
     )
     assert (
-        _sqlalchemy_database_url(
-            "postgres://user:pass@host.example/db"
-        )
+        _sqlalchemy_database_url("postgres://user:pass@host.example/db")
         == "postgresql+asyncpg://user:pass@host.example/db"
     )
     assert (
@@ -393,6 +389,42 @@ def test_postgres_url_normalization():
             "postgresql+asyncpg://user:pass@host.example/db"
         )
         == "postgresql+asyncpg://user:pass@host.example/db"
+    )
+
+
+def test_postgres_sslmode_is_translated_for_asyncpg():
+    from app.database import _asyncpg_database_url, _sqlalchemy_database_url
+
+    source = "postgresql://user:pass@host.example/db?sslmode=require"
+    expected = "postgresql://user:pass@host.example/db?ssl=require"
+
+    assert _asyncpg_database_url(source) == expected
+    assert _sqlalchemy_database_url(source) == expected.replace(
+        "postgresql://", "postgresql+asyncpg://", 1
+    )
+
+
+def test_postgres_sslmode_preserves_other_query_options():
+    from app.database import _asyncpg_database_url
+
+    source = (
+        "postgres://user:pass@host.example/db"
+        "?application_name=pamasmma&sslmode=verify-full"
+    )
+    assert _asyncpg_database_url(source) == (
+        "postgresql://user:pass@host.example/db"
+        "?application_name=pamasmma&ssl=verify-full"
+    )
+
+
+def test_explicit_asyncpg_ssl_option_takes_precedence():
+    from app.database import _asyncpg_database_url
+
+    source = (
+        "postgresql://user:pass@host.example/db?sslmode=require&ssl=true"
+    )
+    assert _asyncpg_database_url(source) == (
+        "postgresql://user:pass@host.example/db?ssl=true"
     )
 
 
