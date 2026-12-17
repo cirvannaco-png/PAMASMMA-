@@ -374,7 +374,7 @@ async def test_sse_events_are_user_isolated():
 
 
 def test_postgres_url_normalization():
-    from app.database import _asyncpg_database_url, _sqlalchemy_database_url
+    from app.database import _sqlalchemy_database_url
 
     assert (
         _sqlalchemy_database_url("postgresql://user:pass@host.example/db")
