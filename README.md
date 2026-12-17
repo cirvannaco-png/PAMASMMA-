@@ -118,7 +118,7 @@ Memory mode is explicitly bounded and single-instance. It is appropriate for dem
 
 - Production requires an explicitly injected `SECRET_KEY` with at least 32 characters.
 - Non-production environments generate an ephemeral signing secret at process startup.
-- First-time founder enrollment requires `PAMASMMA_BOOTSTRAP_TOKEN`.
+- First-time founder enrollment accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN` only while initial setup is open; if it is unavailable, an operator can issue a short-lived, single-use credential from a trusted shell. The static token is rejected after TOTP setup begins.
 - TOTP secrets are encrypted at rest with AES-256-GCM.
 - TOTP verification reads the secret from server-side persistence; clients cannot supply it.
 - WebAuthn registration requires an authenticated founder session.
@@ -274,7 +274,6 @@ Core settings include:
 | Variable | Purpose |
 |---|---|
 | `SECRET_KEY` | JWT signing and application security |
-| `PAMASMMA_BOOTSTRAP_TOKEN` | Founder enrollment protection |
 | `PERSISTENCE_MODE` | `postgres` or `memory` |
 | `DATABASE_URL` | Durable PostgreSQL connection |
 | `REDIS_URL` | Durable Redis-compatible connection |

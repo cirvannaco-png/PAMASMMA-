@@ -2,12 +2,13 @@
 PAMASMMA v4.0.1 — Authentication Router
 TOTP enrollment/verification, WebAuthn/FIDO2 and JWT session lifecycle.
 """
+import hmac
 import logging
-import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from app.auth.bootstrap import consume_enrollment_token
 from app.auth.core import (
     begin_webauthn_authentication,
     begin_webauthn_registration,
@@ -80,13 +81,40 @@ async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
         )
 
 
-def _enforce_bootstrap_token(provided_token: str) -> None:
-    expected = settings.bootstrap_token.get_secret_value()
-    if not expected or not secrets.compare_digest(provided_token, expected):
+async def _enforce_enrollment_credential(provided_token: str | None) -> None:
+    """Accept the existing Render token only while first-founder setup is open.
+
+    The legacy secret is never used for ordinary login or later recovery.
+    Once TOTP setup succeeds, setup_required becomes false and this path closes.
+    Operator-issued short-lived credentials remain available for recovery.
+    """
+    if not provided_token or len(provided_token) > 256:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid bootstrap credentials.",
+            detail="Invalid, expired, or already-used enrollment credential.",
         )
+
+    # Re-check setup state for both credential types. A fallback credential
+    # issued earlier must not remain usable after another enrollment path closes
+    # first-time setup (for example, a TOTP secret or passkey was configured).
+    auth_status = await get_auth_status(settings.founder_user_id)
+    if not auth_status["setup_required"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Initial administrator enrollment is already complete.",
+        )
+
+    configured = settings.bootstrap_token.get_secret_value()
+    if configured and hmac.compare_digest(provided_token, configured):
+        return
+
+    if await consume_enrollment_token(settings.founder_user_id, provided_token):
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid, expired, or already-used enrollment credential.",
+    )
 
 
 def _enforce_founder_identity(user_id: str, username: str | None = None) -> None:
@@ -111,7 +139,7 @@ async def authentication_status(
 async def totp_setup(
     body: TOTPSetupRequest,
     request: Request,
-    x_bootstrap_token: str = Header(..., alias="X-Bootstrap-Token"),
+    x_enrollment_token: str | None = Header(None, alias="X-Enrollment-Token"),
 ) -> dict:
     """
     First-time founder enrollment.
@@ -121,8 +149,8 @@ async def totp_setup(
     from the client.
     """
     await _enforce_rate_limit(request, "totp_setup", settings.rate_limit_auth_per_minute)
-    _enforce_bootstrap_token(x_bootstrap_token)
     _enforce_founder_identity(body.user_id, body.username)
+    await _enforce_enrollment_credential(x_enrollment_token)
 
     try:
         secret = await setup_totp(body.user_id, body.username)

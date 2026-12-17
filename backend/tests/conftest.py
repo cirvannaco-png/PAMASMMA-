@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from pydantic import SecretStr
 
 
 @pytest.fixture(scope="session")
@@ -33,10 +32,6 @@ async def app():
         patch("app.scheduler.jobs.configure_scheduler"),
         patch("app.scheduler.jobs.scheduler") as mock_scheduler,
     ):
-        from app.config import get_settings
-
-        get_settings().bootstrap_token = SecretStr("test-bootstrap-token")
-
         mock_redis.ping = AsyncMock(return_value=True)
         mock_redis.pipeline.return_value.__aenter__ = AsyncMock()
         mock_redis.pipeline.return_value.__aexit__ = AsyncMock()

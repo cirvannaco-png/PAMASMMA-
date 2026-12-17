@@ -161,19 +161,20 @@ export const auth = {
     apiFetch<{
       setup_required: boolean;
       totp_enabled: boolean;
+      totp_pending: boolean;
       webauthn_registered: boolean;
     }>(`/auth/status?user_id=${encodeURIComponent(user_id)}`),
 
   totpSetup: (
     user_id: string,
     username: string,
-    bootstrapToken: string,
+    enrollmentToken: string,
   ) =>
     apiFetch<{ secret: string; uri: string; issuer: string }>(
       "/auth/totp/setup",
       {
         method: "POST",
-        headers: { "X-Bootstrap-Token": bootstrapToken },
+        headers: { "X-Enrollment-Token": enrollmentToken },
         body: JSON.stringify({ user_id, username }),
       },
     ),

@@ -25,7 +25,7 @@ export default function AuthPage() {
 
   const [mode, setMode] = useState<AuthMode>("loading");
   const [method, setMethod] = useState<SignInMethod>("totp");
-  const [bootstrapToken, setBootstrapToken] = useState("");
+  const [enrollmentToken, setEnrollmentToken] = useState("");
   const [secret, setSecret] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [code, setCode] = useState("");
@@ -33,6 +33,7 @@ export default function AuthPage() {
   const [status, setStatus] = useState({
     setup_required: false,
     totp_enabled: false,
+    totp_pending: false,
     webauthn_registered: false,
   });
 
@@ -60,7 +61,7 @@ export default function AuthPage() {
 
   const loginMethods = useMemo(
     () => [
-      { id: "totp" as const, label: "Authenticator", enabled: status.totp_enabled || Boolean(secret) },
+      { id: "totp" as const, label: "Authenticator", enabled: status.totp_enabled || status.totp_pending || Boolean(secret) },
       { id: "webauthn" as const, label: "Passkey / Security Key", enabled: status.webauthn_registered },
     ],
     [status, secret],
@@ -73,16 +74,16 @@ export default function AuthPage() {
   };
 
   const handleSetup = async () => {
-    if (!bootstrapToken.trim()) {
-      toast.error("Enter the bootstrap enrollment token.");
+    if (!enrollmentToken.trim()) {
+      toast.error("Enter the one-time enrollment credential.");
       return;
     }
 
     setLoading(true);
     try {
-      const data = await auth.totpSetup(FOUNDER_ID, FOUNDER_USERNAME, bootstrapToken.trim());
+      const data = await auth.totpSetup(FOUNDER_ID, FOUNDER_USERNAME, enrollmentToken.trim());
       setSecret(data.secret);
-      setBootstrapToken("");
+      setEnrollmentToken("");
       setQrDataUrl(await QRCode.toDataURL(data.uri, {
         width: 220,
         margin: 2,
@@ -93,6 +94,7 @@ export default function AuthPage() {
         ...current,
         setup_required: false,
         totp_enabled: false,
+        totp_pending: true,
         webauthn_registered: false,
       }));
       toast.success("Authenticator secret created. Scan it, then sign in.");
@@ -163,8 +165,8 @@ export default function AuthPage() {
               </div>
               <input
                 type="password"
-                value={bootstrapToken}
-                onChange={(event) => setBootstrapToken(event.target.value)}
+                value={enrollmentToken}
+                onChange={(event) => setEnrollmentToken(event.target.value)}
                 placeholder="Bootstrap enrollment token"
                 autoComplete="off"
                 className="mt-5 w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
@@ -177,7 +179,7 @@ export default function AuthPage() {
                 {loading ? "Creating secure enrollment…" : "Create authenticator →"}
               </button>
               <p className="mt-4 text-center text-[10px] leading-5 text-[#414166]">
-                The bootstrap token is never stored in browser storage.
+                The enrollment credential is never stored in browser storage.
               </p>
             </div>
           </div>
@@ -240,12 +242,12 @@ export default function AuthPage() {
                   }
                 >
                   <div className="text-[11px] font-semibold">{item.label}</div>
-                  <div className="mt-1 text-[9px] text-[#49496D]">{item.id === "totp" && secret && !status.totp_enabled ? "Ready to verify" : item.enabled ? "Available" : "Not configured"}</div>
+                  <div className="mt-1 text-[9px] text-[#49496D]">{item.id === "totp" && (secret || status.totp_pending) && !status.totp_enabled ? "Ready to verify" : item.enabled ? "Available" : "Not configured"}</div>
                 </button>
               ))}
             </div>
 
-            {method === "totp" && (status.totp_enabled || Boolean(secret)) && (
+            {method === "totp" && (status.totp_enabled || status.totp_pending || Boolean(secret)) && (
               <div className="mt-5">
                 <input
                   inputMode="numeric"
@@ -279,7 +281,7 @@ export default function AuthPage() {
               </div>
             )}
 
-            {!status.totp_enabled && !status.webauthn_registered && !secret && (
+            {!status.totp_enabled && !status.totp_pending && !status.webauthn_registered && !secret && (
               <div className="mt-5 rounded-2xl border border-[#D4AF3730] bg-[#D4AF3708] p-4 text-xs leading-6 text-[#8F835B]">
                 Enrollment is incomplete. Refresh this page after finishing authenticator setup.
               </div>

@@ -8,6 +8,36 @@ PAMASMMA is deployed as two independently deployable services:
 The canonical deployment target is Render. Baseline PAMASMMA operation is provider-neutral and
 can run without vendor model credentials by using the Intelligence Kernel and local embeddings.
 
+ 
+## First administrator enrollment
+
+During first founder enrollment, the API accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN`
+only while setup is open. Do not replace or regenerate that Render secret. If the
+existing value is unavailable to the application, issue a short-lived fallback
+credential from a trusted operator machine after confirming that the deployed
+database has applied Alembic migrations through revision `015`. Use the production
+`DATABASE_URL` and `SECRET_KEY` in that machine's environment; never commit them
+or paste them into chat. Replace the placeholders below in your local shell.
+
+From the backend directory:
+
+```bash
+export APP_ENV=production
+export PERSISTENCE_MODE=postgres
+export DATABASE_URL="<production database URL>"
+export SECRET_KEY="<production signing secret>"
+python -m app.auth.bootstrap create --ttl-seconds 900
+```
+
+The command prints the fallback credential once. Enter it in the founder enrollment
+screen promptly; it expires after 15 minutes. The database stores only its
+SHA-256 digest and atomically deletes the matching live record on use. Invalid
+attempts do not consume the credential. Reissuing a credential replaces the
+previous one. Once TOTP setup has started or a passkey is configured, the CLI
+refuses to issue another first-enrollment credential. Recovery must use the
+authenticated recovery process, not this first-enrollment path.
+
+
 ## 1. Deployment modes
 
 ### Durable production
@@ -27,7 +57,6 @@ Required API variables:
 APP_ENV=production
 DEBUG=false
 SECRET_KEY=<generated secret, at least 32 characters>
-PAMASMMA_BOOTSTRAP_TOKEN=<separate enrollment secret>
 PERSISTENCE_MODE=postgres
 DATABASE_URL=<PAMASMMA PostgreSQL connection string>
 REDIS_URL=<PAMASMMA Redis-compatible connection string>
@@ -106,7 +135,7 @@ configuration. Never commit real credentials.
 Required controls:
 
 - `SECRET_KEY` is mandatory in production.
-- `PAMASMMA_BOOTSTRAP_TOKEN` is mandatory for founder enrollment.
+- The existing `PAMASMMA_BOOTSTRAP_TOKEN` is accepted only for initial enrollment; the operator CLI provides a 15-minute, single-use fallback. Only the fallback credential's SHA-256 digest is stored in PostgreSQL.
 - TOTP secrets are encrypted with AES-256-GCM.
 - TOTP verification reads the server-side secret.
 - WebAuthn registration requires an authenticated session.

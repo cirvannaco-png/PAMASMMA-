@@ -94,7 +94,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization","Content-Type","X-Bootstrap-Token","X-Request-ID"],
+        allow_headers=["Authorization","Content-Type","X-Enrollment-Token","X-Request-ID"],
         expose_headers=["X-Request-ID","X-Response-Time-Ms","X-RateLimit-Remaining"],
     )
 
