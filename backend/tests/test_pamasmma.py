@@ -453,3 +453,33 @@ def test_forwarded_client_address_uses_rightmost_proxy_value():
     }
     request = Request(scope)
     assert RateLimitMiddleware._get_client_ip(request) == "203.0.113.7"
+
+
+def test_asyncpg_url_drops_libpq_channel_binding_option():
+    from app.database import _asyncpg_database_url, _sqlalchemy_database_url
+
+    source = (
+        "postgresql://user:pass@host.example/db"
+        "?sslmode=require&channel_binding=require&application_name=pamasmma"
+    )
+    expected = (
+        "postgresql://user:pass@host.example/db"
+        "?application_name=pamasmma&ssl=require"
+    )
+
+    assert _asyncpg_database_url(source) == expected
+    assert _sqlalchemy_database_url(source) == expected.replace(
+        "postgresql://", "postgresql+asyncpg://", 1
+    )
+
+
+def test_asyncpg_url_drops_channel_binding_case_insensitively():
+    from app.database import _asyncpg_database_url
+
+    source = (
+        "postgresql://user:pass@host.example/db"
+        "?Channel_Binding=require&application_name=pamasmma"
+    )
+    assert _asyncpg_database_url(source) == (
+        "postgresql://user:pass@host.example/db?application_name=pamasmma"
+    )
