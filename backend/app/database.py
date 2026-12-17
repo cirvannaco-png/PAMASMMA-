@@ -29,10 +29,15 @@ def _asyncpg_database_url(url: str) -> str:
 
     parsed = urlsplit(url)
     query = parse_qsl(parsed.query, keep_blank_values=True)
-    sslmode = next((value for key, value in query if key == "sslmode"), None)
+    # Render/libpq URLs may include channel_binding=require. asyncpg does not
+    # implement libpq's channel_binding connection option, so passing it through
+    # causes connect() to fail before the application can bind its HTTP port.
+    query = [(key, value) for key, value in query if key.lower() != "channel_binding"]
+
+    sslmode = next((value for key, value in query if key.lower() == "sslmode"), None)
     if sslmode is not None:
-        query = [(key, value) for key, value in query if key != "sslmode"]
-        if not any(key == "ssl" for key, _ in query):
+        query = [(key, value) for key, value in query if key.lower() != "sslmode"]
+        if not any(key.lower() == "ssl" for key, _ in query):
             query.append(("ssl", sslmode))
 
     scheme = "postgresql" if parsed.scheme == "postgresql+asyncpg" else parsed.scheme
