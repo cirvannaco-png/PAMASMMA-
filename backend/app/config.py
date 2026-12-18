@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     model_timeout_seconds: int = 60
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
+    # Must be explicitly configured after verifying image-generation access.
+    gemini_image_model: str | None = None
     gemini_timeout_seconds: int = 60
 
     anthropic_api_key: str | None = None
