@@ -1,37 +1,37 @@
 # PAMASMMA Image Studio — implementation notes
 
-## Scope in this milestone
+## Scope
 
 The authenticated Image Studio workspace is available at `/image-studio`. Its API is mounted below `/api/v1/image-studio`.
 
-- `POST /assets`: save a user-owned image and optional prompt/lineage metadata.
-- `GET /assets`: list only the authenticated user's assets.
-- `GET /assets/{id}/content`: stream private image bytes with `Cache-Control: private, no-store`.
-- `DELETE /assets/{id}`: delete only an asset owned by the caller.
-- `POST /brand-kits`, `GET /brand-kits`, `PUT /brand-kits/{id}`: create/list/version a user's brand kits.
-- `GET /brand-kits/{id}/revisions`: retrieve immutable snapshots of that user's brand-kit revisions.
-- `POST /approvals`, `GET /approvals`, `POST /approvals/{id}/decision`: record and decide explicit approval requests.
-- `POST /generate`: create a new image using the configured Gemini image model and an approved one-use generation approval.
-- `POST /edit`: edit a user-owned source image and save the result as a new child asset; requires a separate approved one-use generation approval.
+- `POST /assets`, `GET /assets`, `GET /assets/{id}/content`, `DELETE /assets/{id}`: private user-owned asset upload, retrieval and deletion.
+- `POST /brand-kits`, `GET /brand-kits`, `PUT /brand-kits/{id}`: create, list and version brand kits.
+- `GET /brand-kits/{id}/revisions`: retrieve immutable brand-kit snapshots.
+- `POST /approvals`, `GET /approvals`, `POST /approvals/{id}/decision`: create and decide explicit approval requests.
+- `POST /generate`: generate a new image using Gemini, requiring an approved one-use paid-generation approval.
+- `POST /edit`: edit a user-owned source image and save a new child asset, requiring a separate approved one-use paid-generation approval.
 
-## Storage decision
+## Storage
 
-This first release stores bounded binary image assets in the existing PostgreSQL database. Each asset is capped at 8 MiB and accepted formats are PNG, JPEG, GIF and WebP. This avoids Render's ephemeral filesystem and does not provision a new paid storage service. It is a constrained MVP: high-volume image/video storage should move behind an object-storage adapter before limits are raised.
+Image bytes are stored in the existing PostgreSQL database, not Render's ephemeral filesystem. Each asset is capped at 8 MiB and 40 megapixels. Accepted formats are PNG, JPEG, GIF and WebP; uploads are signature-checked and decoded before storage. SVG and unknown formats are rejected.
 
-The migration is `016`, chained after `015`. Production use requires the migration to be applied before the API endpoints are available.
+This is a bounded MVP, not a scalable media store. Move high-volume image/video content behind an approved object-storage adapter before raising limits. The Alembic migration is `016`, chained after `015`; production use requires applying it first.
 
-## Security and governance
+## Security and approvals
 
-All routes require the existing PAMASMMA bearer-session dependency. Every asset, brand kit, revision and approval query is scoped by the authenticated `user_id`. Logo references are checked against the same user's asset records. Image responses are private and not cacheable by shared caches. SVG and unknown formats are rejected.
+All routes use PAMASMMA's existing bearer-session dependency. Asset, brand-kit, revision and approval queries are scoped by authenticated `user_id`. Logo references and image-edit source assets must belong to the same user. Asset responses are private and set `Cache-Control: private, no-store`.
 
-Approval records capture the requested action, purpose, estimated cost, currency, expiry and decision. The approval ledger is a record layer in this milestone; it is not yet wired as an enforcement gate into Gemini generation or Buffer/Postiz publishing. Those side-effecting workflows must consult approved, unexpired records before they are enabled.
+Gemini generation and editing consume a single approved, unexpired, positive-estimate approval before calling the provider. Reuse is blocked by changing the approval state to `consumed`. The cost estimate is not a hard provider billing cap. Buffer/Postiz upload, scheduling and publishing are not wired to this approval ledger and remain disabled from this UI.
 
-## Not yet enabled
+## Gemini provider and cost
 
-- Gemini image generation or image editing.
-- Automatic asset thumbnails or image transformations.
-- Buffer media upload, draft creation, scheduling or publishing from this UI.
-- Canva workflows (deferred).
+The adapter uses Google's Gemini Interactions API with `gemini-3.1-flash-lite-image` by default. It supports text-to-image and image editing. Configure `GEMINI_IMAGE_MODEL` to select another supported model. The server uses the existing `GEMINI_API_KEY`; no additional key is required by this adapter.
+
+Google's current pricing documentation lists no free tier for the image model and an approximate $0.0336 output cost for a 1K image, plus input-token charges. Model access and quota are project-specific. No live generation request, paid billing activation, or production deployment was performed during implementation.
+
+## Deferred
+
+- Buffer OAuth connection and image upload/draft/schedule/publish integration.
+- Canva (deferred by product direction).
+- Automatic thumbnails and richer asset organization.
 - External object storage, video assets and public asset URLs.
-
-The API key alone does not prove model access or quota. Model entitlement must be verified against the actual Google AI Studio project. No live generation request or billing activation was performed as part of this milestone.
