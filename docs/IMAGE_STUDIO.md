@@ -13,7 +13,7 @@ The authenticated Image Studio workspace is available at `/image-studio`. Its AP
 
 ## Storage
 
-Image bytes are stored in the existing PostgreSQL database, not Render's ephemeral filesystem. Each asset is capped at 8 MiB and 40 megapixels. Accepted formats are PNG, JPEG, GIF and WebP; uploads are signature-checked and decoded before storage. SVG and unknown formats are rejected.
+Image bytes are stored in the existing PostgreSQL database, not Render's ephemeral filesystem. Each asset is capped at 8 MiB and 40 megapixels, and each user account has a 100 MiB total asset quota. Accepted formats are PNG, JPEG, GIF and WebP; uploads are signature-checked and decoded before storage. SVG and unknown formats are rejected.
 
 This is a bounded MVP, not a scalable media store. Move high-volume image/video content behind an approved object-storage adapter before raising limits. The Alembic migration is `016`, chained after `015`; production use requires applying it first.
 
@@ -21,7 +21,7 @@ This is a bounded MVP, not a scalable media store. Move high-volume image/video 
 
 All routes use PAMASMMA's existing bearer-session dependency. Asset, brand-kit, revision and approval queries are scoped by authenticated `user_id`. Logo references and image-edit source assets must belong to the same user. Asset responses are private and set `Cache-Control: private, no-store`.
 
-Gemini generation and editing consume a single approved, unexpired, positive-estimate approval before calling the provider. Reuse is blocked by changing the approval state to `consumed`. The cost estimate is not a hard provider billing cap. Buffer/Postiz upload, scheduling and publishing are not wired to this approval ledger and remain disabled from this UI.
+Approval requests expire after 30 minutes by default unless a shorter explicit expiry is supplied. Gemini generation and editing consume a single approved, unexpired, positive-estimate approval before calling the provider. Reuse is blocked by changing the approval state to `consumed`. The cost estimate is not a hard provider billing cap. Buffer/Postiz upload, scheduling and publishing are not wired to this approval ledger and remain disabled from this UI.
 
 ## Gemini provider and cost
 
