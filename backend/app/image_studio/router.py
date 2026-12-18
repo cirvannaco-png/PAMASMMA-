@@ -307,7 +307,9 @@ async def list_brand_kits(current_user: CurrentUser) -> dict:
 @router.post("/approvals", status_code=201)
 async def request_approval(payload: ApprovalInput, current_user: CurrentUser) -> dict:
     approval_id = uuid.uuid4()
-    if payload.action == "paid_generation" and payload.estimated_cost <= 0:\n        raise HTTPException(422, "Paid generation approval must include a positive cost estimate.")\n    if payload.expires_at and payload.expires_at.tzinfo is None:
+    if payload.action == "paid_generation" and payload.estimated_cost <= 0:
+        raise HTTPException(422, "Paid generation approval must include a positive cost estimate.")
+    if payload.expires_at and payload.expires_at.tzinfo is None:
         raise HTTPException(422, "Approval expiry must include a timezone.")
     if payload.expires_at and payload.expires_at <= datetime.now(UTC):
         raise HTTPException(422, "Approval expiry must be in the future.")
