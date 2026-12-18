@@ -72,7 +72,7 @@ export default function AuthPage() {
             />
             <button
               type="submit"
-              disabled={loading || token.trim().length < 32}
+              disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? "Signing in…" : "Enter PAMASMMA →"}
