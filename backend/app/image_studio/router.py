@@ -19,6 +19,7 @@ from sqlalchemy import text
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
+from app.image_studio.gemini_provider import GeminiImageProvider
 
 router = APIRouter(prefix="/image-studio", tags=["Image Studio"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -77,6 +78,20 @@ class BrandKitInput(BaseModel):
         if any(not re.fullmatch(r"#[0-9A-Fa-f]{6}", value) for value in values):
             raise ValueError("Brand colours must be six-digit hexadecimal values.")
         return values
+
+
+class GenerateInput(BaseModel):
+    prompt: str = Field(min_length=3, max_length=4000)
+    approval_id: uuid.UUID
+    brand_kit_id: uuid.UUID | None = None
+    aspect_ratio: str = Field(default="1:1", pattern="^(1:1|3:2|2:3|4:3|3:4|16:9|9:16)$")
+
+
+class EditInput(BaseModel):
+    prompt: str = Field(min_length=3, max_length=4000)
+    approval_id: uuid.UUID
+    source_asset_id: uuid.UUID
+    aspect_ratio: str = Field(default="1:1", pattern="^(1:1|3:2|2:3|4:3|3:4|16:9|9:16)$")
 
 
 class ApprovalInput(BaseModel):
@@ -292,7 +307,7 @@ async def list_brand_kits(current_user: CurrentUser) -> dict:
 @router.post("/approvals", status_code=201)
 async def request_approval(payload: ApprovalInput, current_user: CurrentUser) -> dict:
     approval_id = uuid.uuid4()
-    if payload.expires_at and payload.expires_at.tzinfo is None:
+    if payload.action == "paid_generation" and payload.estimated_cost <= 0:\n        raise HTTPException(422, "Paid generation approval must include a positive cost estimate.")\n    if payload.expires_at and payload.expires_at.tzinfo is None:
         raise HTTPException(422, "Approval expiry must include a timezone.")
     if payload.expires_at and payload.expires_at <= datetime.now(UTC):
         raise HTTPException(422, "Approval expiry must be in the future.")
@@ -315,7 +330,7 @@ async def request_approval(payload: ApprovalInput, current_user: CurrentUser) ->
 @router.get("/approvals")
 async def list_approvals(
     current_user: CurrentUser,
-    status_filter: str | None = Query(default=None, alias="status", pattern="^(pending|approved|rejected|expired)$"),
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(pending|approved|rejected|expired|consumed)$"),
 ) -> dict:
     async with _db() as session:
         result = await session.execute(
@@ -328,6 +343,142 @@ async def list_approvals(
     for row in rows:
         row["id"] = str(row["id"])
     return {"approvals": rows, "count": len(rows)}
+
+
+async def _consume_generation_approval(session, user_id: str, approval_id: uuid.UUID) -> None:
+    result = await session.execute(
+        text("""UPDATE pamasmma_image_approvals
+                SET status='consumed',decided_at=NOW(),decided_by=:uid
+                WHERE id=:id AND user_id=:uid AND action='paid_generation'
+                AND status='approved' AND (expires_at IS NULL OR expires_at>NOW())
+                AND estimated_cost>0
+                RETURNING id"""),
+        {"id": str(approval_id), "uid": user_id},
+    )
+    if not result.fetchone():
+        raise HTTPException(409, "A valid, unexpired, approved paid-generation approval is required.")
+
+
+async def _brand_prompt(session, user_id: str, brand_kit_id: uuid.UUID | None, prompt: str) -> str:
+    if not brand_kit_id:
+        return prompt
+    result = await session.execute(
+        text("""SELECT name,colors,guidelines,typography FROM pamasmma_brand_kits
+                WHERE id=:id AND user_id=:uid"""),
+        {"id": str(brand_kit_id), "uid": user_id},
+    )
+    kit = result.fetchone()
+    if not kit:
+        raise HTTPException(404, "Brand kit not found.")
+    return (
+        f"{prompt}\n\nBrand identity: {kit.name}. "
+        f"Approved colours: {json.dumps(kit.colors)}. "
+        f"Typography: {json.dumps(kit.typography)}. "
+        f"Creative guidelines: {kit.guidelines}"
+    )
+
+
+async def _save_generated_asset(
+    session,
+    *,
+    user_id: str,
+    generated,
+    prompt: str,
+    approval_id: uuid.UUID,
+    parent_asset_id: uuid.UUID | None,
+    aspect_ratio: str,
+) -> dict:
+    data = generated.data
+    if not data or len(data) > MAX_ASSET_BYTES:
+        raise HTTPException(413, "Generated image is empty or exceeds the 8 MiB asset limit.")
+    mime = _image_mime(data)
+    if mime != generated.mime_type:
+        raise HTTPException(415, "Gemini image MIME type does not match its content.")
+    _validate_image_payload(data, mime)
+    asset_id = uuid.uuid4()
+    suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+    result = await session.execute(
+        text("""INSERT INTO pamasmma_image_assets
+                (id,user_id,filename,mime_type,size_bytes,content_hash,content,prompt,
+                 parent_asset_id,provider,model,generation_metadata,created_at)
+                VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:prompt,:parent,
+                        'gemini',:model,CAST(:metadata AS jsonb),NOW())
+                RETURNING id,filename,mime_type,size_bytes,content_hash,prompt,parent_asset_id,
+                          provider,model,generation_metadata,created_at"""),
+        {"id": str(asset_id), "uid": user_id, "filename": f"gemini-{asset_id}.{suffix}",
+         "mime": mime, "size": len(data), "hash": hashlib.sha256(data).hexdigest(),
+         "content": data, "prompt": prompt,
+         "parent": str(parent_asset_id) if parent_asset_id else None,
+         "model": generated.model,
+         "metadata": json.dumps({"approval_id": str(approval_id), "aspect_ratio": aspect_ratio,
+                                 "response_text": generated.response_text})},
+    )
+    row = dict(result.fetchone()._mapping)
+    row["id"] = str(row["id"])
+    row["parent_asset_id"] = str(row["parent_asset_id"]) if row["parent_asset_id"] else None
+    return row
+
+
+@router.post("/generate", status_code=201)
+async def generate_image(payload: GenerateInput, current_user: CurrentUser) -> dict:
+    try:
+        provider = GeminiImageProvider()
+    except RuntimeError as exc:
+        raise HTTPException(503, "Gemini image generation is not configured.") from exc
+    user_id = current_user["user_id"]
+    async with _db() as session:
+        prompt = await _brand_prompt(session, user_id, payload.brand_kit_id, payload.prompt)
+        await _consume_generation_approval(session, user_id, payload.approval_id)
+        await session.commit()
+    try:
+        generated = await provider.generate(prompt, aspect_ratio=payload.aspect_ratio)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(502, str(exc)) from exc
+    async with _db() as session:
+        asset = await _save_generated_asset(
+            session, user_id=user_id, generated=generated, prompt=prompt,
+            approval_id=payload.approval_id, parent_asset_id=None,
+            aspect_ratio=payload.aspect_ratio,
+        )
+        await session.commit()
+    return {"asset": asset, "provider": "gemini", "model": generated.model}
+
+
+@router.post("/edit", status_code=201)
+async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
+    try:
+        provider = GeminiImageProvider()
+    except RuntimeError as exc:
+        raise HTTPException(503, "Gemini image editing is not configured.") from exc
+    user_id = current_user["user_id"]
+    async with _db() as session:
+        source = await session.execute(
+            text("""SELECT content,mime_type FROM pamasmma_image_assets
+                    WHERE id=:id AND user_id=:uid"""),
+            {"id": str(payload.source_asset_id), "uid": user_id},
+        )
+        source_row = source.fetchone()
+        if not source_row:
+            raise HTTPException(404, "Source image asset not found.")
+        await _consume_generation_approval(session, user_id, payload.approval_id)
+        await session.commit()
+        source_bytes = bytes(source_row.content)
+        source_mime = source_row.mime_type
+    try:
+        generated = await provider.generate(
+            payload.prompt, source_image=source_bytes,
+            source_mime=source_mime, aspect_ratio=payload.aspect_ratio,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(502, str(exc)) from exc
+    async with _db() as session:
+        asset = await _save_generated_asset(
+            session, user_id=user_id, generated=generated, prompt=payload.prompt,
+            approval_id=payload.approval_id, parent_asset_id=payload.source_asset_id,
+            aspect_ratio=payload.aspect_ratio,
+        )
+        await session.commit()
+    return {"asset": asset, "provider": "gemini", "model": generated.model}
 
 
 @router.post("/approvals/{approval_id}/decision")
