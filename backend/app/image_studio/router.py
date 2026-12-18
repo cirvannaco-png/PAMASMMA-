@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from io import BytesIO
 import re
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from io import BytesIO
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
