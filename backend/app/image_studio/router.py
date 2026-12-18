@@ -62,6 +62,13 @@ def _image_mime(data: bytes) -> str:
     raise HTTPException(415, "Only PNG, JPEG, GIF and WebP image files are accepted.")
 
 
+def _convert_gif_to_png(data: bytes) -> bytes:
+    with Image.open(BytesIO(data)) as image:
+        converted = BytesIO()
+        image.convert("RGB").save(converted, format="PNG")
+        return converted.getvalue()
+
+
 def _validate_image_payload(data: bytes, expected_mime: str) -> None:
     expected_formats = {"image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WEBP"}
     try:
@@ -355,6 +362,7 @@ async def list_approvals(
                     AND expires_at IS NOT NULL AND expires_at<=NOW()"""),
             {"uid": current_user["user_id"]},
         )
+        await session.commit()
         result = await session.execute(
             text("""SELECT id,action,purpose,estimated_cost,currency,status,expires_at,metadata,created_at,decided_at
                     FROM pamasmma_image_approvals WHERE user_id=:uid
@@ -402,7 +410,12 @@ async def _brand_prompt(
         )
         logo_row = logo.fetchone()
         if logo_row:
-            references.append((bytes(logo_row.content), logo_row.mime_type))
+            logo_bytes = bytes(logo_row.content)
+            logo_mime = logo_row.mime_type
+            if logo_mime == "image/gif":
+                logo_bytes = await asyncio.to_thread(_convert_gif_to_png, logo_bytes)
+                logo_mime = "image/png"
+            references.append((logo_bytes, logo_mime))
     enriched_prompt = (
         f"{prompt}\n\nBrand identity: {kit.name}. "
         f"Approved colours: {json.dumps(kit.colors)}. "
@@ -463,6 +476,7 @@ async def generate_image(payload: GenerateInput, current_user: CurrentUser) -> d
         raise HTTPException(503, "Gemini image generation is not configured.") from exc
     user_id = current_user["user_id"]
     async with _db() as session:
+        await _ensure_storage_capacity(session, user_id, MAX_ASSET_BYTES)
         prompt, reference_images = await _brand_prompt(session, user_id, payload.brand_kit_id, payload.prompt)
         await _consume_generation_approval(session, user_id, payload.approval_id)
         await session.commit()
@@ -493,6 +507,7 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
                     WHERE id=:id AND user_id=:uid"""),
             {"id": payload.source_asset_id, "uid": user_id},
         )
+        await _ensure_storage_capacity(session, user_id, MAX_ASSET_BYTES)
         source_row = source.fetchone()
         if not source_row:
             raise HTTPException(404, "Source image asset not found.")
@@ -501,12 +516,8 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
         source_bytes = bytes(source_row.content)
         source_mime = source_row.mime_type
         if source_mime == "image/gif":
-            with Image.open(BytesIO(source_bytes)) as source_image:
-                first_frame = source_image.convert("RGB")
-                converted = BytesIO()
-                first_frame.save(converted, format="PNG")
-                source_bytes = converted.getvalue()
-                source_mime = "image/png"
+            source_bytes = await asyncio.to_thread(_convert_gif_to_png, source_bytes)
+            source_mime = "image/png"
     try:
         generated = await provider.generate(
             payload.prompt, source_image=source_bytes,
