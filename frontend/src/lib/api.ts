@@ -47,7 +47,7 @@ async function apiFetch<T>(
   retry = true,
 ): Promise<T> {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string> ?? {}),
   };
 
@@ -556,4 +556,21 @@ export const jarvis = {
         body: JSON.stringify({ delegation_id: delegationId, transcript }),
       },
     ),
+};
+
+
+export const imageStudio = {
+  assets: () => apiFetch<{ assets: Array<Record<string, unknown>>; count: number }>("/image-studio/assets"),
+  uploadAsset: (file: File, prompt = "") => {
+    const form = new FormData();
+    form.append("file", file);
+    const query = prompt ? "?prompt=" + encodeURIComponent(prompt) : "";
+    return apiFetch<{ asset: Record<string, unknown> }>("/image-studio/assets" + query, { method: "POST", body: form });
+  },
+  deleteAsset: (assetId: string) => apiFetch<{ status: string; asset_id: string }>("/image-studio/assets/" + encodeURIComponent(assetId), { method: "DELETE" }),
+  brandKits: () => apiFetch<{ brand_kits: Array<Record<string, unknown>>; count: number }>("/image-studio/brand-kits"),
+  createBrandKit: (body: { name: string; colors: string[]; typography: Record<string,string>; guidelines: string; logo_asset_id?: string }) => apiFetch<{ brand_kit: Record<string, unknown> }>("/image-studio/brand-kits", { method: "POST", body: JSON.stringify(body) }),
+  approvals: () => apiFetch<{ approvals: Array<Record<string, unknown>>; count: number }>("/image-studio/approvals"),
+  requestApproval: (body: { action: "paid_generation" | "external_upload" | "schedule" | "publish"; purpose: string; estimated_cost: number; currency: string }) => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals", { method: "POST", body: JSON.stringify(body) }),
+  decideApproval: (id: string, decision: "approved" | "rejected") => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals/" + encodeURIComponent(id) + "/decision?decision=" + decision, { method: "POST" }),
 };
