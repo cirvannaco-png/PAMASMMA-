@@ -200,6 +200,19 @@ def test_mcp_catalog_contains_all_requested_connections():
     assert expected <= ids
     assert all(entry.get("connection_state") == "discoverable" for entry in profiles)
 
+    canva = get_mcp_connection_profile("canva")
+    assert canva is not None
+    assert [item["endpoint"] for item in canva["remote_endpoints"]] == [
+        "https://api.canva.com/connect/v1/mcp"
+    ]
+
+    buffer = get_mcp_connection_profile("buffer")
+    assert buffer is not None
+    assert buffer["risk"] == "critical"
+    assert [item["endpoint"] for item in buffer["remote_endpoints"]] == [
+        "https://mcp.buffer.com/mcp"
+    ]
+
 @pytest.mark.asyncio
 async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkeypatch):
     from types import SimpleNamespace
