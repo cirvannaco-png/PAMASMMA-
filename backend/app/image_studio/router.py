@@ -125,7 +125,7 @@ async def upload_asset(
         if parent_asset_id:
             parent = await session.execute(
                 text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
-                {"id": str(parent_asset_id), "uid": user_id},
+                {"id": parent_asset_id, "uid": user_id},
             )
             if not parent.first():
                 raise HTTPException(404, "Parent image asset not found.")
@@ -135,9 +135,9 @@ async def upload_asset(
                  prompt,parent_asset_id,created_at)
                 VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:prompt,:parent,NOW())
                 RETURNING id,filename,mime_type,size_bytes,content_hash,prompt,parent_asset_id,created_at"""),
-            {"id": str(asset_id), "uid": user_id, "filename": filename, "mime": mime,
+            {"id": asset_id, "uid": user_id, "filename": filename, "mime": mime,
              "size": len(data), "hash": digest, "content": data, "prompt": prompt,
-             "parent": str(parent_asset_id) if parent_asset_id else None},
+             "parent": parent_asset_id},
         )
         await session.commit()
         row = dict(result.fetchone()._mapping)
@@ -173,7 +173,7 @@ async def asset_content(asset_id: uuid.UUID, current_user: CurrentUser) -> Respo
     async with _db() as session:
         result = await session.execute(
             text("SELECT mime_type,content FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
-            {"id": str(asset_id), "uid": current_user["user_id"]},
+            {"id": asset_id, "uid": current_user["user_id"]},
         )
         row = result.fetchone()
     if not row:
@@ -187,7 +187,7 @@ async def delete_asset(asset_id: uuid.UUID, current_user: CurrentUser) -> dict:
     async with _db() as session:
         result = await session.execute(
             text("DELETE FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid RETURNING id"),
-            {"id": str(asset_id), "uid": current_user["user_id"]},
+            {"id": asset_id, "uid": current_user["user_id"]},
         )
         deleted = result.fetchone()
         await session.commit()
@@ -204,7 +204,7 @@ async def create_brand_kit(payload: BrandKitInput, current_user: CurrentUser) ->
         if payload.logo_asset_id:
             logo = await session.execute(
                 text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
-                {"id": str(payload.logo_asset_id), "uid": user_id},
+                {"id": payload.logo_asset_id, "uid": user_id},
             )
             if not logo.first():
                 raise HTTPException(404, "Logo asset not found in this account.")
@@ -214,16 +214,16 @@ async def create_brand_kit(payload: BrandKitInput, current_user: CurrentUser) ->
                 VALUES (:id,:uid,:name,CAST(:colors AS jsonb),CAST(:typography AS jsonb),
                         :guidelines,:logo,1,NOW(),NOW())
                 RETURNING id,name,colors,typography,guidelines,logo_asset_id,version,created_at,updated_at"""),
-            {"id": str(kit_id), "uid": user_id, "name": payload.name,
+            {"id": kit_id, "uid": user_id, "name": payload.name,
              "colors": json.dumps(payload.colors), "typography": json.dumps(payload.typography),
-             "guidelines": payload.guidelines, "logo": str(payload.logo_asset_id) if payload.logo_asset_id else None},
+             "guidelines": payload.guidelines, "logo": payload.logo_asset_id},
         )
         row = dict(result.fetchone()._mapping)
         await session.execute(
             text("""INSERT INTO pamasmma_brand_kit_revisions
                 (id,brand_kit_id,user_id,version,snapshot,created_at)
                 VALUES (:id,:kit,:uid,1,CAST(:snapshot AS jsonb),NOW())"""),
-            {"id": str(uuid.uuid4()), "kit": str(kit_id), "uid": user_id,
+            {"id": uuid.uuid4(), "kit": kit_id, "uid": user_id,
              "snapshot": json.dumps({"name": row["name"], "colors": row["colors"],
                  "typography": row["typography"], "guidelines": row["guidelines"],
                  "logo_asset_id": str(row["logo_asset_id"]) if row["logo_asset_id"] else None})},
@@ -241,7 +241,7 @@ async def update_brand_kit(kit_id: uuid.UUID, payload: BrandKitInput, current_us
         if payload.logo_asset_id:
             logo = await session.execute(
                 text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
-                {"id": str(payload.logo_asset_id), "uid": user_id},
+                {"id": payload.logo_asset_id, "uid": user_id},
             )
             if not logo.first():
                 raise HTTPException(404, "Logo asset not found in this account.")
@@ -251,9 +251,9 @@ async def update_brand_kit(kit_id: uuid.UUID, payload: BrandKitInput, current_us
                     logo_asset_id=:logo,version=version+1,updated_at=NOW()
                     WHERE id=:id AND user_id=:uid
                     RETURNING id,name,colors,typography,guidelines,logo_asset_id,version,created_at,updated_at"""),
-            {"id": str(kit_id), "uid": user_id, "name": payload.name,
+            {"id": kit_id, "uid": user_id, "name": payload.name,
              "colors": json.dumps(payload.colors), "typography": json.dumps(payload.typography),
-             "guidelines": payload.guidelines, "logo": str(payload.logo_asset_id) if payload.logo_asset_id else None},
+             "guidelines": payload.guidelines, "logo": payload.logo_asset_id},
         )
         row = result.fetchone()
         if not row:
@@ -263,7 +263,7 @@ async def update_brand_kit(kit_id: uuid.UUID, payload: BrandKitInput, current_us
             text("""INSERT INTO pamasmma_brand_kit_revisions
                     (id,brand_kit_id,user_id,version,snapshot,created_at)
                     VALUES (:id,:kit,:uid,:version,CAST(:snapshot AS jsonb),NOW())"""),
-            {"id": str(uuid.uuid4()), "kit": str(kit_id), "uid": user_id,
+            {"id": uuid.uuid4(), "kit": kit_id, "uid": user_id,
              "version": kit["version"], "snapshot": json.dumps({
                  "name": kit["name"], "colors": kit["colors"], "typography": kit["typography"],
                  "guidelines": kit["guidelines"],
@@ -281,7 +281,7 @@ async def brand_kit_revisions(kit_id: uuid.UUID, current_user: CurrentUser) -> d
         result = await session.execute(
             text("""SELECT version,snapshot,created_at FROM pamasmma_brand_kit_revisions
                     WHERE brand_kit_id=:id AND user_id=:uid ORDER BY version DESC"""),
-            {"id": str(kit_id), "uid": current_user["user_id"]},
+            {"id": kit_id, "uid": current_user["user_id"]},
         )
         rows = [dict(row._mapping) for row in result.fetchall()]
     if not rows:
@@ -319,7 +319,7 @@ async def request_approval(payload: ApprovalInput, current_user: CurrentUser) ->
                 (id,user_id,action,purpose,estimated_cost,currency,status,expires_at,metadata,created_at)
                 VALUES (:id,:uid,:action,:purpose,:cost,:currency,'pending',:expires,CAST(:metadata AS jsonb),NOW())
                 RETURNING id,action,purpose,estimated_cost,currency,status,expires_at,metadata,created_at"""),
-            {"id": str(approval_id), "uid": current_user["user_id"], "action": payload.action,
+            {"id": approval_id, "uid": current_user["user_id"], "action": payload.action,
              "purpose": payload.purpose, "cost": payload.estimated_cost, "currency": payload.currency,
              "expires": payload.expires_at, "metadata": json.dumps(payload.metadata)},
         )
@@ -355,7 +355,7 @@ async def _consume_generation_approval(session, user_id: str, approval_id: uuid.
                 AND status='approved' AND (expires_at IS NULL OR expires_at>NOW())
                 AND estimated_cost>0
                 RETURNING id"""),
-        {"id": str(approval_id), "uid": user_id},
+        {"id": approval_id, "uid": user_id},
     )
     if not result.fetchone():
         raise HTTPException(409, "A valid, unexpired, approved paid-generation approval is required.")
@@ -369,7 +369,7 @@ async def _brand_prompt(
     result = await session.execute(
         text("""SELECT name,colors,guidelines,typography,logo_asset_id FROM pamasmma_brand_kits
                 WHERE id=:id AND user_id=:uid"""),
-        {"id": str(brand_kit_id), "uid": user_id},
+        {"id": brand_kit_id, "uid": user_id},
     )
     kit = result.fetchone()
     if not kit:
@@ -378,7 +378,7 @@ async def _brand_prompt(
     if kit.logo_asset_id:
         logo = await session.execute(
             text("SELECT content,mime_type FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
-            {"id": str(kit.logo_asset_id), "uid": user_id},
+            {"id": kit.logo_asset_id, "uid": user_id},
         )
         logo_row = logo.fetchone()
         if logo_row:
@@ -420,10 +420,10 @@ async def _save_generated_asset(
                         'gemini',:model,CAST(:metadata AS jsonb),NOW())
                 RETURNING id,filename,mime_type,size_bytes,content_hash,prompt,parent_asset_id,
                           provider,model,generation_metadata,created_at"""),
-        {"id": str(asset_id), "uid": user_id, "filename": f"gemini-{asset_id}.{suffix}",
+        {"id": asset_id, "uid": user_id, "filename": f"gemini-{asset_id}.{suffix}",
          "mime": mime, "size": len(data), "hash": hashlib.sha256(data).hexdigest(),
          "content": data, "prompt": prompt,
-         "parent": str(parent_asset_id) if parent_asset_id else None,
+         "parent": parent_asset_id,
          "model": generated.model,
          "metadata": json.dumps({"approval_id": str(approval_id), "aspect_ratio": aspect_ratio,
                                  "response_text": generated.response_text})},
@@ -470,7 +470,7 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
         source = await session.execute(
             text("""SELECT content,mime_type FROM pamasmma_image_assets
                     WHERE id=:id AND user_id=:uid"""),
-            {"id": str(payload.source_asset_id), "uid": user_id},
+            {"id": payload.source_asset_id, "uid": user_id},
         )
         source_row = source.fetchone()
         if not source_row:
@@ -516,7 +516,7 @@ async def decide_approval(
                     WHERE id=:id AND user_id=:uid AND status='pending'
                     AND (expires_at IS NULL OR expires_at>NOW())
                     RETURNING id,status,decided_at"""),
-            {"id": str(approval_id), "uid": current_user["user_id"], "decision": decision},
+            {"id": approval_id, "uid": current_user["user_id"], "decision": decision},
         )
         row = result.fetchone()
         await session.commit()
