@@ -11,6 +11,8 @@ The authenticated Image Studio workspace is available at `/image-studio`. Its AP
 - `POST /brand-kits`, `GET /brand-kits`, `PUT /brand-kits/{id}`: create/list/version a user's brand kits.
 - `GET /brand-kits/{id}/revisions`: retrieve immutable snapshots of that user's brand-kit revisions.
 - `POST /approvals`, `GET /approvals`, `POST /approvals/{id}/decision`: record and decide explicit approval requests.
+- `POST /generate`: create a new image using the configured Gemini image model and an approved one-use generation approval.
+- `POST /edit`: edit a user-owned source image and save the result as a new child asset; requires a separate approved one-use generation approval.
 
 ## Storage decision
 
@@ -32,4 +34,4 @@ Approval records capture the requested action, purpose, estimated cost, currency
 - Canva workflows (deferred).
 - External object storage, video assets and public asset URLs.
 
-A Gemini API key does not by itself prove that the selected Gemini model or account has image-generation capability. The image provider must be separately configured and tested before the generation controls are exposed. No paid provider or infrastructure usage is initiated by this milestone.
+The API key alone does not prove model access or quota. Model entitlement must be verified against the actual Google AI Studio project. No live generation request or billing activation was performed as part of this milestone.
