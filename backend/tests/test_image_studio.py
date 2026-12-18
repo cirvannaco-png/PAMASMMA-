@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from io import BytesIO
+
 import pytest
+from PIL import Image
 from fastapi import HTTPException
 
-from app.image_studio.router import MAX_ASSET_BYTES, _image_mime
+from app.image_studio.router import MAX_ASSET_BYTES, _image_mime, _validate_image_payload
 
 
 @pytest.mark.parametrize(
@@ -27,3 +30,16 @@ def test_svg_and_unknown_payloads_are_rejected():
 
 def test_asset_limit_is_bounded_for_postgres_storage():
     assert MAX_ASSET_BYTES == 8 * 1024 * 1024
+
+
+
+def test_image_payload_is_decoded_before_storage():
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(buffer, format="PNG")
+    _validate_image_payload(buffer.getvalue(), "image/png")
+
+
+def test_image_payload_rejects_signature_only_fake():
+    with pytest.raises(HTTPException) as exc:
+        _validate_image_payload(b"\\x89PNG\\r\\n\\x1a\\nnot-an-image", "image/png")
+    assert exc.value.status_code == 415
