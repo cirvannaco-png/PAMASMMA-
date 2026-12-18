@@ -206,7 +206,9 @@ def test_bootstrap_login_token_uses_constant_time_comparison_and_rejects_missing
 
     import app.auth.router as auth_router
 
-    configured = SimpleNamespace(bootstrap_token=SecretStr("existing-render-secret-value"))
+    configured = SimpleNamespace(
+        bootstrap_token=SecretStr("existing-render-secret-value")
+    )
     with patch.object(auth_router, "settings", configured):
         assert auth_router._verify_bootstrap_login_token("existing-render-secret-value")
         assert not auth_router._verify_bootstrap_login_token("wrong-token")
