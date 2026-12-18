@@ -24,7 +24,6 @@ export default function ImageStudioPage() {
   const [approvalPurpose, setApprovalPurpose] = useState("");
 
   const refresh = useCallback(async () => {
-    setLoading(true);
     try {
       const [a, k, p] = await Promise.all([
         imageStudio.assets(), imageStudio.brandKits(), imageStudio.approvals(),
