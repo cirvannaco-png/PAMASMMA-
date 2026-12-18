@@ -19,6 +19,7 @@ export default function ImageStudioPage() {
   const [file, setFile] = useState<File | null>(null);
   const [prompt, setPrompt] = useState("");
   const [kitName, setKitName] = useState("");
+  const [selectedLogoAsset, setSelectedLogoAsset] = useState("");
   const [colors, setColors] = useState("#0B0B0C, #B99A58, #7656A8");
   const [guidelines, setGuidelines] = useState("");
   const [approvalPurpose, setApprovalPurpose] = useState("");
@@ -46,12 +47,14 @@ export default function ImageStudioPage() {
   }, [isAuthenticated, isRestoring, router, refresh]);
 
   const openAsset = async (assetId: string) => {
+    const preview = window.open("about:blank", "_blank", "noopener,noreferrer");
+    if (!preview) { toast.error("Allow pop-ups to open private image assets."); return; }
     try {
       const blob = await imageStudio.assetContent(assetId);
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
+      preview.location.replace(url);
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Image could not be opened."); }
+    } catch (error) { preview.close(); toast.error(error instanceof Error ? error.message : "Image could not be opened."); }
   };
 
   const upload = async () => {
@@ -75,7 +78,7 @@ export default function ImageStudioPage() {
         typography: {},
         guidelines,
       });
-      setKitName(""); setGuidelines("");
+      setKitName(""); setGuidelines(""); setSelectedLogoAsset("");
       await refresh();
       toast.success("Brand kit saved.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Brand kit could not be saved."); }
@@ -145,7 +148,7 @@ export default function ImageStudioPage() {
             <p className="mt-1 text-xs text-zinc-500">Save your colours and creative rules for consistent campaigns.</p>
             <input value={kitName} onChange={(event) => setKitName(event.target.value)} placeholder="Brand kit name" className="mt-5 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
             <input value={colors} onChange={(event) => setColors(event.target.value)} placeholder="Comma-separated hex colours" className="mt-3 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
-            <textarea value={guidelines} onChange={(event) => setGuidelines(event.target.value)} placeholder="Typography, logo usage and visual guidelines" className="mt-3 min-h-20 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
+            <select value={selectedLogoAsset} onChange={(event) => setSelectedLogoAsset(event.target.value)} className="mt-3 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm"><option value="">No logo asset selected</option>{assets.map((asset) => <option key={String(asset.id)} value={String(asset.id)}>{String(asset.filename)}</option>)}</select><textarea value={guidelines} onChange={(event) => setGuidelines(event.target.value)} placeholder="Typography, logo usage and visual guidelines" className="mt-3 min-h-20 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
             <button onClick={() => void saveKit()} disabled={!kitName.trim()} className="mt-3 rounded-lg border border-[#b99a58] px-4 py-2 text-sm text-[#d7bd83] disabled:opacity-40">Save brand kit</button>
             <div className="mt-5 border-t border-zinc-800 pt-4">
               {kits.length === 0 ? <p className="text-sm text-zinc-500">No brand kits created.</p> : <ul className="space-y-2">{kits.map((kit) => <li key={String(kit.id)} className="rounded-lg bg-[#090a0d] px-3 py-3"><p className="text-sm">{String(kit.name)}</p><p className="mt-1 text-xs text-zinc-500">Version {String(kit.version)} · {Array.isArray(kit.colors) ? kit.colors.join(" / ") : ""}</p></li>)}</ul>}
@@ -162,7 +165,7 @@ export default function ImageStudioPage() {
             <button onClick={() => void requestApproval()} disabled={!approvalPurpose.trim() || !Number.isFinite(Number(estimatedCost)) || Number(estimatedCost) <= 0} className="rounded-lg bg-[#b99a58] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Request approval</button>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2"><div><select value={selectedBrandKit} onChange={(event) => setSelectedBrandKit(event.target.value)} className="mb-2 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm"><option value="">No brand kit selected</option>{kits.map((kit) => <option key={String(kit.id)} value={String(kit.id)}>{String(kit.name)} · v{String(kit.version)}</option>)}</select><textarea value={imagePrompt} onChange={(event) => setImagePrompt(event.target.value)} placeholder="Describe the image you want Gemini to create" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">Generation uses Gemini 3.1 Flash Lite Image. Each image request can incur a charge.</p></div><div><textarea value={editPrompt} onChange={(event) => setEditPrompt(event.target.value)} placeholder="Describe the edits to apply to the selected image" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">{editSourceId ? "An original image is selected for editing." : "Choose Edit on an asset to select its original."}</p></div></div>
-          <ul className="mt-4 space-y-2">{approvals.map((approval) => <li key={String(approval.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div><p className="text-sm">{String(approval.purpose)}</p><p className="text-xs text-zinc-500">{String(approval.action)} · {String(approval.status)} · {String(approval.estimated_cost)} {String(approval.currency)}</p></div>{approval.status === "approved" && <div className="flex flex-wrap gap-2"><button disabled={generating || !imagePrompt.trim()} onClick={() => void runGeneration(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">{generating ? "Working…" : "Generate"}</button><button disabled={generating || !editSourceId || !editPrompt.trim()} onClick={() => void runEdit(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">Edit selected</button></div>}{approval.status === "pending" && <div className="flex gap-2"><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "approved"); await refresh(); }} className="rounded border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Approve</button><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "rejected"); await refresh(); }} className="rounded border border-red-900 px-3 py-1 text-xs text-red-300">Reject</button></div>}</li>)}</ul>
+          <ul className="mt-4 space-y-2">{approvals.map((approval) => <li key={String(approval.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div><p className="text-sm">{String(approval.purpose)}</p><p className="text-xs text-zinc-500">{String(approval.action)} · {String(approval.status)} · {String(approval.estimated_cost)} {String(approval.currency)} · expires {approval.expires_at ? new Date(String(approval.expires_at)).toLocaleString() : "not set"}</p></div>{approval.status === "approved" && <div className="flex flex-wrap gap-2"><button disabled={generating || !imagePrompt.trim()} onClick={() => void runGeneration(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">{generating ? "Working…" : "Generate"}</button><button disabled={generating || !editSourceId || !editPrompt.trim()} onClick={() => void runEdit(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">Edit selected</button></div>}{approval.status === "pending" && <div className="flex gap-2"><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "approved"); await refresh(); }} className="rounded border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Approve</button><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "rejected"); await refresh(); }} className="rounded border border-red-900 px-3 py-1 text-xs text-red-300">Reject</button></div>}</li>)}</ul>
           <p className="mt-4 text-xs text-zinc-600">Buffer publishing is still disabled in this milestone. No external post is created or published here.</p>
         </section>
       </div>
