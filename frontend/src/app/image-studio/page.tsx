@@ -47,8 +47,9 @@ export default function ImageStudioPage() {
   }, [isAuthenticated, isRestoring, router, refresh]);
 
   const openAsset = async (assetId: string) => {
-    const preview = window.open("about:blank", "_blank", "noopener,noreferrer");
+    const preview = window.open("about:blank", "_blank");
     if (!preview) { toast.error("Allow pop-ups to open private image assets."); return; }
+    preview.opener = null;
     try {
       const blob = await imageStudio.assetContent(assetId);
       const url = URL.createObjectURL(blob);
