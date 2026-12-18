@@ -88,7 +88,11 @@ async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
 def _verify_bootstrap_login_token(provided_token: str) -> bool:
     """Compare the submitted founder credential without exposing its value."""
     configured = settings.bootstrap_token.get_secret_value()
-    return bool(configured) and len(provided_token) <= 256 and hmac.compare_digest(provided_token, configured)
+    return (
+        bool(configured)
+        and len(provided_token) <= 256
+        and hmac.compare_digest(provided_token, configured)
+    )
 
 
 async def _enforce_enrollment_credential(provided_token: str | None) -> None:
@@ -148,7 +152,11 @@ async def authentication_status(
 @router.post("/bootstrap/login")
 async def bootstrap_login(body: BootstrapLoginRequest, request: Request) -> dict:
     """Exchange the founder bootstrap credential for a normal server-side session."""
-    await _enforce_rate_limit(request, "bootstrap_login", min(settings.rate_limit_auth_per_minute, 5))
+    await _enforce_rate_limit(
+        request,
+        "bootstrap_login",
+        min(settings.rate_limit_auth_per_minute, 5),
+    )
     if not _verify_bootstrap_login_token(body.token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
