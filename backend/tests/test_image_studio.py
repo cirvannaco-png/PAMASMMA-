@@ -3,8 +3,8 @@ from __future__ import annotations
 from io import BytesIO
 
 import pytest
-from PIL import Image
 from fastapi import HTTPException
+from PIL import Image
 
 from app.image_studio.router import MAX_ASSET_BYTES, _image_mime, _validate_image_payload
 
