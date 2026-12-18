@@ -157,6 +157,12 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 }
 
 export const auth = {
+  bootstrapLogin: (token: string) =>
+    apiFetch<AuthTokens>("/auth/bootstrap/login", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+
   status: (user_id: string) =>
     apiFetch<{
       setup_required: boolean;
