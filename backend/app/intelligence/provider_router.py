@@ -1,4 +1,4 @@
-"""Task-aware model provider routing with deterministic failover."""
+"""Explicit model-provider routing with fail-closed remote generation."""
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -22,6 +22,10 @@ class ProviderSelection:
     provider: Provider
 
 
+class ProviderGenerationError(RuntimeError):
+    """A configured model provider failed; do not disguise it as AI output."""
+
+
 class ProviderRouter:
     def select(
         self,
@@ -29,8 +33,9 @@ class ProviderRouter:
         sensitivity: Sensitivity,
     ) -> ProviderSelection:
         settings = get_settings()
-        configured = settings.model_provider.lower()
+        configured = settings.model_provider.strip().lower()
 
+        # Sensitive data remains local unless cloud processing is explicitly allowed.
         if (
             sensitivity == Sensitivity.SENSITIVE
             and not settings.intelligence_cloud_for_sensitive
@@ -41,30 +46,25 @@ class ProviderRouter:
         if configured == "hybrid":
             candidates = (
                 ["anthropic", "openai-compatible", "kernel"]
-                if complexity in {
-                    TaskComplexity.COMPLEX,
-                    TaskComplexity.STRATEGIC,
-                }
+                if complexity in {TaskComplexity.COMPLEX, TaskComplexity.STRATEGIC}
                 else ["openai-compatible", "kernel"]
             )
-        elif configured in {"local", "kernel"}:
-            candidates = ["kernel"]
-        else:
-            candidates = [configured, "kernel"]
+            errors: list[str] = []
+            for candidate in candidates:
+                try:
+                    return ProviderSelection(candidate, self._instantiate(candidate))
+                except Exception as exc:
+                    errors.append(f"{candidate}: {type(exc).__name__}")
+            raise RuntimeError(
+                "No configured hybrid model provider could be initialized ("
+                + ", ".join(errors)
+                + ")."
+            )
 
-        for candidate in candidates:
-            try:
-                return ProviderSelection(
-                    candidate,
-                    self._instantiate(candidate),
-                )
-            except Exception:
-                continue
-
-        return ProviderSelection(
-            "kernel",
-            KernelProvider(),
-        )
+        # Explicit configuration is authoritative. Missing credentials or an
+        # unsupported provider must fail visibly rather than silently selecting
+        # the deterministic kernel.
+        return ProviderSelection(configured, self._instantiate(configured))
 
     async def generate(
         self,
@@ -73,32 +73,25 @@ class ProviderRouter:
         messages: list[dict],
         max_tokens: int,
     ) -> tuple[ProviderSelection, str]:
-        """Generate with runtime failover.
-
-        Provider construction and provider availability are different failure
-        classes. A configured remote provider can still fail at request time,
-        so generation falls back to the deterministic kernel.
-        """
         try:
             response = await selection.provider.generate(
                 system_prompt,
                 messages,
                 max_tokens,
             )
-            return selection, response
-        except Exception:
-            if selection.name == "kernel":
+        except Exception as exc:
+            if selection.name in {"kernel", "local"}:
                 raise
-            fallback = ProviderSelection(
-                "kernel",
-                KernelProvider(),
+            raise ProviderGenerationError(
+                f"{selection.name} model provider failed ({type(exc).__name__}); "
+                "no deterministic fallback was substituted."
+            ) from exc
+
+        if not isinstance(response, str) or not response.strip():
+            raise ProviderGenerationError(
+                f"{selection.name} model provider returned an empty response."
             )
-            response = await fallback.provider.generate(
-                system_prompt,
-                messages,
-                max_tokens,
-            )
-            return fallback, response
+        return selection, response.strip()
 
     @staticmethod
     def _instantiate(name: str) -> Provider:
@@ -115,4 +108,4 @@ class ProviderRouter:
         if name == "gemini":
             from app.intelligence.providers.gemini import GeminiProvider
             return GeminiProvider()
-        raise ValueError(f"Unsupported provider {name!r}")
+        raise ValueError(f"Unsupported MODEL_PROVIDER {name!r}.")
