@@ -557,3 +557,22 @@ export const jarvis = {
       },
     ),
 };
+
+
+export const images = {
+  capabilities: () => apiFetch<{ configured: boolean; model: string | null; generation_requires_approval: boolean }>("/images/capabilities"),
+  request: (prompt: string, brand_kit_id?: string) => apiFetch<{ request_id: string; status: string }>("/images/requests", {
+    method: "POST", body: JSON.stringify({ prompt, brand_kit_id }),
+  }),
+  approve: (requestId: string) => apiFetch<{ asset_id: string; status: string }>(`/images/requests/${encodeURIComponent(requestId)}/approve`, { method: "POST" }),
+  assets: () => apiFetch<{ assets: Array<{id:string;filename:string;mime_type:string;prompt:string;created_at:string}> }>("/images/assets"),
+  brandKits: () => apiFetch<{ brand_kits: Array<{id:string;name:string;palette:string[];approved:boolean}> }>("/images/brand-kits"),
+  upload: async (file: File) => {
+    const form = new FormData(); form.append("file", file);
+    const headers: Record<string,string> = {};
+    if (_accessToken) headers.Authorization = "Bearer " + _accessToken;
+    const response = await fetch(API_BASE + "/images/assets/upload", { method:"POST", headers, body:form });
+    if (!response.ok) { const err = await response.json().catch(()=>({detail:"Upload failed"})); throw new Error(err.detail ?? "Upload failed"); }
+    return response.json() as Promise<{asset_id:string;status:string}>;
+  },
+};
