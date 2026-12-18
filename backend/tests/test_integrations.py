@@ -190,6 +190,7 @@ def test_mcp_catalog_contains_all_requested_connections():
         "hubspot",
         "figma",
         "canva",
+        "buffer",
         "google-analytics",
         "google-search-console",
         "jira",
