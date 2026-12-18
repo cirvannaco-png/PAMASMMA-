@@ -25,9 +25,10 @@ class GeminiImageProvider:
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         settings = get_settings()
-        if not settings.gemini_api_key:
-            raise RuntimeError("GEMINI_API_KEY is not configured.")
-        self.api_key = settings.gemini_api_key.get_secret_value()
+        image_key = getattr(settings, "gemini_image_api_key", None) or settings.gemini_api_key
+        if not image_key:
+            raise RuntimeError("GEMINI_API_KEY or GEMINI_IMAGE_API_KEY is not configured.")
+        self.api_key = image_key.get_secret_value()
         self.model = settings.gemini_image_model
         self.timeout = settings.gemini_image_timeout_seconds
         self.client = client
