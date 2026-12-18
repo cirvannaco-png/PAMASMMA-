@@ -70,7 +70,7 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint("action IN ('paid_generation','external_upload','schedule','publish')", name="ck_pamasmma_image_approval_action"),
-        sa.CheckConstraint("status IN ('pending','approved','rejected','expired')", name="ck_pamasmma_image_approval_status"),
+        sa.CheckConstraint("status IN ('pending','approved','rejected','expired','consumed')", name="ck_pamasmma_image_approval_status"),
         sa.CheckConstraint("estimated_cost >= 0", name="ck_pamasmma_image_approval_cost"),
     )
     op.create_index("ix_pamasmma_image_approvals_user_created", "pamasmma_image_approvals", ["user_id", "created_at"])
