@@ -31,6 +31,7 @@ def upgrade():
       request_id uuid NULL REFERENCES pamasmma_image_requests(id) ON DELETE SET NULL,
       filename varchar(255) NOT NULL, mime_type varchar(80) NOT NULL,
       content bytea NOT NULL, content_sha256 char(64) NOT NULL,
+      parent_asset_id uuid NULL REFERENCES pamasmma_image_assets(id) ON DELETE SET NULL,
       prompt text NOT NULL DEFAULT '', model varchar(120) NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT now()
     );
