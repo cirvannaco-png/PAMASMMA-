@@ -18,8 +18,8 @@ from app.events.handlers import (
     handle_override_queue,
     handle_scheduler_event,
 )
-from app.integrations.router import router as integrations_router
 from app.images.router import router as images_router
+from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
 from app.middleware.logging import LoggingMiddleware
