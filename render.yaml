@@ -55,6 +55,8 @@ services:
         value: "false"
       - key: MODEL_PROVIDER
         value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
       - key: EMBEDDING_PROVIDER
         value: local
       - key: WEBAUTHN_RP_ID
