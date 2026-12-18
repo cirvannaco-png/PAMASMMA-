@@ -6,14 +6,14 @@ import json
 from io import BytesIO
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
@@ -294,7 +294,7 @@ async def request_approval(payload: ApprovalInput, current_user: CurrentUser) ->
     approval_id = uuid.uuid4()
     if payload.expires_at and payload.expires_at.tzinfo is None:
         raise HTTPException(422, "Approval expiry must include a timezone.")
-    if payload.expires_at and payload.expires_at <= datetime.now(timezone.utc):
+    if payload.expires_at and payload.expires_at <= datetime.now(UTC):
         raise HTTPException(422, "Approval expiry must be in the future.")
     async with _db() as session:
         result = await session.execute(
