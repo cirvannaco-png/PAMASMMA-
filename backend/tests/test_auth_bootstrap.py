@@ -198,3 +198,25 @@ async def test_operator_credential_is_rejected_after_initial_setup_closes():
 
     assert exc.value.status_code == 409
     consume.assert_not_awaited()
+
+
+
+def test_bootstrap_login_token_uses_constant_time_comparison_and_rejects_missing_secret():
+    from pydantic import SecretStr
+
+    import app.auth.router as auth_router
+
+    configured = SimpleNamespace(
+        bootstrap_token=SecretStr("existing-render-secret-value")
+    )
+    with patch.object(auth_router, "settings", configured):
+        assert auth_router._verify_bootstrap_login_token("existing-render-secret-value")
+        assert not auth_router._verify_bootstrap_login_token("wrong-token")
+        assert not auth_router._verify_bootstrap_login_token("")
+
+    with patch.object(
+        auth_router,
+        "settings",
+        SimpleNamespace(bootstrap_token=SecretStr("")),
+    ):
+        assert not auth_router._verify_bootstrap_login_token("existing-render-secret-value")

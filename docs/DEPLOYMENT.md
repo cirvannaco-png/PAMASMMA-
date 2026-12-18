@@ -11,8 +11,7 @@ can run without vendor model credentials by using the Intelligence Kernel and lo
  
 ## First administrator enrollment
 
-During first founder enrollment, the API accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN`
-only while setup is open. Do not replace or regenerate that Render secret. If the
+The founder sign-in screen accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN` directly and exchanges it for a normal server-side session. The token is checked by the API, rate-limited, and is never stored by the browser. Do not replace or regenerate that Render secret unless you intend to rotate founder access. If the
 existing value is unavailable to the application, issue a short-lived fallback
 credential from a trusted operator machine after confirming that the deployed
 database has applied Alembic migrations through revision `015`. Use the production
@@ -135,7 +134,7 @@ configuration. Never commit real credentials.
 Required controls:
 
 - `SECRET_KEY` is mandatory in production.
-- The existing `PAMASMMA_BOOTSTRAP_TOKEN` is accepted only for initial enrollment; the operator CLI provides a 15-minute, single-use fallback. Only the fallback credential's SHA-256 digest is stored in PostgreSQL.
+- `PAMASMMA_BOOTSTRAP_TOKEN` is a reusable founder bearer credential for direct sign-in and must be kept private and rotated if exposed. The API rate-limits attempts and issues normal server-side sessions. The operator CLI's 15-minute, single-use fallback remains an enrollment-only recovery mechanism; only its SHA-256 digest is stored in PostgreSQL.
 - TOTP secrets are encrypted with AES-256-GCM.
 - TOTP verification reads the server-side secret.
 - WebAuthn registration requires an authenticated session.

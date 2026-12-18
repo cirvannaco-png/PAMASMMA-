@@ -36,6 +36,10 @@ settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
+class BootstrapLoginRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=256)
+
+
 class TOTPVerifyRequest(BaseModel):
     user_id: str
     code: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
@@ -79,6 +83,16 @@ async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
                 "X-RateLimit-Remaining": "0",
             },
         )
+
+
+def _verify_bootstrap_login_token(provided_token: str) -> bool:
+    """Compare the submitted founder credential without exposing its value."""
+    configured = settings.bootstrap_token.get_secret_value()
+    return (
+        bool(configured)
+        and len(provided_token) <= 256
+        and hmac.compare_digest(provided_token, configured)
+    )
 
 
 async def _enforce_enrollment_credential(provided_token: str | None) -> None:
@@ -133,6 +147,30 @@ async def authentication_status(
     await _enforce_rate_limit(request, "auth_status", settings.rate_limit_auth_per_minute)
     _enforce_founder_identity(user_id)
     return await get_auth_status(user_id)
+
+
+@router.post("/bootstrap/login")
+async def bootstrap_login(body: BootstrapLoginRequest, request: Request) -> dict:
+    """Exchange the founder bootstrap credential for a normal server-side session."""
+    await _enforce_rate_limit(
+        request,
+        "bootstrap_login",
+        min(settings.rate_limit_auth_per_minute, 5),
+    )
+    if not _verify_bootstrap_login_token(body.token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid founder access credential.",
+        )
+
+    user_id = settings.founder_user_id
+    session_id = await create_auth_session(user_id, {"method": "bootstrap"})
+    return {
+        "access_token": issue_access_token(user_id, session_id),
+        "refresh_token": issue_refresh_token(user_id, session_id),
+        "token_type": "bearer",
+        "expires_in": settings.jwt_access_token_expire_minutes * 60,
+    }
 
 
 @router.post("/totp/setup")
