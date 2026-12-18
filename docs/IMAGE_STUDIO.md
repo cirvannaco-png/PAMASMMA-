@@ -25,7 +25,7 @@ Gemini generation and editing consume a single approved, unexpired, positive-est
 
 ## Gemini provider and cost
 
-The adapter uses Google's Gemini Interactions API with `gemini-3.1-flash-lite-image` by default. It supports text-to-image and image editing. Configure `GEMINI_IMAGE_MODEL` to select another supported model. The server uses the existing `GEMINI_API_KEY`; no additional key is required by this adapter.
+The adapter uses Google's Gemini Interactions API with `gemini-3.1-flash-lite-image` by default. It supports text-to-image and image editing. Configure `GEMINI_IMAGE_MODEL` to select another supported model. The adapter prefers the optional `GEMINI_IMAGE_API_KEY` and falls back to the existing `GEMINI_API_KEY`. A separate key is useful for usage attribution and isolation only when it belongs to a separately managed Google AI Studio project; creating another key in the same project does not create a new free tier or independent project quota.
 
 Google's current pricing documentation lists no free tier for the image model and an approximate $0.0336 output cost for a 1K image, plus input-token charges. Model access and quota are project-specific. No live generation request, paid billing activation, or production deployment was performed during implementation.
 
