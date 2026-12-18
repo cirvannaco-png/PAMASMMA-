@@ -24,6 +24,7 @@ export default function ImageStudioPage() {
   const [approvalPurpose, setApprovalPurpose] = useState("");
   const [estimatedCost, setEstimatedCost] = useState("0.05");
   const [imagePrompt, setImagePrompt] = useState("");
+  const [selectedBrandKit, setSelectedBrandKit] = useState("");
   const [editPrompt, setEditPrompt] = useState("");
   const [editSourceId, setEditSourceId] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -44,7 +45,16 @@ export default function ImageStudioPage() {
     if (isAuthenticated) void refresh();
   }, [isAuthenticated, isRestoring, router, refresh]);
 
-  const openAsset = async (assetId: string) => {\n    try {\n      const blob = await imageStudio.assetContent(assetId);\n      const url = URL.createObjectURL(blob);\n      window.open(url, "_blank", "noopener,noreferrer");\n      window.setTimeout(() => URL.revokeObjectURL(url), 60000);\n    } catch (error) { toast.error(error instanceof Error ? error.message : "Image could not be opened."); }\n  };\n\n  const upload = async () => {
+  const openAsset = async (assetId: string) => {
+    try {
+      const blob = await imageStudio.assetContent(assetId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Image could not be opened."); }
+  };
+
+  const upload = async () => {
     if (!file) return;
     setUploading(true);
     try {
@@ -86,7 +96,23 @@ export default function ImageStudioPage() {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Approval request failed."); }
   };
 
-  const runGeneration = async (approvalId: string) => {\n    if (!imagePrompt.trim()) return;\n    setGenerating(true);\n    try { await imageStudio.generateImage({ prompt: imagePrompt.trim(), approval_id: approvalId }); setImagePrompt(""); await refresh(); toast.success("Generated image saved to your asset library."); }\n    catch (error) { toast.error(error instanceof Error ? error.message : "Image generation failed."); }\n    finally { setGenerating(false); }\n  };\n\n  const runEdit = async (approvalId: string) => {\n    if (!editSourceId || !editPrompt.trim()) return;\n    setGenerating(true);\n    try { await imageStudio.editImage({ prompt: editPrompt.trim(), approval_id: approvalId, source_asset_id: editSourceId }); setEditPrompt(""); await refresh(); toast.success("Edited image saved as a new version."); }\n    catch (error) { toast.error(error instanceof Error ? error.message : "Image editing failed."); }\n    finally { setGenerating(false); }\n  };\n\n  if (isRestoring || !isAuthenticated) {
+  const runGeneration = async (approvalId: string) => {
+    if (!imagePrompt.trim()) return;
+    setGenerating(true);
+    try { await imageStudio.generateImage({ prompt: imagePrompt.trim(), approval_id: approvalId, brand_kit_id: selectedBrandKit || undefined }); setImagePrompt(""); await refresh(); toast.success("Generated image saved to your asset library."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Image generation failed."); }
+    finally { setGenerating(false); }
+  };
+
+  const runEdit = async (approvalId: string) => {
+    if (!editSourceId || !editPrompt.trim()) return;
+    setGenerating(true);
+    try { await imageStudio.editImage({ prompt: editPrompt.trim(), approval_id: approvalId, source_asset_id: editSourceId }); setEditPrompt(""); await refresh(); toast.success("Edited image saved as a new version."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Image editing failed."); }
+    finally { setGenerating(false); }
+  };
+
+  if (isRestoring || !isAuthenticated) {
     return <main className="min-h-screen bg-[#08090c] p-8 text-sm text-zinc-400">Restoring secure session…</main>;
   }
 
@@ -132,9 +158,11 @@ export default function ImageStudioPage() {
           <p className="mt-1 text-xs text-zinc-500">Paid image generation requires a positive cost estimate and a separate approval click. The estimate is not a hard provider billing cap.</p>
           <div className="mt-4 flex flex-col gap-3 md:flex-row">
             <input value={approvalPurpose} onChange={(event) => setApprovalPurpose(event.target.value)} placeholder="Describe the proposed paid generation or campaign" className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
-            <input type="number" min="0.01" step="0.01" value={estimatedCost} onChange={(event) => setEstimatedCost(event.target.value)} aria-label="Estimated cost in US dollars" className="w-28 rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />\n            <button onClick={() => void requestApproval()} disabled={!approvalPurpose.trim() || !Number.isFinite(Number(estimatedCost)) || Number(estimatedCost) <= 0} className="rounded-lg bg-[#b99a58] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Request approval</button>
+            <input type="number" min="0.01" step="0.01" value={estimatedCost} onChange={(event) => setEstimatedCost(event.target.value)} aria-label="Estimated cost in US dollars" className="w-28 rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
+            <button onClick={() => void requestApproval()} disabled={!approvalPurpose.trim() || !Number.isFinite(Number(estimatedCost)) || Number(estimatedCost) <= 0} className="rounded-lg bg-[#b99a58] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Request approval</button>
           </div>
-          <div className="mt-5 grid gap-3 md:grid-cols-2"><div><textarea value={imagePrompt} onChange={(event) => setImagePrompt(event.target.value)} placeholder="Describe the image you want Gemini to create" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">Generation uses Gemini 3.1 Flash Lite Image. Each image request can incur a charge.</p></div><div><textarea value={editPrompt} onChange={(event) => setEditPrompt(event.target.value)} placeholder="Describe the edits to apply to the selected image" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">{editSourceId ? "An original image is selected for editing." : "Choose Edit on an asset to select its original."}</p></div></div>\n          <ul className="mt-4 space-y-2">{approvals.map((approval) => <li key={String(approval.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div><p className="text-sm">{String(approval.purpose)}</p><p className="text-xs text-zinc-500">{String(approval.action)} · {String(approval.status)}</p></div>{approval.status === "approved" && <div className="flex flex-wrap gap-2"><button disabled={generating || !imagePrompt.trim()} onClick={() => void runGeneration(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">{generating ? "Working…" : "Generate"}</button><button disabled={generating || !editSourceId || !editPrompt.trim()} onClick={() => void runEdit(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">Edit selected</button></div>}{approval.status === "pending" && <div className="flex gap-2"><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "approved"); await refresh(); }} className="rounded border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Approve</button><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "rejected"); await refresh(); }} className="rounded border border-red-900 px-3 py-1 text-xs text-red-300">Reject</button></div>}</li>)}</ul>
+          <div className="mt-5 grid gap-3 md:grid-cols-2"><div><select value={selectedBrandKit} onChange={(event) => setSelectedBrandKit(event.target.value)} className="mb-2 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm"><option value="">No brand kit selected</option>{kits.map((kit) => <option key={String(kit.id)} value={String(kit.id)}>{String(kit.name)} · v{String(kit.version)}</option>)}</select><textarea value={imagePrompt} onChange={(event) => setImagePrompt(event.target.value)} placeholder="Describe the image you want Gemini to create" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">Generation uses Gemini 3.1 Flash Lite Image. Each image request can incur a charge.</p></div><div><textarea value={editPrompt} onChange={(event) => setEditPrompt(event.target.value)} placeholder="Describe the edits to apply to the selected image" className="min-h-24 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" /><p className="mt-1 text-xs text-zinc-600">{editSourceId ? "An original image is selected for editing." : "Choose Edit on an asset to select its original."}</p></div></div>
+          <ul className="mt-4 space-y-2">{approvals.map((approval) => <li key={String(approval.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div><p className="text-sm">{String(approval.purpose)}</p><p className="text-xs text-zinc-500">{String(approval.action)} · {String(approval.status)}</p></div>{approval.status === "approved" && <div className="flex flex-wrap gap-2"><button disabled={generating || !imagePrompt.trim()} onClick={() => void runGeneration(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">{generating ? "Working…" : "Generate"}</button><button disabled={generating || !editSourceId || !editPrompt.trim()} onClick={() => void runEdit(String(approval.id))} className="rounded border border-[#806a3b] px-3 py-1 text-xs text-[#d7bd83] disabled:opacity-40">Edit selected</button></div>}{approval.status === "pending" && <div className="flex gap-2"><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "approved"); await refresh(); }} className="rounded border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Approve</button><button onClick={async () => { await imageStudio.decideApproval(String(approval.id), "rejected"); await refresh(); }} className="rounded border border-red-900 px-3 py-1 text-xs text-red-300">Reject</button></div>}</li>)}</ul>
           <p className="mt-4 text-xs text-zinc-600">Buffer publishing is still disabled in this milestone. No external post is created or published here.</p>
         </section>
       </div>
