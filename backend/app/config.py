@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     secret_key: str | None = Field(default=None, min_length=32)
-    # Existing Render secret: accepted only for first-founder enrollment.
+    # Existing Render secret: direct founder sign-in credential.
     bootstrap_token: SecretStr = Field(
         default=SecretStr(""),
         validation_alias="PAMASMMA_BOOTSTRAP_TOKEN",
