@@ -18,7 +18,7 @@ def upgrade():
     );
     CREATE TABLE pamasmma_image_requests (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar(255) NOT NULL,
-      prompt text NOT NULL, model varchar(120) NOT NULL, brand_kit_id uuid NULL
+      prompt text NOT NULL, model varchar(120) NOT NULL, source_asset_id uuid NULL, brand_kit_id uuid NULL
         REFERENCES pamasmma_image_brand_kits(id) ON DELETE SET NULL,
       status varchar(24) NOT NULL DEFAULT 'pending_approval',
       approved_at timestamptz NULL, completed_at timestamptz NULL,
