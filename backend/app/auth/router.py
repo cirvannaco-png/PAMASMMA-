@@ -37,7 +37,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 class BootstrapLoginRequest(BaseModel):
-    token: str = Field(..., min_length=32, max_length=256)
+    token: str = Field(..., min_length=1, max_length=256)
 
 
 class TOTPVerifyRequest(BaseModel):
