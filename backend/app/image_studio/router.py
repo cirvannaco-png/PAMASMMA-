@@ -350,7 +350,7 @@ async def list_approvals(
 async def _consume_generation_approval(session, user_id: str, approval_id: uuid.UUID) -> None:
     result = await session.execute(
         text("""UPDATE pamasmma_image_approvals
-                SET status='consumed',decided_at=NOW(),decided_by=:uid
+                SET status='consumed',consumed_at=NOW()
                 WHERE id=:id AND user_id=:uid AND action='paid_generation'
                 AND status='approved' AND (expires_at IS NULL OR expires_at>NOW())
                 AND estimated_cost>0
@@ -466,6 +466,13 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
         await session.commit()
         source_bytes = bytes(source_row.content)
         source_mime = source_row.mime_type
+        if source_mime == "image/gif":
+            with Image.open(BytesIO(source_bytes)) as source_image:
+                first_frame = source_image.convert("RGB")
+                converted = BytesIO()
+                first_frame.save(converted, format="PNG")
+                source_bytes = converted.getvalue()
+                source_mime = "image/png"
     try:
         generated = await provider.generate(
             payload.prompt, source_image=source_bytes,
