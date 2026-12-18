@@ -33,7 +33,7 @@ class GeminiImageProvider:
         self.client = client
 
     @staticmethod
-    def _input(prompt: str, source_image: bytes | None, source_mime: str | None) -> list[dict]:
+    def _input(prompt: str, source_image: bytes | None, source_mime: str | None, reference_images: list[tuple[bytes, str]] | None = None) -> list[dict]:
         parts: list[dict] = []
         if source_image is not None:
             if not source_mime:
@@ -43,7 +43,7 @@ class GeminiImageProvider:
                 "mime_type": source_mime,
                 "data": base64.b64encode(source_image).decode("ascii"),
             })
-        parts.append({"type": "text", "text": prompt})
+        for image_data, image_mime in reference_images or []:\n            parts.append({"type": "image", "mime_type": image_mime, "data": base64.b64encode(image_data).decode("ascii")})\n        parts.append({"type": "text", "text": prompt})
         return parts
 
     @staticmethod
@@ -90,7 +90,7 @@ class GeminiImageProvider:
             raise ValueError("Unsupported image aspect ratio.")
         payload = {
             "model": self.model,
-            "input": self._input(prompt, source_image, source_mime),
+            "input": self._input(prompt, source_image, source_mime, reference_images),
             "response_format": {
                 "type": "image",
                 "aspect_ratio": aspect_ratio,
