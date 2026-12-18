@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from io import BytesIO
 
+import pytest
 from fastapi import HTTPException
 from PIL import Image
-import pytest
 
 from app.image_studio.router import MAX_ASSET_BYTES, _image_mime, _validate_image_payload
 
@@ -30,8 +30,6 @@ def test_svg_and_unknown_payloads_are_rejected():
 
 def test_asset_limit_is_bounded_for_postgres_storage():
     assert MAX_ASSET_BYTES == 8 * 1024 * 1024
-
-
 
 def test_image_payload_is_decoded_before_storage():
     buffer = BytesIO()
