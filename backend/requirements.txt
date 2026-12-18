@@ -39,7 +39,7 @@ pytest-asyncio==0.24.0
 pytest-cov==6.0.0
 httpx==0.28.0
 
-# Knowledge ingestion
+# Image decoding and pixel-limit enforcement\nPillow==12.1.0\n\n# Knowledge ingestion
 pypdf==5.1.0
 python-docx==1.1.2
 python-multipart==0.0.20
