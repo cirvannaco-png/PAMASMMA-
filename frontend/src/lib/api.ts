@@ -567,6 +567,17 @@ export const imageStudio = {
     const query = prompt ? "?prompt=" + encodeURIComponent(prompt) : "";
     return apiFetch<{ asset: Record<string, unknown> }>("/image-studio/assets" + query, { method: "POST", body: form });
   },
+  assetContent: async (assetId: string): Promise<Blob> => {
+    const url = API_BASE + "/image-studio/assets/" + encodeURIComponent(assetId) + "/content";
+    const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    let response = await request(_accessToken);
+    if (response.status === 401 && _refreshToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) response = await request(refreshed.access_token);
+    }
+    if (!response.ok) throw new Error("Unable to retrieve this image asset.");
+    return response.blob();
+  },
   deleteAsset: (assetId: string) => apiFetch<{ status: string; asset_id: string }>("/image-studio/assets/" + encodeURIComponent(assetId), { method: "DELETE" }),
   brandKits: () => apiFetch<{ brand_kits: Array<Record<string, unknown>>; count: number }>("/image-studio/brand-kits"),
 
