@@ -42,7 +42,7 @@ export default function ImageStudioPage() {
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
-    if (isAuthenticated) void refresh();
+    if (isAuthenticated) void Promise.resolve().then(() => refresh());
   }, [isAuthenticated, isRestoring, router, refresh]);
 
   const openAsset = async (assetId: string) => {
