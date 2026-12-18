@@ -23,9 +23,10 @@ MEMORY + BELIEFS + WORLD MODEL
 HYPOTHESES → PLAN → SPECIALIST ROUTING
   ↓
 PROVIDER ROUTER
-  ├── Intelligence Kernel (no model key)
+  ├── Gemini (production conversational generation)
   ├── Local / OpenAI-compatible model
-  └── Optional Anthropic model
+  ├── Optional Anthropic / hybrid routing
+  └── Deterministic Intelligence Kernel (explicit no-key mode)
   ↓
 CRITIC → EVIDENCE GATE → METACOGNITIVE GOVERNOR
   ↓
@@ -216,7 +217,7 @@ GET /health
 
 The frontend uses the API configured through `NEXT_PUBLIC_API_URL`.
 
-The production `render.yaml` now declares isolated PAMASMMA PostgreSQL and persistent Key Value resources, wires them into the API, runs Alembic before rollout, and uses `/health/ready` for traffic admission. It deliberately uses the kernel/local-embedding path so baseline production does not require an external model API key.
+The production `render.yaml` declares isolated PAMASMMA PostgreSQL and persistent Key Value resources, wires them into the API, runs Alembic before rollout, and uses `/health/ready` for traffic admission. Conversational generation is configured for Gemini; `GEMINI_API_KEY` must be present on both the API and worker services. The deterministic kernel remains available only when explicitly configured or when privacy governance routes a sensitive request locally.
 
 Render billing is required before those durable resources can be provisioned. The existing Midas Touch2 PostgreSQL instance must not be reused, and the free `pamasmma-cache` Key Value instance must not be classified as durable production storage. The current `pamasmma-api-staging` and `pamasmma-web-staging` services are validation environments running the hardening branch.
 
@@ -277,7 +278,9 @@ Core settings include:
 | `PERSISTENCE_MODE` | `postgres` or `memory` |
 | `DATABASE_URL` | Durable PostgreSQL connection |
 | `REDIS_URL` | Durable Redis-compatible connection |
-| `MODEL_PROVIDER` | `kernel`, `anthropic`, `openai-compatible`, or `hybrid` |
+| `MODEL_PROVIDER` | `gemini`, `kernel`, `anthropic`, `openai-compatible`, or `hybrid` |
+| `GEMINI_API_KEY` | Server-side credential required when `MODEL_PROVIDER=gemini` |
+| `GEMINI_MODEL` | Gemini model identifier; defaults to `gemini-2.5-flash` |
 | `MODEL_NAME` | Local/OpenAI-compatible model identifier |
 | `MODEL_MAX_TOKENS` | Maximum generation budget |
 | `MODEL_API_BASE_URL` | OpenAI-compatible provider endpoint |
@@ -317,7 +320,7 @@ v4.2 cognitive architecture includes:
 - backend/frontend CI gates
 - production-oriented logging and rate limiting
 - structured cognitive traces and decision telemetry
-- runtime provider failover
+- explicit provider selection with fail-closed remote generation (no silent kernel substitution)
 - explicit evidence and uncertainty governance
 
 ### JARVIS Core — implementation in progress

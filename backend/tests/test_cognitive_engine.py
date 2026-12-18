@@ -235,20 +235,21 @@ def test_evidence_gate_marks_research_as_external_evidence_required():
 
 
 @pytest.mark.asyncio
-async def test_provider_runtime_failure_falls_back_to_kernel():
+async def test_provider_runtime_failure_is_not_silently_replaced_by_kernel():
+    from app.intelligence.provider_router import ProviderGenerationError
+
     class BrokenProvider:
         async def generate(self, system_prompt, messages, max_tokens):
             raise RuntimeError("provider unavailable")
 
     selection = ProviderSelection("broken", BrokenProvider())
-    routed, response = await ProviderRouter().generate(
-        selection,
-        "Answer deterministically.",
-        [{"role": "user", "content": "Test"}],
-        256,
-    )
-    assert routed.name == "kernel"
-    assert response
+    with pytest.raises(ProviderGenerationError, match="no deterministic fallback"):
+        await ProviderRouter().generate(
+            selection,
+            "Answer deterministically.",
+            [{"role": "user", "content": "Test"}],
+            256,
+        )
 
 
 def test_confidence_calibrator_learns_from_signed_feedback():
