@@ -561,8 +561,8 @@ export const jarvis = {
 
 export const images = {
   capabilities: () => apiFetch<{ configured: boolean; model: string | null; generation_requires_approval: boolean }>("/images/capabilities"),
-  request: (prompt: string, brand_kit_id?: string) => apiFetch<{ request_id: string; status: string }>("/images/requests", {
-    method: "POST", body: JSON.stringify({ prompt, brand_kit_id }),
+  request: (prompt: string, brand_kit_id?: string, source_asset_id?: string) => apiFetch<{ request_id: string; status: string }>("/images/requests", {
+    method: "POST", body: JSON.stringify({ prompt, brand_kit_id, source_asset_id }),
   }),
   approve: (requestId: string) => apiFetch<{ asset_id: string; status: string }>(`/images/requests/${encodeURIComponent(requestId)}/approve`, { method: "POST" }),
   assets: () => apiFetch<{ assets: Array<{id:string;filename:string;mime_type:string;prompt:string;created_at:string}> }>("/images/assets"),
