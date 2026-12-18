@@ -361,23 +361,36 @@ async def _consume_generation_approval(session, user_id: str, approval_id: uuid.
         raise HTTPException(409, "A valid, unexpired, approved paid-generation approval is required.")
 
 
-async def _brand_prompt(session, user_id: str, brand_kit_id: uuid.UUID | None, prompt: str) -> str:
+async def _brand_prompt(
+    session, user_id: str, brand_kit_id: uuid.UUID | None, prompt: str
+) -> tuple[str, list[tuple[bytes, str]]]:
     if not brand_kit_id:
-        return prompt
+        return prompt, []
     result = await session.execute(
-        text("""SELECT name,colors,guidelines,typography FROM pamasmma_brand_kits
+        text("""SELECT name,colors,guidelines,typography,logo_asset_id FROM pamasmma_brand_kits
                 WHERE id=:id AND user_id=:uid"""),
         {"id": str(brand_kit_id), "uid": user_id},
     )
     kit = result.fetchone()
     if not kit:
         raise HTTPException(404, "Brand kit not found.")
-    return (
+    references: list[tuple[bytes, str]] = []
+    if kit.logo_asset_id:
+        logo = await session.execute(
+            text("SELECT content,mime_type FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+            {"id": str(kit.logo_asset_id), "uid": user_id},
+        )
+        logo_row = logo.fetchone()
+        if logo_row:
+            references.append((bytes(logo_row.content), logo_row.mime_type))
+    enriched_prompt = (
         f"{prompt}\n\nBrand identity: {kit.name}. "
         f"Approved colours: {json.dumps(kit.colors)}. "
         f"Typography: {json.dumps(kit.typography)}. "
-        f"Creative guidelines: {kit.guidelines}"
+        f"Creative guidelines: {kit.guidelines}. "
+        "Use the supplied brand logo reference faithfully where appropriate; do not invent or alter its lettering."
     )
+    return enriched_prompt, references
 
 
 async def _save_generated_asset(
@@ -429,11 +442,11 @@ async def generate_image(payload: GenerateInput, current_user: CurrentUser) -> d
         raise HTTPException(503, "Gemini image generation is not configured.") from exc
     user_id = current_user["user_id"]
     async with _db() as session:
-        prompt = await _brand_prompt(session, user_id, payload.brand_kit_id, payload.prompt)
+        prompt, reference_images = await _brand_prompt(session, user_id, payload.brand_kit_id, payload.prompt)
         await _consume_generation_approval(session, user_id, payload.approval_id)
         await session.commit()
     try:
-        generated = await provider.generate(prompt, aspect_ratio=payload.aspect_ratio)
+        generated = await provider.generate(prompt, reference_images=reference_images, aspect_ratio=payload.aspect_ratio)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(502, str(exc)) from exc
     async with _db() as session:
