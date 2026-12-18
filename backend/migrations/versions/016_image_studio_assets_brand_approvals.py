@@ -71,6 +71,7 @@ def upgrade() -> None:
         sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("decided_by", sa.String(255), nullable=True),
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint("action IN ('paid_generation','external_upload','schedule','publish')", name="ck_pamasmma_image_approval_action"),
         sa.CheckConstraint("status IN ('pending','approved','rejected','expired','consumed')", name="ck_pamasmma_image_approval_status"),
