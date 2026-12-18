@@ -85,6 +85,7 @@ class GeminiImageProvider:
         *,
         source_image: bytes | None = None,
         source_mime: str | None = None,
+        reference_images: list[tuple[bytes, str]] | None = None,
         aspect_ratio: str = "1:1",
     ) -> GeneratedImage:
         if not prompt.strip():
