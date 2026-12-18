@@ -39,7 +39,7 @@ export default function ImageStudioPage() {
     if (isAuthenticated) void refresh();
   }, [isAuthenticated, isRestoring, router, refresh]);
 
-  const upload = async () => {
+  const openAsset = async (assetId: string) => {\n    try {\n      const blob = await imageStudio.assetContent(assetId);\n      const url = URL.createObjectURL(blob);\n      window.open(url, "_blank", "noopener,noreferrer");\n      window.setTimeout(() => URL.revokeObjectURL(url), 60000);\n    } catch (error) { toast.error(error instanceof Error ? error.message : "Image could not be opened."); }\n  };\n\n  const upload = async () => {
     if (!file) return;
     setUploading(true);
     try {
@@ -105,7 +105,7 @@ export default function ImageStudioPage() {
             <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Optional prompt or asset description" className="mt-3 min-h-20 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
             <button disabled={!file || uploading} onClick={() => void upload()} className="mt-3 rounded-lg bg-[#b99a58] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">{uploading ? "Saving…" : "Save image"}</button>
             <div className="mt-5 border-t border-zinc-800 pt-4">
-              {loading ? <p className="text-sm text-zinc-500">Loading assets…</p> : assets.length === 0 ? <p className="text-sm text-zinc-500">No images saved yet.</p> : <ul className="space-y-2">{assets.map((asset) => <li key={String(asset.id)} className="flex items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(asset.filename)}</p><p className="text-xs text-zinc-500">{String(asset.mime_type)} · {Math.ceil(Number(asset.size_bytes) / 1024)} KB</p></div><button onClick={async () => { try { await imageStudio.deleteAsset(String(asset.id)); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Delete failed."); } }} className="text-xs text-red-300 hover:text-red-200">Delete</button></li>)}</ul>}
+              {loading ? <p className="text-sm text-zinc-500">Loading assets…</p> : assets.length === 0 ? <p className="text-sm text-zinc-500">No images saved yet.</p> : <ul className="space-y-2">{assets.map((asset) => <li key={String(asset.id)} className="flex items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(asset.filename)}</p><p className="text-xs text-zinc-500">{String(asset.mime_type)} · {Math.ceil(Number(asset.size_bytes) / 1024)} KB</p></div><div className="flex shrink-0 gap-3"><button onClick={() => void openAsset(String(asset.id))} className="text-xs text-[#d7bd83] hover:text-white">Open</button><button onClick={async () => { try { await imageStudio.deleteAsset(String(asset.id)); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Delete failed."); } }} className="text-xs text-red-300 hover:text-red-200">Delete</button></div></li>)}</ul>}
             </div>
           </div>
 
