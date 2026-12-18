@@ -19,6 +19,7 @@ ALLOWED = {"image/png", "image/jpeg", "image/webp"}
 class ImageRequest(BaseModel):
     prompt: str = Field(min_length=5, max_length=4000)
     brand_kit_id: str | None = None
+    source_asset_id: str | None = None
 
 class BrandKit(BaseModel):
     name: str = Field(min_length=1, max_length=120)
@@ -49,17 +50,22 @@ async def create_request(body: ImageRequest, user: CurrentUser):
             kit = (await session.execute(text("SELECT id FROM pamasmma_image_brand_kits WHERE id=:id AND user_id=:uid AND approved=true"),
                 {"id":body.brand_kit_id,"uid":user["user_id"]})).first()
             if not kit: raise HTTPException(404, "Approved brand kit not found.")
-        await session.execute(text("""INSERT INTO pamasmma_image_requests(id,user_id,prompt,model,brand_kit_id)
-            VALUES(:id,:uid,:prompt,:model,:kit)"""),
-            {"id":request_id,"uid":user["user_id"],"prompt":body.prompt,"model":model,"kit":body.brand_kit_id})
+        if body.source_asset_id:
+            source = (await session.execute(text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+                {"id":body.source_asset_id,"uid":user["user_id"]})).first()
+            if not source: raise HTTPException(404, "Source image not found.")
+        await session.execute(text("""INSERT INTO pamasmma_image_requests(id,user_id,prompt,model,brand_kit_id,source_asset_id)
+            VALUES(:id,:uid,:prompt,:model,:kit,:source)"""),
+            {"id":request_id,"uid":user["user_id"],"prompt":body.prompt,"model":model,"kit":body.brand_kit_id,"source":body.source_asset_id})
         await session.commit()
     return {"request_id":str(request_id),"status":"pending_approval","notice":"Approval authorizes one potentially billable generation."}
 
 @router.post("/requests/{request_id}/approve")
 async def approve_request(request_id: str, user: CurrentUser):
     async with db()() as session:
-        row = (await session.execute(text("""SELECT r.*,k.palette,k.typography,k.guidelines
+        row = (await session.execute(text("""SELECT r.*,k.palette,k.typography,k.guidelines,a.content AS source_content,a.mime_type AS source_mime
           FROM pamasmma_image_requests r LEFT JOIN pamasmma_image_brand_kits k ON k.id=r.brand_kit_id
+          LEFT JOIN pamasmma_image_assets a ON a.id=r.source_asset_id AND a.user_id=r.user_id
           WHERE r.id=:id AND r.user_id=:uid FOR UPDATE OF r"""),
           {"id":request_id,"uid":user["user_id"]})).mappings().first()
         if not row: raise HTTPException(404,"Request not found.")
@@ -73,7 +79,7 @@ async def approve_request(request_id: str, user: CurrentUser):
     try:
         async with httpx.AsyncClient(timeout=120) as client:
             response = await client.post(url,headers={"x-goog-api-key":settings.gemini_api_key.get_secret_value()},
-              json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseModalities":["IMAGE","TEXT"]}})
+              json={"contents":[{"parts":([{"text":prompt}] + ([{"inlineData":{"mimeType":row["source_mime"],"data":base64.b64encode(bytes(row["source_content"])).decode("ascii")}}] if row["source_content"] else []))}],"generationConfig":{"responseModalities":["IMAGE","TEXT"]}})
             response.raise_for_status()
         payload = response.json()
         part = next(p for c in payload.get("candidates",[]) for p in c.get("content",{}).get("parts",[]) if p.get("inlineData",{}).get("data"))
@@ -82,9 +88,9 @@ async def approve_request(request_id: str, user: CurrentUser):
         if mime not in ALLOWED or len(image)>MAX_BYTES: raise ValueError("Unsupported image output.")
         asset_id=uuid.uuid4(); digest=hashlib.sha256(image).hexdigest()
         async with db()() as session:
-            await session.execute(text("""INSERT INTO pamasmma_image_assets(id,user_id,request_id,filename,mime_type,content,content_sha256,prompt,model)
-              VALUES(:id,:uid,:rid,:filename,:mime,:content,:sha,:prompt,:model)"""),
-              {"id":asset_id,"uid":user["user_id"],"rid":request_id,"filename":"pamasmma-"+str(asset_id),"mime":mime,"content":image,"sha":digest,"prompt":row["prompt"],"model":row["model"]})
+            await session.execute(text("""INSERT INTO pamasmma_image_assets(id,user_id,request_id,filename,mime_type,content,content_sha256,prompt,model,parent_asset_id)
+              VALUES(:id,:uid,:rid,:filename,:mime,:content,:sha,:prompt,:model,:parent)"""),
+              {"id":asset_id,"uid":user["user_id"],"rid":request_id,"filename":"pamasmma-"+str(asset_id),"mime":mime,"content":image,"sha":digest,"prompt":row["prompt"],"model":row["model"],"parent":row["source_asset_id"]})
             await session.execute(text("UPDATE pamasmma_image_requests SET status='completed',completed_at=now() WHERE id=:id"),{"id":request_id})
             await session.commit()
         return {"asset_id":str(asset_id),"status":"completed","sha256":digest}
