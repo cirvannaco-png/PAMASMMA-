@@ -43,7 +43,9 @@ class GeminiImageProvider:
                 "mime_type": source_mime,
                 "data": base64.b64encode(source_image).decode("ascii"),
             })
-        for image_data, image_mime in reference_images or []:\n            parts.append({"type": "image", "mime_type": image_mime, "data": base64.b64encode(image_data).decode("ascii")})\n        parts.append({"type": "text", "text": prompt})
+        for image_data, image_mime in reference_images or []:
+            parts.append({"type": "image", "mime_type": image_mime, "data": base64.b64encode(image_data).decode("ascii")})
+        parts.append({"type": "text", "text": prompt})
         return parts
 
     @staticmethod
