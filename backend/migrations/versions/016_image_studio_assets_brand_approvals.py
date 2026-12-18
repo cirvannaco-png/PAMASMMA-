@@ -43,6 +43,17 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_pamasmma_brand_kits_user_updated", "pamasmma_brand_kits", ["user_id", "updated_at"])
+    op.create_table(
+        "pamasmma_brand_kit_revisions",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("brand_kit_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("pamasmma_brand_kits.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("user_id", sa.String(255), nullable=False),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("snapshot", postgresql.JSONB(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("brand_kit_id", "version", name="uq_pamasmma_brand_kit_revision"),
+    )
+    op.create_index("ix_pamasmma_brand_kit_revisions_user", "pamasmma_brand_kit_revisions", ["user_id", "brand_kit_id", "version"])
 
     op.create_table(
         "pamasmma_image_approvals",
@@ -68,6 +79,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_pamasmma_image_approvals_user_created", table_name="pamasmma_image_approvals")
     op.drop_table("pamasmma_image_approvals")
+    op.drop_index("ix_pamasmma_brand_kit_revisions_user", table_name="pamasmma_brand_kit_revisions")
+    op.drop_table("pamasmma_brand_kit_revisions")
     op.drop_index("ix_pamasmma_brand_kits_user_updated", table_name="pamasmma_brand_kits")
     op.drop_table("pamasmma_brand_kits")
     op.drop_index("ix_pamasmma_image_assets_user_hash", table_name="pamasmma_image_assets")
