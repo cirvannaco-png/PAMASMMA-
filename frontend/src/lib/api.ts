@@ -587,6 +587,8 @@ export const imageStudio = {
     apiFetch<{ revisions: Array<Record<string, unknown>>; count: number }>("/image-studio/brand-kits/" + encodeURIComponent(id) + "/revisions"),
 
   createBrandKit: (body: { name: string; colors: string[]; typography: Record<string,string>; guidelines: string; logo_asset_id?: string }) => apiFetch<{ brand_kit: Record<string, unknown> }>("/image-studio/brand-kits", { method: "POST", body: JSON.stringify(body) }),
+  generateImage: (body: { prompt: string; approval_id: string; brand_kit_id?: string; aspect_ratio?: string }) => apiFetch<{ asset: Record<string, unknown>; provider: string; model: string }>("/image-studio/generate", { method: "POST", body: JSON.stringify(body) }),
+  editImage: (body: { prompt: string; approval_id: string; source_asset_id: string; aspect_ratio?: string }) => apiFetch<{ asset: Record<string, unknown>; provider: string; model: string }>("/image-studio/edit", { method: "POST", body: JSON.stringify(body) }),
   approvals: () => apiFetch<{ approvals: Array<Record<string, unknown>>; count: number }>("/image-studio/approvals"),
   requestApproval: (body: { action: "paid_generation" | "external_upload" | "schedule" | "publish"; purpose: string; estimated_cost: number; currency: string }) => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals", { method: "POST", body: JSON.stringify(body) }),
   decideApproval: (id: string, decision: "approved" | "rejected") => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals/" + encodeURIComponent(id) + "/decision?decision=" + decision, { method: "POST" }),
