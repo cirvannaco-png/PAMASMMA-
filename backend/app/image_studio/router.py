@@ -1,11 +1,12 @@
 """Image Studio: durable user-owned assets, brand kits and approval records."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 from typing import Annotated
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/image-studio", tags=["Image Studio"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 settings = get_settings()
 MAX_ASSET_BYTES = 8 * 1024 * 1024
+MAX_USER_STORAGE_BYTES = 100 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 MIME_SIGNATURES = (
@@ -33,6 +35,16 @@ MIME_SIGNATURES = (
     ("image/gif", b"GIF87a"),
     ("image/gif", b"GIF89a"),
 )
+
+
+async def _ensure_storage_capacity(session, user_id: str, incoming_bytes: int) -> None:
+    result = await session.execute(
+        text("SELECT COALESCE(SUM(size_bytes),0) FROM pamasmma_image_assets WHERE user_id=:uid"),
+        {"uid": user_id},
+    )
+    used = int(result.scalar_one())
+    if used + incoming_bytes > MAX_USER_STORAGE_BYTES:
+        raise HTTPException(413, "This account has reached its 100 MiB Image Studio storage limit.")
 
 
 def _db():
@@ -116,12 +128,13 @@ async def upload_asset(
     if len(data) > MAX_ASSET_BYTES:
         raise HTTPException(413, "Image assets are limited to 8 MiB each.")
     mime = _image_mime(data)
-    _validate_image_payload(data, mime)
+    await asyncio.to_thread(_validate_image_payload, data, mime)
     digest = hashlib.sha256(data).hexdigest()
     user_id = current_user["user_id"]
     asset_id = uuid.uuid4()
     filename = (file.filename or "image").replace("\\", "/").split("/")[-1][:255]
     async with _db() as session:
+        await _ensure_storage_capacity(session, user_id, len(data))
         if parent_asset_id:
             parent = await session.execute(
                 text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
@@ -313,6 +326,7 @@ async def request_approval(payload: ApprovalInput, current_user: CurrentUser) ->
         raise HTTPException(422, "Approval expiry must include a timezone.")
     if payload.expires_at and payload.expires_at <= datetime.now(UTC):
         raise HTTPException(422, "Approval expiry must be in the future.")
+    expires_at = payload.expires_at or datetime.now(UTC) + timedelta(minutes=30)
     async with _db() as session:
         result = await session.execute(
             text("""INSERT INTO pamasmma_image_approvals
@@ -321,7 +335,7 @@ async def request_approval(payload: ApprovalInput, current_user: CurrentUser) ->
                 RETURNING id,action,purpose,estimated_cost,currency,status,expires_at,metadata,created_at"""),
             {"id": approval_id, "uid": current_user["user_id"], "action": payload.action,
              "purpose": payload.purpose, "cost": payload.estimated_cost, "currency": payload.currency,
-             "expires": payload.expires_at, "metadata": json.dumps(payload.metadata)},
+             "expires": expires_at, "metadata": json.dumps(payload.metadata)},
         )
         await session.commit()
         row = dict(result.fetchone()._mapping)
@@ -335,6 +349,12 @@ async def list_approvals(
     status_filter: str | None = Query(default=None, alias="status", pattern="^(pending|approved|rejected|expired|consumed)$"),
 ) -> dict:
     async with _db() as session:
+        await session.execute(
+            text("""UPDATE pamasmma_image_approvals SET status='expired'
+                    WHERE user_id=:uid AND status IN ('pending','approved')
+                    AND expires_at IS NOT NULL AND expires_at<=NOW()"""),
+            {"uid": current_user["user_id"]},
+        )
         result = await session.execute(
             text("""SELECT id,action,purpose,estimated_cost,currency,status,expires_at,metadata,created_at,decided_at
                     FROM pamasmma_image_approvals WHERE user_id=:uid
@@ -409,7 +429,8 @@ async def _save_generated_asset(
     mime = _image_mime(data)
     if mime != generated.mime_type:
         raise HTTPException(415, "Gemini image MIME type does not match its content.")
-    _validate_image_payload(data, mime)
+    await asyncio.to_thread(_validate_image_payload, data, mime)
+    await _ensure_storage_capacity(session, user_id, len(data))
     asset_id = uuid.uuid4()
     suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
     result = await session.execute(
