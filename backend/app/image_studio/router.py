@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from io import BytesIO
+import re
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -10,7 +12,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
@@ -21,6 +24,8 @@ router = APIRouter(prefix="/image-studio", tags=["Image Studio"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 settings = get_settings()
 MAX_ASSET_BYTES = 8 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 MIME_SIGNATURES = (
     ("image/png", b"\x89PNG\r\n\x1a\n"),
     ("image/jpeg", b"\xff\xd8\xff"),
@@ -44,12 +49,34 @@ def _image_mime(data: bytes) -> str:
     raise HTTPException(415, "Only PNG, JPEG, GIF and WebP image files are accepted.")
 
 
+def _validate_image_payload(data: bytes, expected_mime: str) -> None:
+    expected_formats = {"image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WEBP"}
+    try:
+        with Image.open(BytesIO(data)) as image:
+            if image.format != expected_formats[expected_mime]:
+                raise HTTPException(415, "Image content does not match its file signature.")
+            if image.width < 1 or image.height < 1 or image.width * image.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(413, "Image dimensions exceed the 40-megapixel safety limit.")
+            image.load()
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
+        raise HTTPException(415, "The uploaded file is not a valid decodable image.") from exc
+
+
 class BrandKitInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     colors: list[str] = Field(default_factory=list, max_length=12)
     typography: dict[str, str] = Field(default_factory=dict)
     guidelines: str = Field(default="", max_length=5000)
     logo_asset_id: uuid.UUID | None = None
+
+    @field_validator("colors")
+    @classmethod
+    def validate_colors(cls, values: list[str]) -> list[str]:
+        if any(not re.fullmatch(r"#[0-9A-Fa-f]{6}", value) for value in values):
+            raise ValueError("Brand colours must be six-digit hexadecimal values.")
+        return values
 
 
 class ApprovalInput(BaseModel):
@@ -74,6 +101,7 @@ async def upload_asset(
     if len(data) > MAX_ASSET_BYTES:
         raise HTTPException(413, "Image assets are limited to 8 MiB each.")
     mime = _image_mime(data)
+    _validate_image_payload(data, mime)
     digest = hashlib.sha256(data).hexdigest()
     user_id = current_user["user_id"]
     asset_id = uuid.uuid4()
@@ -264,6 +292,8 @@ async def list_brand_kits(current_user: CurrentUser) -> dict:
 @router.post("/approvals", status_code=201)
 async def request_approval(payload: ApprovalInput, current_user: CurrentUser) -> dict:
     approval_id = uuid.uuid4()
+    if payload.expires_at and payload.expires_at.tzinfo is None:
+        raise HTTPException(422, "Approval expiry must include a timezone.")
     if payload.expires_at and payload.expires_at <= datetime.now(timezone.utc):
         raise HTTPException(422, "Approval expiry must be in the future.")
     async with _db() as session:
