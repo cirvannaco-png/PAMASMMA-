@@ -175,11 +175,75 @@ async def create_brand_kit(payload: BrandKitInput, current_user: CurrentUser) ->
              "colors": json.dumps(payload.colors), "typography": json.dumps(payload.typography),
              "guidelines": payload.guidelines, "logo": str(payload.logo_asset_id) if payload.logo_asset_id else None},
         )
-        await session.commit()
         row = dict(result.fetchone()._mapping)
+        await session.execute(
+            text("""INSERT INTO pamasmma_brand_kit_revisions
+                (id,brand_kit_id,user_id,version,snapshot,created_at)
+                VALUES (:id,:kit,:uid,1,CAST(:snapshot AS jsonb),NOW())"""),
+            {"id": str(uuid.uuid4()), "kit": str(kit_id), "uid": user_id,
+             "snapshot": json.dumps({"name": row["name"], "colors": row["colors"],
+                 "typography": row["typography"], "guidelines": row["guidelines"],
+                 "logo_asset_id": str(row["logo_asset_id"]) if row["logo_asset_id"] else None})},
+        )
+        await session.commit()
     row["id"] = str(row["id"])
     row["logo_asset_id"] = str(row["logo_asset_id"]) if row["logo_asset_id"] else None
     return {"brand_kit": row}
+
+
+@router.put("/brand-kits/{kit_id}")
+async def update_brand_kit(kit_id: uuid.UUID, payload: BrandKitInput, current_user: CurrentUser) -> dict:
+    user_id = current_user["user_id"]
+    async with _db() as session:
+        if payload.logo_asset_id:
+            logo = await session.execute(
+                text("SELECT id FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+                {"id": str(payload.logo_asset_id), "uid": user_id},
+            )
+            if not logo.first():
+                raise HTTPException(404, "Logo asset not found in this account.")
+        result = await session.execute(
+            text("""UPDATE pamasmma_brand_kits SET name=:name,colors=CAST(:colors AS jsonb),
+                    typography=CAST(:typography AS jsonb),guidelines=:guidelines,
+                    logo_asset_id=:logo,version=version+1,updated_at=NOW()
+                    WHERE id=:id AND user_id=:uid
+                    RETURNING id,name,colors,typography,guidelines,logo_asset_id,version,created_at,updated_at"""),
+            {"id": str(kit_id), "uid": user_id, "name": payload.name,
+             "colors": json.dumps(payload.colors), "typography": json.dumps(payload.typography),
+             "guidelines": payload.guidelines, "logo": str(payload.logo_asset_id) if payload.logo_asset_id else None},
+        )
+        row = result.fetchone()
+        if not row:
+            raise HTTPException(404, "Brand kit not found.")
+        kit = dict(row._mapping)
+        await session.execute(
+            text("""INSERT INTO pamasmma_brand_kit_revisions
+                    (id,brand_kit_id,user_id,version,snapshot,created_at)
+                    VALUES (:id,:kit,:uid,:version,CAST(:snapshot AS jsonb),NOW())"""),
+            {"id": str(uuid.uuid4()), "kit": str(kit_id), "uid": user_id,
+             "version": kit["version"], "snapshot": json.dumps({
+                 "name": kit["name"], "colors": kit["colors"], "typography": kit["typography"],
+                 "guidelines": kit["guidelines"],
+                 "logo_asset_id": str(kit["logo_asset_id"]) if kit["logo_asset_id"] else None})},
+        )
+        await session.commit()
+    kit["id"] = str(kit["id"])
+    kit["logo_asset_id"] = str(kit["logo_asset_id"]) if kit["logo_asset_id"] else None
+    return {"brand_kit": kit}
+
+
+@router.get("/brand-kits/{kit_id}/revisions")
+async def brand_kit_revisions(kit_id: uuid.UUID, current_user: CurrentUser) -> dict:
+    async with _db() as session:
+        result = await session.execute(
+            text("""SELECT version,snapshot,created_at FROM pamasmma_brand_kit_revisions
+                    WHERE brand_kit_id=:id AND user_id=:uid ORDER BY version DESC"""),
+            {"id": str(kit_id), "uid": current_user["user_id"]},
+        )
+        rows = [dict(row._mapping) for row in result.fetchall()]
+    if not rows:
+        raise HTTPException(404, "Brand kit not found.")
+    return {"revisions": rows, "count": len(rows)}
 
 
 @router.get("/brand-kits")
