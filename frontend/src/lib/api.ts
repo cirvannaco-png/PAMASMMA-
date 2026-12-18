@@ -47,7 +47,7 @@ async function apiFetch<T>(
   retry = true,
 ): Promise<T> {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string> ?? {}),
   };
 
@@ -556,4 +556,40 @@ export const jarvis = {
         body: JSON.stringify({ delegation_id: delegationId, transcript }),
       },
     ),
+};
+
+
+export const imageStudio = {
+  assets: () => apiFetch<{ assets: Array<Record<string, unknown>>; count: number }>("/image-studio/assets"),
+  uploadAsset: (file: File, prompt = "") => {
+    const form = new FormData();
+    form.append("file", file);
+    const query = prompt ? "?prompt=" + encodeURIComponent(prompt) : "";
+    return apiFetch<{ asset: Record<string, unknown> }>("/image-studio/assets" + query, { method: "POST", body: form });
+  },
+  assetContent: async (assetId: string): Promise<Blob> => {
+    const url = API_BASE + "/image-studio/assets/" + encodeURIComponent(assetId) + "/content";
+    const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    let response = await request(_accessToken);
+    if (response.status === 401 && _refreshToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) response = await request(refreshed.access_token);
+    }
+    if (!response.ok) throw new Error("Unable to retrieve this image asset.");
+    return response.blob();
+  },
+  deleteAsset: (assetId: string) => apiFetch<{ status: string; asset_id: string }>("/image-studio/assets/" + encodeURIComponent(assetId), { method: "DELETE" }),
+  brandKits: () => apiFetch<{ brand_kits: Array<Record<string, unknown>>; count: number }>("/image-studio/brand-kits"),
+
+  updateBrandKit: (id: string, body: { name: string; colors: string[]; typography: Record<string,string>; guidelines: string; logo_asset_id?: string }) =>
+    apiFetch<{ brand_kit: Record<string, unknown> }>("/image-studio/brand-kits/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify(body) }),
+  brandKitRevisions: (id: string) =>
+    apiFetch<{ revisions: Array<Record<string, unknown>>; count: number }>("/image-studio/brand-kits/" + encodeURIComponent(id) + "/revisions"),
+
+  createBrandKit: (body: { name: string; colors: string[]; typography: Record<string,string>; guidelines: string; logo_asset_id?: string }) => apiFetch<{ brand_kit: Record<string, unknown> }>("/image-studio/brand-kits", { method: "POST", body: JSON.stringify(body) }),
+  generateImage: (body: { prompt: string; approval_id: string; brand_kit_id?: string; aspect_ratio?: string }) => apiFetch<{ asset: Record<string, unknown>; provider: string; model: string }>("/image-studio/generate", { method: "POST", body: JSON.stringify(body) }),
+  editImage: (body: { prompt: string; approval_id: string; source_asset_id: string; aspect_ratio?: string }) => apiFetch<{ asset: Record<string, unknown>; provider: string; model: string }>("/image-studio/edit", { method: "POST", body: JSON.stringify(body) }),
+  approvals: () => apiFetch<{ approvals: Array<Record<string, unknown>>; count: number }>("/image-studio/approvals"),
+  requestApproval: (body: { action: "paid_generation" | "external_upload" | "schedule" | "publish"; purpose: string; estimated_cost: number; currency: string }) => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals", { method: "POST", body: JSON.stringify(body) }),
+  decideApproval: (id: string, decision: "approved" | "rejected") => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals/" + encodeURIComponent(id) + "/decision?decision=" + decision, { method: "POST" }),
 };

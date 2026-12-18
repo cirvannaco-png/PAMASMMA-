@@ -51,8 +51,11 @@ class Settings(BaseSettings):
     model_api_key: SecretStr | None = None
     model_timeout_seconds: int = 60
     gemini_api_key: SecretStr | None = None
+    gemini_image_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: int = 60
+    gemini_image_model: str = "gemini-3.1-flash-lite-image"
+    gemini_image_timeout_seconds: int = 180
 
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
