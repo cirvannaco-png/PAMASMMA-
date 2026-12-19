@@ -249,14 +249,25 @@ jobs:
       - name: Verify founder enrollment credential and closed-setup behavior
         env:
           API_BASE: https://pamasmma-api-staging.onrender.com
+          FOUNDER_USER_ID: kelson-mwangi-cirvanna
+          FOUNDER_USERNAME: kelson@cirvanna.co
         run: |
           set -euo pipefail
-          user_id='kelson-mwangi-cirvanna'
-          username='kelson@cirvanna.co'
+          user_id="$FOUNDER_USER_ID"
+          username="$FOUNDER_USERNAME"
 
           curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
             "$API_BASE/api/v1/auth/status?user_id=$user_id" \
             -o /tmp/auth-status.json
+          python - <<'PY'
+          import json
+          import os
+          with open('/tmp/totp-setup.json', 'w', encoding='utf-8') as f:
+              json.dump({
+                  'user_id': os.environ['FOUNDER_USER_ID'],
+                  'username': os.environ['FOUNDER_USERNAME'],
+              }, f)
+          PY
           expected_code=$(python - <<'PY'
           import json
           with open('/tmp/auth-status.json', encoding='utf-8') as f:
@@ -275,7 +286,7 @@ jobs:
               -X POST "$API_BASE/api/v1/auth/totp/setup" \
               -H 'Content-Type: application/json' \
               -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' \
-              --data "{\\"user_id\\":\\"$user_id\\",\\"username\\":\\"$username\\"}")
+              --data-binary @/tmp/totp-setup.json)
             if [ "$code" = "$expected_code" ]; then
               echo "Founder enrollment lifecycle enforced (HTTP $code; setup_required determined expected status)."
               exit 0
