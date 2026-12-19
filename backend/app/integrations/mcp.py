@@ -1,6 +1,8 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
 import logging
+import socket
+import ipaddress
 import time
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
@@ -102,6 +104,7 @@ def _oauth_client(
     callback_state: dict[str, str] = {}
 
     async def redirect_handler(authorization_url: str) -> None:
+        await _validate_public_mcp_url(authorization_url)
         if not flow_id:
             raise PermissionError(
                 "MCP OAuth authorization is required. Start an authorization flow from Integrations."
@@ -160,6 +163,26 @@ def _oauth_client(
     )
 
 
+async def _validate_public_mcp_url(url: str) -> None:
+    """Reject private destinations after DNS resolution, including OAuth hosts."""
+    host = validate_mcp_endpoint(url)
+    try:
+        records = await asyncio.to_thread(
+            socket.getaddrinfo, host, 443, type=socket.SOCK_STREAM
+        )
+    except OSError as exc:
+        raise ValueError("MCP endpoint DNS resolution failed.") from exc
+    addresses = {record[4][0] for record in records}
+    if not addresses:
+        raise ValueError("MCP endpoint did not resolve to a public address.")
+    for value in addresses:
+        address = ipaddress.ip_address(value)
+        if not address.is_global:
+            raise ValueError(
+                "MCP endpoint resolves to a private, local, link-local, or reserved address."
+            )
+
+
 async def _validate_mcp_request_target(request: Any) -> None:
     """Apply the same egress policy to every MCP SDK HTTP request.
 
@@ -168,7 +191,7 @@ async def _validate_mcp_request_target(request: Any) -> None:
     discovery and token exchange cannot silently bypass the production host
     allowlist.
     """
-    validate_mcp_endpoint(str(request.url))
+    await _validate_public_mcp_url(str(request.url))
 
 
 async def _client(
@@ -176,7 +199,7 @@ async def _client(
     user_id: str,
     oauth_flow_id: str | None = None,
 ):
-    validate_mcp_endpoint(str(connector["endpoint"]))
+    await _validate_public_mcp_url(str(connector["endpoint"]))
     headers: dict[str, str] = {}
     auth = None
     auth_mode = str(connector.get("auth_mode") or "bearer")
