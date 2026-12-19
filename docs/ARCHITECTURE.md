@@ -74,9 +74,8 @@ CognitiveEngine
   ├─ MetacognitiveGovernor
   └─ ConfidenceEngine
         │
-        ├─ KernelProvider
-        ├─ Local/OpenAI-compatible provider
-        └─ Optional Anthropic provider
+        ├─ Configured cloud provider (Gemini in production)
+        └─ KernelProvider (explicit local mode / non-Gemini fallback)
         │
         ▼
 DecisionRecord + audit events
