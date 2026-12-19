@@ -86,7 +86,46 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
   const [directive, setDirective] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [entries, setEntries] = useState<Array<{
+    id: string;
+    system_id: string;
+    directive: string;
+    reason: string | null;
+    status: "pending" | "approved" | "rejected";
+    created_at?: string;
+    applied_at?: string | null;
+  }>>([]);
+  const [loadingEntries, setLoadingEntries] = useState(true);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const sys = SYSTEM_MAP[systemId];
+
+  const loadEntries = async () => {
+    try {
+      const result = await cognitive.listOverrides("pending");
+      setEntries(result.entries);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load founder corrections");
+    } finally {
+      setLoadingEntries(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadEntries();
+  }, []);
+
+  const handleApprove = async (id: string) => {
+    setApprovingId(id);
+    try {
+      await cognitive.approveOverride(id);
+      toast.success("Correction approved for future cognitive runs");
+      await loadEntries();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Approval failed");
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!directive.trim() || !reason.trim()) {
@@ -99,6 +138,7 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
       toast.success(`Override queued for ${systemId}`);
       setDirective("");
       setReason("");
+      await loadEntries();
     } catch (e: any) {
       toast.error(e.message ?? "Failed to queue override");
     } finally {
@@ -158,10 +198,40 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
         </Button>
       </Card>
 
-      <div style={{ fontSize: 9, color: "#2A2A5A", fontFamily: "monospace", lineHeight: 1.8 }}>
-        ⚠ Overrides are governed by S7 Behavioral Consistency.<br />
-        All overrides are logged and auditable.<br />
-        Personality baseline cannot be permanently overridden.
+      <SectionLabel>Pending founder approvals · {entries.length}</SectionLabel>
+      {loadingEntries && (
+        <div style={{ color: "#6060A0", fontSize: 11 }}>Loading pending corrections…</div>
+      )}
+      {!loadingEntries && entries.length === 0 && (
+        <div style={{ color: "#3A3A6A", fontSize: 11, marginBottom: 16 }}>
+          No pending founder corrections.
+        </div>
+      )}
+      {entries.map((entry) => (
+        <Card key={entry.id} accent={SYSTEM_MAP[entry.system_id as SystemId]?.color ?? "#6B3FFB"} style={{ marginBottom: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
+            <Badge color={SYSTEM_MAP[entry.system_id as SystemId]?.color ?? "#6B3FFB"}>{entry.system_id}</Badge>
+            <span style={{ color: "#6060A0", fontSize: 9, fontFamily: "monospace" }}>
+              {entry.created_at ? new Date(entry.created_at).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "PENDING"}
+            </span>
+          </div>
+          <div style={{ color: "#C0C0E0", fontSize: 12, lineHeight: 1.5 }}>{entry.directive}</div>
+          {entry.reason && (
+            <div style={{ color: "#7070A0", fontSize: 11, marginTop: 8 }}>Reason: {entry.reason}</div>
+          )}
+          <Button
+            onClick={() => void handleApprove(entry.id)}
+            loading={approvingId === entry.id}
+            disabled={approvingId !== null}
+            style={{ marginTop: 12 }}
+          >
+            Approve correction
+          </Button>
+        </Card>
+      ))}
+
+      <div style={{ fontSize: 9, color: "#2A2A5A", fontFamily: "monospace", lineHeight: 1.8, marginTop: 12 }}>
+        Corrections are pending until approved by the founder. Approved corrections influence future prompts only and cannot override security, privacy, safety, authorization or evidence rules.
       </div>
     </div>
   );
