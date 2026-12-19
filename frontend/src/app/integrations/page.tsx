@@ -269,6 +269,16 @@ export default function IntegrationsPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => void integrations.mcpAudit(50, connectorId).then((audit) => {
+                        setAuditEntries(audit.entries);
+                        toast.success(`Loaded ${audit.count} audit entries for ${String(item.name)}.`);
+                      }).catch((error) => toast.error(error instanceof Error ? error.message : "Could not load connector audit."))}
+                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #25254A", background: "#0D0D1B", color: "#A7A2D8", cursor: "pointer", fontSize: 11 }}
+                    >
+                      View audit
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void integrations.mcpHealthCheck(connectorId).then((result) => {
                         setHealthStatuses((current) => ({ ...current, [connectorId]: result.status }));
                         if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
