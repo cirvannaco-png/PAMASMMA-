@@ -31,12 +31,12 @@ from app.integrations.google import (
 )
 from app.integrations.mcp import (
     InvalidMcpToolArguments,
+    _validate_public_mcp_url,
     begin_oauth_authorization,
     call_tool,
     disconnect_oauth,
     discover_tools,
     receive_oauth_callback,
-    _validate_public_mcp_url,
     registry_search,
 )
 from app.integrations.mcp_catalog import (
