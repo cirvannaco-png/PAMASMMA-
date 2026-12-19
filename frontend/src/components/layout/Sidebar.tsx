@@ -55,6 +55,12 @@ export function Sidebar({ onLogout, onSystemSelect }: SidebarProps) {
       </div>
 
       <div style={{ padding: "8px 14px", borderBottom: "1px solid #111128" }}>
+        <button type="button" onClick={() => router.push("/media")} style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #66502A", background: "#211B12", color: "#E7C56B", textAlign: "left", cursor: "pointer", fontSize: 10, fontWeight: 800, letterSpacing: 1 }}>
+          MEDIA STUDIO →
+        </button>
+      </div>
+
+      <div style={{ padding: "8px 14px", borderBottom: "1px solid #111128" }}>
         <button
           type="button"
           onClick={() => router.push("/social")}
