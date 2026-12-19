@@ -81,3 +81,15 @@ async def test_gemini_rejects_empty_provider_response(monkeypatch):
         provider = GeminiProvider(client=client)
         with pytest.raises(RuntimeError, match="no candidate"):
             await provider.generate("System", [{"role": "user", "content": "Hi"}], 100)
+
+
+@pytest.mark.asyncio
+async def test_gemini_rejects_empty_secret_key(monkeypatch):
+    import app.intelligence.providers.gemini as module
+
+    class EmptySettings(Settings):
+        gemini_api_key = SecretStr("   ")
+
+    monkeypatch.setattr(module, "get_settings", lambda: EmptySettings())
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY is not configured"):
+        GeminiProvider()
