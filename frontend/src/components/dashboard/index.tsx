@@ -111,8 +111,23 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
   }, []);
 
   useEffect(() => {
-    void loadEntries();
-  }, [loadEntries]);
+    let active = true;
+    cognitive.listOverrides("pending")
+      .then((result) => {
+        if (active) setEntries(result.entries);
+      })
+      .catch((e) => {
+        if (active) {
+          toast.error(e instanceof Error ? e.message : "Failed to load founder corrections");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingEntries(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
