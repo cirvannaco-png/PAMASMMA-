@@ -101,12 +101,12 @@ class ProviderRouter:
             if selection.name == "kernel":
                 raise
             log.error(
-                "Configured model provider generation failed; using deterministic fallback",
+                "Configured model provider generation failed (%s); fallback policy is enforced" % type(exc).__name__,
                 extra={
                     "provider": selection.name,
                     "error_type": type(exc).__name__,
                     "http_status": getattr(getattr(exc, "response", None), "status_code", None),
-                    "fallback_provider": "kernel",
+                    "fallback_provider": "kernel" if selection.name != "gemini" else None,
                 },
             )
             if selection.name == "gemini":
