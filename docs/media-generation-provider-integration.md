@@ -28,6 +28,10 @@
 - Keep Click It and Look It as distinct user flows. No face identification, identity search, or inferred biometric identity.
 - Treat all MCP tool descriptions and returned media metadata as untrusted external data.
 
-## Current scope of this change
+## Current implementation status
 
-This change adds discoverable, prefilled connection profiles to PAMASMMA's existing owner-managed MCP Integrations page. It does **not** connect accounts, provision compute, embed Open Generative AI, deploy ComfyUI, or claim an end-to-end media-generation flow. Those require OAuth consent and the separate Media Studio + provider-adapter implementation described above.
+This branch adds discoverable provider profiles and a PAMASMMA-native Media Studio route at `/media`. The route lists owner-connected Hugging Face / Comfy Cloud / RunPod connectors, discovers provider tools, filters to media-related tools, displays the provider tool schema/description, and requires explicit confirmation before calling the selected MCP tool. It is a thin governed MCP client, not a clone or vendored copy of the upstream Open Generative AI studio.
+
+The upstream Open Generative AI project is MIT-licensed, but its documented cloud generation path is Muapi-specific and its local inference path is packaged for the desktop app. It stores API keys in browser localStorage and uses Muapi upload/prediction APIs. PAMASMMA must not embed that client unchanged. A proper integration requires adapting its studio components to a PAMASMMA server-side provider adapter, removing Muapi-specific API-key and upload assumptions, and testing every model's mapping to ComfyUI workflows or selected Hugging Face Spaces. This remains an explicit follow-on acceptance item.
+
+The current Media Studio is ready for provider discovery and governed MCP invocation after owner OAuth consent, but image/video output rendering and job lifecycle UX still require provider-specific adapters. No account has been connected, no GPU has been provisioned, and no paid inference service has been activated.
