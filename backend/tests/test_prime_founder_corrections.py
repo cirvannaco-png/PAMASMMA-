@@ -28,8 +28,9 @@ def test_correction_count_and_directive_length_are_bounded():
         for _ in range(12)
     ]
     rendered = format_approved_corrections(corrections)
-    assert rendered.count("\n") == 9
-    assert len(rendered.split("] ", 1)[1]) == 1000
+    lines = rendered.splitlines()
+    assert len(lines) == 10
+    assert all(len(line.split("] ", 1)[1]) == 1000 for line in lines)
 
 
 
