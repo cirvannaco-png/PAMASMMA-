@@ -3,12 +3,15 @@ import asyncio
 import logging
 import socket
 import ipaddress
+import ssl
 import time
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
+import httpcore2
 import httpx2
+from httpcore2._backends.anyio import AnyIOBackend as _AnyIOBackend2
 from jsonschema import ValidationError as JSONSchemaValidationError
 from jsonschema import validate as validate_json_schema
 from mcp import Client
@@ -163,16 +166,18 @@ def _oauth_client(
     )
 
 
-async def _validate_public_mcp_url(url: str) -> None:
-    """Reject private destinations after DNS resolution, including OAuth hosts."""
+async def _resolve_public_mcp_target(url: str) -> tuple[str, str]:
+    """Resolve a public HTTPS target once; return canonical host and pinned IP."""
+    parsed = urlparse(url)
     host = validate_mcp_endpoint(url)
+    port = parsed.port or 443
     try:
         records = await asyncio.to_thread(
-            socket.getaddrinfo, host, 443, type=socket.SOCK_STREAM
+            socket.getaddrinfo, host, port, type=socket.SOCK_STREAM
         )
     except OSError as exc:
         raise ValueError("MCP endpoint DNS resolution failed.") from exc
-    addresses = {record[4][0] for record in records}
+    addresses = list(dict.fromkeys(record[4][0] for record in records))
     if not addresses:
         raise ValueError("MCP endpoint did not resolve to a public address.")
     for value in addresses:
@@ -181,16 +186,92 @@ async def _validate_public_mcp_url(url: str) -> None:
             raise ValueError(
                 "MCP endpoint resolves to a private, local, link-local, or reserved address."
             )
+    return host, addresses[0]
+
+
+class _PinnedHost:
+    """Fail-closed hostname-to-IP pin shared by the httpcore2 backend."""
+
+    def __init__(self, hostname: str, resolved_ip: str) -> None:
+        super().__init__()
+        self.hostname = hostname.lower().rstrip(".")
+        self.resolved_ip = resolved_ip
+
+    def _pinned_host(self, host: str) -> str:
+        if host.lower().rstrip(".") != self.hostname:
+            raise RuntimeError("Pinned MCP transport refused an unexpected hostname.")
+        return self.resolved_ip
+
+
+class _PinnedAsyncBackend(_PinnedHost, _AnyIOBackend2):
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> Any:
+        return await super().connect_tcp(
+            host=self._pinned_host(host),
+            port=port,
+            timeout=timeout,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+
+
+class _PinnedAsyncHTTPTransport(httpx2.AsyncHTTPTransport):
+    """One-host HTTPX2 transport pinned to an already validated IP."""
+
+    def __init__(self, hostname: str, resolved_ip: str) -> None:
+        self._pool = httpcore2.AsyncConnectionPool(
+            ssl_context=ssl.create_default_context(),
+            network_backend=_PinnedAsyncBackend(hostname, resolved_ip),
+            http1=True,
+            http2=False,
+            retries=0,
+            max_connections=20,
+            max_keepalive_connections=5,
+        )
+
+
+class _McpPinnedTransport(httpx2.AsyncBaseTransport):
+    """Route each MCP/OAuth hostname through its own DNS-pinned transport."""
+
+    def __init__(self) -> None:
+        self._transports: dict[str, _PinnedAsyncHTTPTransport] = {}
+        self._lock = asyncio.Lock()
+
+    async def handle_async_request(self, request: Any) -> Any:
+        url = str(request.url)
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if not host:
+            raise ValueError("MCP request target has no hostname.")
+        async with self._lock:
+            transport = self._transports.get(host)
+            if transport is None:
+                resolved_host, resolved_ip = await _resolve_public_mcp_target(url)
+                if resolved_host != host:
+                    raise ValueError("MCP request hostname normalization mismatch.")
+                transport = _PinnedAsyncHTTPTransport(host, resolved_ip)
+                self._transports[host] = transport
+        return await transport.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        transports = list(self._transports.values())
+        self._transports.clear()
+        await asyncio.gather(*(item.aclose() for item in transports))
+
+
+async def _validate_public_mcp_url(url: str) -> None:
+    """Validate a public HTTPS MCP/OAuth URL without opening a connection."""
+    await _resolve_public_mcp_target(url)
 
 
 async def _validate_mcp_request_target(request: Any) -> None:
-    """Apply the same egress policy to every MCP SDK HTTP request.
-
-    OAuth protected-resource metadata can advertise a distinct authorization
-    server. Validate each request target, not just the initial MCP endpoint, so
-    discovery and token exchange cannot silently bypass the production host
-    allowlist.
-    """
+    """Validate the request target; the transport independently pins its IP."""
     await _validate_public_mcp_url(str(request.url))
 
 
@@ -215,6 +296,8 @@ async def _client(
         auth=auth,
         timeout=httpx2.Timeout(30, read=300),
         follow_redirects=False,
+        trust_env=False,
+        transport=_McpPinnedTransport(),
         event_hooks={"request": [_validate_mcp_request_target]},
     )
     transport = streamable_http_client(
@@ -222,7 +305,6 @@ async def _client(
         http_client=http_client,
     )
     return http_client, transport
-
 
 async def discover_tools(
     user_id: str,
