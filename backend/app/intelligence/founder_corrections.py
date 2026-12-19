@@ -5,11 +5,57 @@ PostgreSQL/ephemeral runtime. Corrections are inert until explicitly approved.
 """
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.runtime import memory_store
+
+
+async def create_override(
+    system_id: str,
+    directive: str,
+    reason: str,
+    user_id: str,
+) -> str:
+    """Persist a pending founder correction before acknowledging the request."""
+    if not get_settings().is_persistent:
+        override_id = str(uuid.uuid4())
+        memory_store.overrides.append(
+            {
+                "id": override_id,
+                "system_id": system_id,
+                "directive": directive,
+                "reason": reason,
+                "user_id": user_id,
+                "status": "pending",
+            }
+        )
+        del memory_store.overrides[:-500]
+        return override_id
+
+    assert AsyncSessionLocal is not None
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            text("""
+                INSERT INTO pamasmma_override_queue
+                    (system_id, directive, reason, user_id, status, created_at)
+                VALUES
+                    (:system_id, :directive, :reason, :user_id, 'pending', NOW())
+                RETURNING id::text
+            """),
+            {
+                "system_id": system_id,
+                "directive": directive,
+                "reason": reason,
+                "user_id": user_id,
+            },
+        )
+        override_id = result.scalar_one()
+        await session.commit()
+        return str(override_id)
 
 
 async def list_overrides(user_id: str, status: str = "pending") -> list[dict]:
