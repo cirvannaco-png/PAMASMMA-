@@ -71,6 +71,23 @@ export default function IntegrationsPage() {
     }
   };
 
+  const toggleMcpConnector = async (connectorId: string, enabled: boolean) => {
+    try {
+      await integrations.mcpSetEnabled(connectorId, enabled);
+      if (!enabled) {
+        setToolLists((current) => {
+          const next = { ...current };
+          delete next[connectorId];
+          return next;
+        });
+      }
+      await load();
+      toast.success(enabled ? "MCP connector enabled." : "MCP connector disabled and OAuth tokens cleared.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update MCP connector.");
+    }
+  };
+
   const getToolKey = (connectorId: string, toolName: string) => `${connectorId}::${toolName}`;
 
   const toggleMcpTools = async (connectorId: string) => {
@@ -243,6 +260,13 @@ export default function IntegrationsPage() {
                     </button>
                   )}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => void toggleMcpConnector(connectorId, item.enabled !== true)}
+                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}
+                    >
+                      {item.enabled === true ? "Disable connector" : "Enable connector"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => void integrations.mcpHealthCheck(connectorId).then((result) => {
