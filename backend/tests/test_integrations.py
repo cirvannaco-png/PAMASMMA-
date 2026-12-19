@@ -77,6 +77,27 @@ async def test_mcp_oauth_request_targets_accept_dynamic_public_hosts(monkeypatch
     )
 
 
+def test_mcp_pinned_backend_refuses_hostname_reuse():
+    from app.integrations.mcp import _PinnedAsyncBackend
+
+    backend = _PinnedAsyncBackend("mcp.example.com", "8.8.8.8")
+    assert backend._pinned_host("mcp.example.com") == "8.8.8.8"
+    with pytest.raises(RuntimeError, match="unexpected hostname"):
+        backend._pinned_host("metadata.google.internal")
+
+
+@pytest.mark.asyncio
+async def test_mcp_pinned_resolution_rejects_private_dns_answer(monkeypatch):
+    import app.integrations.mcp as broker
+
+    async def private_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("169.254.169.254", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", private_resolution)
+    with pytest.raises(ValueError, match="private"):
+        await broker._resolve_public_mcp_target("https://mcp.example.com/mcp")
+
+
 def test_mcp_confirmation_does_not_trust_remote_annotations():
     assert requires_confirmation("sync_workspace")
     assert requires_confirmation("update_customer")
