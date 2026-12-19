@@ -69,3 +69,26 @@ async def test_pending_correction_only_applies_after_founder_approval(monkeypatc
     approved = await corrections.list_approved_corrections("founder", "S2")
     assert len(approved) == 1
     assert approved[0]["directive"] == "Use measurable campaign targets."
+
+
+
+@pytest.mark.asyncio
+async def test_create_override_is_immediately_visible_as_pending(monkeypatch):
+    monkeypatch.setattr(
+        corrections,
+        "get_settings",
+        lambda: SimpleNamespace(is_persistent=False),
+    )
+    monkeypatch.setattr(corrections.memory_store, "overrides", [])
+
+    override_id = await corrections.create_override(
+        system_id="S2",
+        directive="Use measurable customer acquisition targets.",
+        reason="Make campaign outcomes verifiable.",
+        user_id="founder",
+    )
+
+    pending = await corrections.list_overrides("founder", "pending")
+    assert len(pending) == 1
+    assert pending[0]["id"] == override_id
+    assert pending[0]["system_id"] == "S2"
