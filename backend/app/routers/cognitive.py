@@ -11,16 +11,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
+from app.config import get_settings
 from app.database import pg_event_bus
 from app.intelligence.contracts import FailureDomain, OutcomeRecord
+from app.intelligence.founder_corrections import (
+    approve_override,
+    list_overrides,
+)
 from app.intelligence.learning import (
     OutcomeLearningEngine,
     estimate_prediction_error,
     infer_failure_domain,
-)
-from app.intelligence.founder_corrections import (
-    approve_override,
-    list_overrides,
 )
 from app.intelligence.persistence import (
     create_outcome,
@@ -29,7 +30,6 @@ from app.intelligence.persistence import (
     list_outcomes,
 )
 from app.services.action_log import list_action_log
-from app.config import get_settings
 from app.systems import SYSTEM_METADATA, get_system
 
 router = APIRouter(prefix="/cognitive", tags=["Cognitive Systems"])
