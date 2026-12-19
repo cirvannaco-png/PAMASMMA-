@@ -180,8 +180,8 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
     <div style={{ flex: 1, overflowY: "auto", padding: 24, maxWidth: 640 }}>
       <SectionLabel>Override Queue — {systemId}</SectionLabel>
       <div style={{ fontSize: 11, color: "#3A3A6A", lineHeight: 1.6, marginBottom: 20 }}>
-        Queue a behavioral override directive for the {sys.name} system.
-        Overrides are processed by S7 Behavioral Consistency and logged to the action log.
+        Submit a founder correction for the {sys.name} system.
+        Corrections stay pending until you approve them, then guide future cognitive responses for the selected system.
       </div>
 
       <Card accent={sys.color} style={{ marginBottom: 20 }}>
