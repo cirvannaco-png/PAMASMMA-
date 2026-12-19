@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     redis_session_ttl_seconds: int = 1800
     redis_cache_ttl_seconds: int = 300
 
-    model_provider: str = "kernel"
+    model_provider: str = "gemini"
     model_name: str = "llama3.2:3b"
     model_max_tokens: int = 2048
     model_api_base_url: str | None = None
