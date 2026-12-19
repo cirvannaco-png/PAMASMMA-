@@ -101,7 +101,8 @@ class ProviderRouter:
             if selection.name == "kernel":
                 raise
             log.error(
-                "Configured model provider generation failed (%s); fallback policy is enforced" % type(exc).__name__,
+                "Configured model provider generation failed (%s); fallback policy is enforced",
+                type(exc).__name__,
                 extra={
                     "provider": selection.name,
                     "error_type": type(exc).__name__,
