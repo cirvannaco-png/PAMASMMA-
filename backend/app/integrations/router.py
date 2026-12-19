@@ -51,6 +51,7 @@ from app.integrations.store import (
     pop_oauth_state,
     save_google_account,
     save_mcp_connector,
+    set_mcp_connector_enabled,
     save_mcp_oauth_client_info,
     save_oauth_state,
 )
@@ -365,6 +366,20 @@ async def mcp_health_check(
             "connector_id": connector_id,
             "error_type": type(exc).__name__,
         }
+
+
+@router.patch("/mcp/{connector_id}/enabled")
+async def mcp_set_enabled(
+    connector_id: str,
+    enabled: bool = Query(...),
+    current_user: CurrentUser = None,
+) -> dict:
+    updated = await set_mcp_connector_enabled(
+        current_user["user_id"], connector_id, enabled
+    )
+    if not updated:
+        raise HTTPException(404, "MCP connector not found.")
+    return {"connector_id": connector_id, "enabled": enabled}
 
 
 @router.delete("/mcp/{connector_id}")
