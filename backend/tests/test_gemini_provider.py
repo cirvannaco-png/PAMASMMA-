@@ -93,3 +93,17 @@ async def test_gemini_rejects_empty_secret_key(monkeypatch):
     monkeypatch.setattr(module, "get_settings", lambda: EmptySettings())
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY is not configured"):
         GeminiProvider()
+
+
+def test_settings_reject_blank_gemini_key():
+    from app.config import Settings as AppSettings
+
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        AppSettings(
+            _env_file=None,
+            app_env="test",
+            persistence_mode="memory",
+            secret_key="s" * 40,
+            model_provider="gemini",
+            gemini_api_key=SecretStr("   "),
+        )
