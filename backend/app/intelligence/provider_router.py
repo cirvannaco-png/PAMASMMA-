@@ -1,4 +1,4 @@
-"""Task-aware model provider routing with deterministic failover."""
+"""Task-aware model provider routing with explicit, provider-specific failure policy."""
 import logging
 from dataclasses import dataclass
 from typing import Protocol
