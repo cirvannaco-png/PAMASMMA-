@@ -1,10 +1,13 @@
 """Task-aware model provider routing with deterministic failover."""
 from dataclasses import dataclass
+import logging
 from typing import Protocol
 
 from app.config import get_settings
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.providers.kernel import KernelProvider
+
+log = logging.getLogger(__name__)
 
 
 class Provider(Protocol):
@@ -58,7 +61,11 @@ class ProviderRouter:
                     candidate,
                     self._instantiate(candidate),
                 )
-            except Exception:
+            except Exception as exc:
+                log.warning(
+                    "Configured model provider initialization failed; trying fallback",
+                    extra={"provider": candidate, "error_type": type(exc).__name__},
+                )
                 continue
 
         return ProviderSelection(
@@ -86,9 +93,18 @@ class ProviderRouter:
                 max_tokens,
             )
             return selection, response
-        except Exception:
+        except Exception as exc:
             if selection.name == "kernel":
                 raise
+            log.error(
+                "Configured model provider generation failed; using deterministic fallback",
+                extra={
+                    "provider": selection.name,
+                    "error_type": type(exc).__name__,
+                    "http_status": getattr(getattr(exc, "response", None), "status_code", None),
+                    "fallback_provider": "kernel",
+                },
+            )
             fallback = ProviderSelection(
                 "kernel",
                 KernelProvider(),
