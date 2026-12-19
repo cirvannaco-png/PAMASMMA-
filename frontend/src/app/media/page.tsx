@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 type Connector = Record<string, unknown>;
 type Tool = Record<string, unknown>;
 
-const MEDIA_IDS = new Set(["huggingface", "comfy-cloud", "runpod"]);
+const MEDIA_IDS = new Set(["huggingface", "comfy-cloud"]);
 const MEDIA_HINTS = /image|video|generate|workflow|comfy|space|diffusion|text.?to.?image|text.?to.?video/i;
 
 export default function MediaStudioPage() {
@@ -40,7 +40,7 @@ export default function MediaStudioPage() {
     integrations.list()
       .then((data) => {
         const relevant = data.mcp.filter((item) => MEDIA_IDS.has(String(item.catalog_id ?? item.provider_id ?? item.slug ?? "")) ||
-          /hugging face|comfy|runpod/i.test(String(item.name ?? "")));
+          /hugging face|comfy/i.test(String(item.name ?? "")));
         setConnectors(relevant);
         if (relevant.length) setSelectedId(String(relevant[0].id));
       })
@@ -82,8 +82,12 @@ export default function MediaStudioPage() {
       return;
     }
     const preview = JSON.stringify(parsed, null, 2);
+    const isComfyCloud = selectedId === "comfy-cloud" || /comfy/i.test(String(selectedConnector?.name ?? ""));
+    const costDisclosure = isComfyCloud
+      ? "Comfy Cloud generation may consume paid credits. Continue only if you explicitly approve this one potentially billable operation; cancel if the provider does not show an acceptable credit impact."
+      : "Hugging Face inference consumes the connected account's shared provider quota; availability and limits are not guaranteed.";
     if (!window.confirm(
-      `Approve this external media operation?\n\nProvider: ${String(selectedConnector?.name ?? "MCP")}\nTool: ${selectedTool}\n\nArguments:\n${preview.slice(0, 1600)}\n\nThis sends your prompt or media references to the selected provider. Provider quotas and terms apply. No paid GPU provisioning is authorized by this action.`,
+      `Approve this external media operation?\n\nProvider: ${String(selectedConnector?.name ?? "MCP")}\nTool: ${selectedTool}\n\nArguments:\n${preview.slice(0, 1600)}\n\nThis sends your prompt or media references to the selected provider. ${costDisclosure} RunPod infrastructure provisioning is not available from this page.`,
     )) return;
     setBusy(true);
     setResult(null);
@@ -114,7 +118,7 @@ export default function MediaStudioPage() {
 
         <section style={{ marginTop: 22, border: "1px solid #252541", borderRadius: 12, padding: 18, background: "#090916" }}>
           <h2 style={{ fontSize: 15, margin: "0 0 8px" }}>1 · Choose an execution provider</h2>
-          <p style={{ color: "#77779A", fontSize: 12, lineHeight: 1.5 }}>Connect Hugging Face and add MCP-enabled Spaces in your Hugging Face MCP settings, or authorize Comfy Cloud. RunPod is infrastructure management; its GPU provisioning tools are deliberately not exposed as generation actions here.</p>
+          <p style={{ color: "#77779A", fontSize: 12, lineHeight: 1.5 }}>Connect Hugging Face and add MCP-enabled Spaces in your Hugging Face MCP settings, or authorize Comfy Cloud. RunPod is infrastructure management and is intentionally excluded from this page; use Integrations for discovery only.</p>
           <select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setTools([]); setSelectedTool(""); setResult(null); }} style={{ width: "100%", padding: 11, background: "#050510", color: "#D0D0EC", border: "1px solid #30304F", borderRadius: 8 }}>
             <option value="">Select a connected provider</option>
             {connectors.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)} · {String(item.auth_status ?? "authorization status unknown")}</option>)}
