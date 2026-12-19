@@ -37,6 +37,7 @@ from app.integrations.mcp import (
     discover_tools,
     receive_oauth_callback,
     registry_search,
+    _validate_public_mcp_url,
 )
 from app.integrations.mcp_catalog import (
     get_mcp_connection_profile,
@@ -230,6 +231,7 @@ async def mcp_add(
     current_user: CurrentUser,
 ) -> dict:
     try:
+        await _validate_public_mcp_url(str(body.endpoint))
         connector = await save_mcp_connector(
             current_user["user_id"],
             body.name,
