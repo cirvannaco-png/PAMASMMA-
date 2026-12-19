@@ -11,8 +11,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
+from app.config import get_settings
 from app.database import pg_event_bus
 from app.intelligence.contracts import FailureDomain, OutcomeRecord
+from app.intelligence.founder_corrections import (
+    approve_override,
+    create_override,
+    list_overrides,
+)
 from app.intelligence.learning import (
     OutcomeLearningEngine,
     estimate_prediction_error,
@@ -340,6 +346,8 @@ async def queue_override(
     body: OverrideRequest,
     current_user: CurrentUser,
 ) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
     try:
         get_system(body.system_id)
     except KeyError:
@@ -348,16 +356,42 @@ async def queue_override(
             detail=f"System {body.system_id} not found.",
         ) from None
 
-    await pg_event_bus.publish(
-        channel="override_queue",
-        payload={
-            "system_id": body.system_id.upper(),
-            "directive": body.directive,
-            "reason": body.reason,
-            "user_id": current_user["user_id"],
-        },
+    override_id = await create_override(
+        system_id=body.system_id.upper(),
+        directive=body.directive,
+        reason=body.reason,
+        user_id=current_user["user_id"],
     )
     return {
         "status": "queued",
+        "override_id": override_id,
         "system_id": body.system_id.upper(),
     }
+
+
+
+@router.get("/overrides")
+async def get_founder_overrides(
+    current_user: CurrentUser,
+    state: str = Query(default="pending", pattern="^(pending|approved|rejected)$"),
+) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
+    entries = await list_overrides(current_user["user_id"], state)
+    return {"entries": entries, "count": len(entries)}
+
+
+@router.post("/overrides/{override_id}/approve")
+async def approve_founder_override(
+    override_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
+    approved = await approve_override(override_id, current_user["user_id"])
+    if not approved:
+        raise HTTPException(
+            status_code=404,
+            detail="Pending correction not found for this founder.",
+        )
+    return {"status": "approved", "override_id": override_id}

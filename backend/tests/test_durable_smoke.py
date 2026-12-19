@@ -124,6 +124,46 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_runtime_state",
     }.issubset(tables)
 
+    # Founder correction lifecycle must be durable and immediately visible.
+    from app.intelligence.founder_corrections import (
+        approve_override,
+        create_override,
+        list_approved_corrections,
+        list_overrides,
+    )
+
+    correction_user_id = "durable-correction-" + uuid.uuid4().hex
+    correction_id = await create_override(
+        "S2",
+        "Use measurable campaign targets.",
+        "Validate the durable founder correction workflow.",
+        correction_user_id,
+    )
+    try:
+        pending_corrections = await list_overrides(
+            correction_user_id,
+            "pending",
+        )
+        assert len(pending_corrections) == 1
+        assert pending_corrections[0]["id"] == correction_id
+        assert await approve_override(correction_id, correction_user_id)
+        approved_corrections = await list_approved_corrections(
+            correction_user_id,
+            "S2",
+        )
+        assert len(approved_corrections) == 1
+        assert approved_corrections[0]["directive"] == "Use measurable campaign targets."
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text(
+                    "DELETE FROM pamasmma_override_queue "
+                    "WHERE id = CAST(:id AS uuid)"
+                ),
+                {"id": correction_id},
+            )
+            await session.commit()
+
     from app.jarvis.service import (
         TurnAlreadyInProgress,
         begin_turn,

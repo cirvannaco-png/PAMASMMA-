@@ -252,10 +252,30 @@ export const cognitive = {
     directive: string,
     reason: string,
   ) =>
-    apiFetch<{ status: string; system_id: string }>("/cognitive/override", {
+    apiFetch<{ status: string; override_id: string; system_id: string }>("/cognitive/override", {
       method: "POST",
       body: JSON.stringify({ system_id, directive, reason }),
     }),
+
+  listOverrides: (state: "pending" | "approved" | "rejected" = "pending") =>
+    apiFetch<{
+      entries: Array<{
+        id: string;
+        system_id: string;
+        directive: string;
+        reason: string | null;
+        status: "pending" | "approved" | "rejected";
+        created_at?: string;
+        applied_at?: string | null;
+      }>;
+      count: number;
+    }>(`/cognitive/overrides?state=${state}`),
+
+  approveOverride: (overrideId: string) =>
+    apiFetch<{ status: string; override_id: string }>(
+      `/cognitive/overrides/${encodeURIComponent(overrideId)}/approve`,
+      { method: "POST" },
+    ),
 };
 
 export interface KnowledgeSource {
