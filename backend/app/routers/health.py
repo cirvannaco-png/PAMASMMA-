@@ -20,6 +20,8 @@ async def _dependency_status() -> dict:
             "redis": False,
             "persistence": "memory",
             "intelligence": settings.model_provider,
+            "gemini_key_configured": bool(settings.gemini_api_key) if settings.model_provider.lower() == "gemini" else None,
+            "cloud_sensitive_requests": settings.intelligence_cloud_for_sensitive,
             "embeddings": settings.embedding_provider,
             "version": settings.app_version,
         }
@@ -39,6 +41,8 @@ async def _dependency_status() -> dict:
         "redis": redis_ok,
         "persistence": "postgres",
         "intelligence": settings.model_provider,
+        "gemini_key_configured": bool(settings.gemini_api_key) if settings.model_provider.lower() == "gemini" else None,
+        "cloud_sensitive_requests": settings.intelligence_cloud_for_sensitive,
         "embeddings": settings.embedding_provider,
         "version": settings.app_version,
     }
@@ -48,11 +52,9 @@ async def _dependency_status() -> dict:
 async def health() -> dict:
     """Liveness endpoint."""
     data = await _dependency_status()
-    data["status"] = (
-        "healthy"
-        if not settings.is_persistent or (data["database"] and data["redis"])
-        else "degraded"
-    )
+    dependencies_ready = not settings.is_persistent or (data["database"] and data["redis"])
+    provider_ready = settings.model_provider.lower() != "gemini" or bool(settings.gemini_api_key)
+    data["status"] = "healthy" if dependencies_ready and provider_ready else "degraded"
     return data
 
 
@@ -60,7 +62,9 @@ async def health() -> dict:
 async def readiness(response: Response) -> dict:
     """Render readiness endpoint; returns 503 when durable dependencies are unavailable."""
     data = await _dependency_status()
-    ready = not settings.is_persistent or (data["database"] and data["redis"])
+    dependencies_ready = not settings.is_persistent or (data["database"] and data["redis"])
+    provider_ready = settings.model_provider.lower() != "gemini" or bool(settings.gemini_api_key)
+    ready = dependencies_ready and provider_ready
     if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         data["status"] = "not_ready"
