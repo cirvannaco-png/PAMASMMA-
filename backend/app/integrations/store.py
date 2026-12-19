@@ -222,15 +222,8 @@ def validate_mcp_endpoint(endpoint: str) -> str:
     ):
         raise ValueError("Private, loopback, link-local and reserved IP destinations are not permitted.")
 
-    allowed = {
-        item.strip().lower().rstrip(".")
-        for item in settings.mcp_allowed_hosts
-        if item.strip()
-    }
-    if settings.is_production and not allowed:
-        raise ValueError("MCP connections are disabled in production until MCP_ALLOWED_HOSTS is configured.")
-    if allowed and host not in allowed:
-        raise ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
+    # Public MCP endpoints are owner-registered dynamically. Egress safety is
+    # enforced against DNS-resolved addresses on every outbound request below.
     return host
 
 
@@ -409,6 +402,37 @@ async def update_mcp_oauth_status(
         await session.commit()
         if cast(CursorResult[Any], result).rowcount != 1:
             raise ValueError("OAuth MCP connector not found or disabled.")
+
+
+async def set_mcp_connector_enabled(
+    user_id: str,
+    connector_id: str,
+    enabled: bool,
+) -> bool:
+    """Enable or disable a connector only for its owning user."""
+    assert AsyncSessionLocal is not None
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            text(
+                """
+                UPDATE pamasmma_mcp_connectors
+                SET enabled=:enabled,
+                    auth_status=CASE
+                        WHEN :enabled THEN auth_status
+                        ELSE 'disconnected'
+                    END,
+                    oauth_tokens_enc=CASE
+                        WHEN :enabled THEN oauth_tokens_enc
+                        ELSE NULL
+                    END,
+                    updated_at=now()
+                WHERE id=:id AND user_id=:user_id
+                """
+            ),
+            {"enabled": enabled, "id": connector_id, "user_id": user_id},
+        )
+        await session.commit()
+    return cast(CursorResult[Any], result).rowcount == 1
 
 
 async def delete_mcp_connector(user_id: str, connector_id: str) -> bool:
