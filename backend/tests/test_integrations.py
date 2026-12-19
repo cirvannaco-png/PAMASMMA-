@@ -112,19 +112,33 @@ def test_mcp_endpoint_rejects_noncanonical_ipv4_literals(endpoint):
         validate_mcp_endpoint(endpoint)
 
 
-def test_mcp_endpoint_requires_exact_host_allowlist_in_production(monkeypatch):
-    monkeypatch.setattr(integration_settings, "app_env", "production")
-    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", ["mcp.example.com"])
-    assert validate_mcp_endpoint("https://mcp.example.com/mcp") == "mcp.example.com"
-    with pytest.raises(ValueError, match="not in MCP_ALLOWED_HOSTS"):
-        validate_mcp_endpoint("https://other.example.com/mcp")
-
-
-def test_mcp_production_connections_fail_closed_without_allowlist(monkeypatch):
+def test_mcp_accepts_any_public_registered_host_in_production(monkeypatch):
     monkeypatch.setattr(integration_settings, "app_env", "production")
     monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
-    with pytest.raises(ValueError, match="MCP_ALLOWED_HOSTS"):
-        validate_mcp_endpoint("https://mcp.example.com/mcp")
+    assert validate_mcp_endpoint("https://new-provider.example/mcp") == "new-provider.example"
+
+
+@pytest.mark.asyncio
+async def test_mcp_dns_validation_rejects_private_resolution(monkeypatch):
+    import app.integrations.mcp as broker
+
+    async def private_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("10.0.0.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", private_resolution)
+    with pytest.raises(ValueError, match="private"):
+        await broker._validate_public_mcp_url("https://mcp.example.com/mcp")
+
+
+@pytest.mark.asyncio
+async def test_mcp_dns_validation_accepts_public_resolution(monkeypatch):
+    import app.integrations.mcp as broker
+
+    async def public_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", public_resolution)
+    await broker._validate_public_mcp_url("https://mcp.example.com/mcp")
 
 
 def test_mcp_oauth_contract_accepts_pre_registered_public_client():
