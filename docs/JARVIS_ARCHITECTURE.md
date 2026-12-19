@@ -24,7 +24,7 @@ Existing foundations documented or present in source:
 - FastAPI backend and Next.js frontend.
 - Authenticated cognitive invocation at `POST /api/v1/cognitive/invoke`.
 - CognitiveEngine lifecycle: context assembly, memory and knowledge retrieval, belief resolution, world-model hydration, planning, specialist routing, provider selection, critic/evidence verification, metacognitive governance, confidence, decision persistence.
-- ProviderRouter with deterministic kernel fallback and optional OpenAI-compatible / Anthropic adapters.
+- ProviderRouter uses the configured primary provider (Gemini in production) and fails closed on Gemini initialization or generation errors; the deterministic kernel remains an explicit local mode and fallback only for other configured providers.
 - Ten governed systems S1–S10, including S9 Voice & Presence.
 - PostgreSQL/Alembic persistence, Redis-compatible runtime state, PostgreSQL event bus, user-scoped SSE.
 - Existing integrations boundary for Google Workspace and governed MCP connectors.
