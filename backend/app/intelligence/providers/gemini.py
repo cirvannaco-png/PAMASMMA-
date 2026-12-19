@@ -11,9 +11,14 @@ class GeminiProvider:
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         settings = get_settings()
-        if not settings.gemini_api_key:
+        api_key = (
+            settings.gemini_api_key.get_secret_value().strip()
+            if settings.gemini_api_key
+            else ""
+        )
+        if not api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured.")
-        self.api_key = settings.gemini_api_key.get_secret_value()
+        self.api_key = api_key
         self.model = settings.gemini_model
         self.timeout = settings.gemini_timeout_seconds
         self._client = client
