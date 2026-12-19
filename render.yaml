@@ -54,7 +54,11 @@ services:
       - key: SCHEDULER_ENABLED
         value: "false"
       - key: MODEL_PROVIDER
-        value: kernel
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: INTELLIGENCE_CLOUD_FOR_SENSITIVE
+        value: "true"
       - key: EMBEDDING_PROVIDER
         value: local
       - key: WEBAUTHN_RP_ID
@@ -178,7 +182,14 @@ services:
       - key: SCHEDULER_ENABLED
         value: "true"
       - key: MODEL_PROVIDER
-        value: kernel
+        value: gemini
+      - key: GEMINI_API_KEY
+        fromService:
+          name: pamasmma-api
+          type: web
+          envVarKey: GEMINI_API_KEY
+      - key: INTELLIGENCE_CLOUD_FOR_SENSITIVE
+        value: "true"
       - key: EMBEDDING_PROVIDER
         value: local
       - key: SOCIAL_META_CLIENT_ID
