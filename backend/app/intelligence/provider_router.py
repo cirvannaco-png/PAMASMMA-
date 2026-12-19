@@ -1,6 +1,6 @@
 """Task-aware model provider routing with deterministic failover."""
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.config import get_settings
