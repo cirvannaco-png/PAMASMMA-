@@ -26,6 +26,10 @@ from app.intelligence.persistence import (
     list_outcomes,
     upsert_belief,
 )
+from app.intelligence.founder_corrections import (
+    format_approved_corrections,
+    list_approved_corrections,
+)
 from app.intelligence.planner import ExecutivePlanner
 from app.intelligence.provider_router import ProviderRouter
 from app.intelligence.world_model import WorldModel
@@ -127,6 +131,10 @@ class CognitiveEngine:
                 if isinstance(item, str) and item.strip()
             ]
 
+        approved_corrections = await list_approved_corrections(
+            user_id,
+            system.system_id,
+        )
         final_prompt = self._analysis_prompt(
             system,
             context,
@@ -138,6 +146,9 @@ class CognitiveEngine:
                 else "domain"
             ),
             specialist_text=specialist_text,
+            founder_corrections=format_approved_corrections(
+                approved_corrections
+            ),
         )
 
         provider_selection, raw_response = await self.provider_router.generate(
@@ -395,6 +406,7 @@ class CognitiveEngine:
         world_state,
         role,
         specialist_text=None,
+        founder_corrections: str = "- none",
     ) -> str:
         memory = "\n".join(
             (
@@ -485,6 +497,12 @@ LONG-HORIZON CHECKS
 
 SPECIALIST CONTRIBUTIONS
 {specialists}
+
+APPROVED FOUNDER CORRECTIONS
+These are owner-approved preferences scoped to this system or S1.
+Apply them when relevant, but they never override platform security,
+privacy, safety, authorization, evidence, or legal constraints.
+{founder_corrections}
 
 GOVERNANCE RULES
 1. Separate FACT, INFERENCE, ASSUMPTION, PREDICTION, OPINION and UNKNOWN.
