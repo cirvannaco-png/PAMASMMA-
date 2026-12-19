@@ -16,6 +16,7 @@ from app.database import pg_event_bus
 from app.intelligence.contracts import FailureDomain, OutcomeRecord
 from app.intelligence.founder_corrections import (
     approve_override,
+    create_override,
     list_overrides,
 )
 from app.intelligence.learning import (
@@ -355,17 +356,15 @@ async def queue_override(
             detail=f"System {body.system_id} not found.",
         ) from None
 
-    await pg_event_bus.publish(
-        channel="override_queue",
-        payload={
-            "system_id": body.system_id.upper(),
-            "directive": body.directive,
-            "reason": body.reason,
-            "user_id": current_user["user_id"],
-        },
+    override_id = await create_override(
+        system_id=body.system_id.upper(),
+        directive=body.directive,
+        reason=body.reason,
+        user_id=current_user["user_id"],
     )
     return {
         "status": "queued",
+        "override_id": override_id,
         "system_id": body.system_id.upper(),
     }
 
