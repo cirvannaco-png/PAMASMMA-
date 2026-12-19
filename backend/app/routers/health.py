@@ -25,7 +25,7 @@ async def _dependency_status() -> dict:
             "redis": False,
             "persistence": "memory",
             "intelligence": settings.model_provider,
-            "gemini_key_configured": bool(_gemini_key_configured()) if settings.model_provider.lower() == "gemini" else None,
+            "gemini_key_configured": _gemini_key_configured() if settings.model_provider.lower() == "gemini" else None,
             "cloud_sensitive_requests": settings.intelligence_cloud_for_sensitive,
             "embeddings": settings.embedding_provider,
             "version": settings.app_version,
@@ -58,7 +58,7 @@ async def health() -> dict:
     """Liveness endpoint."""
     data = await _dependency_status()
     dependencies_ready = not settings.is_persistent or (data["database"] and data["redis"])
-    provider_ready = settings.model_provider.lower() != "gemini" or bool(settings.gemini_api_key)
+    provider_ready = settings.model_provider.lower() != "gemini" or _gemini_key_configured()
     data["status"] = "healthy" if dependencies_ready and provider_ready else "degraded"
     return data
 
