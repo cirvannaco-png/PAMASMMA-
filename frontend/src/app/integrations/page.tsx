@@ -279,6 +279,18 @@ export default function IntegrationsPage() {
                     >
                       Check connection
                     </button>
+                    {connectorAuthMode === "oauth" && authStatus === "connected" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!window.confirm(`Disconnect ${String(item.name)} and clear PAMASMMA's saved OAuth tokens?`)) return;
+                          void integrations.mcpOAuthDisconnect(connectorId).then(() => load()).then(() => toast.success("OAuth tokens disconnected and cleared. Revoke PAMASMMA's access in the provider account settings as well.")).catch((error) => toast.error(error instanceof Error ? error.message : "Could not disconnect OAuth."));
+                        }}
+                        style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #543939", background: "#211010", color: "#F0B4B4", cursor: "pointer", fontSize: 11 }}
+                      >
+                        Disconnect OAuth
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
