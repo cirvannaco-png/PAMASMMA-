@@ -78,7 +78,7 @@ Configure `MCP_OAUTH_REDIRECT_URI` to the exact public callback URL registered/a
 
 ### Outbound MCP endpoint controls
 
-MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. **Production also requires a non-empty exact-host allowlist in `MCP_ALLOWED_HOSTS`.** Only add hosts that operators have reviewed. This is a deliberate production gate; leave an unknown endpoint disconnected rather than weakening egress restrictions. The same host validation is applied to each request made through the MCP SDK HTTP client, including OAuth metadata discovery and token exchange. OAuth connectors must allowlist the MCP host and any separate, reviewed authorization-server/token hosts advertised during discovery; unlisted destinations are rejected.
+MCP registration is owner-scoped and accepts any compatible public Streamable HTTP MCP endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, blocks localhost/internal hostnames, and resolves every MCP/OAuth request destination to reject private, loopback, link-local, multicast, reserved, or otherwise non-global addresses. Redirects are disabled on MCP HTTP clients; authorization URLs and OAuth metadata/token destinations are validated independently. This removes the fixed provider-host list without allowing private-network destinations. The `MCP_ALLOWED_HOSTS` setting remains for backwards-compatible deployments but is no longer a required exact-host gate.
 
 MCP tool invocation is fail-closed: every remote tool requires explicit confirmation. The server-provided `readOnlyHint`, `destructiveHint` and `openWorldHint` fields may inform display/risk context but never bypass approval, because remote annotations are untrusted.
 
@@ -111,7 +111,7 @@ When adding an OAuth connector, PAMASMMA accepts a pre-registered `oauth_client_
 
 ### Production allowlist
 
-Configure only the hosts PAMASMMA will actually use in `MCP_ALLOWED_HOSTS`. The example file includes a starter list as a comment; copy only approved hosts into the deployment secret/environment variable. Every MCP registration and every tool request re-validates the HTTPS URL against the exact host allowlist. Redirects are disabled on MCP HTTP clients. Production registration remains disabled when the allowlist is empty.
+Owners can register new public MCP endpoints directly from Integrations. Each connector is isolated to its authenticated owner, credentials are encrypted at rest, and enable/disable/disconnect/delete controls are scoped to that owner. Disabling clears stored OAuth tokens; deleting removes the connector and its local credentials. OAuth disconnect clears PAMASMMA's local tokens, but the owner must also revoke the remote grant in the provider's account-security settings where supported. Every tool invocation requires explicit confirmation and creates an audit record.
 
 ### Operational status
 
