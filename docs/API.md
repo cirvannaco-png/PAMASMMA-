@@ -125,7 +125,15 @@ Query:
 
 ### POST /cognitive/override
 
-Queues a behavioral override for governed processing.
+Queues a founder correction for explicit approval before it can influence future cognitive prompts. Requires the configured founder identity.
+
+### GET /cognitive/overrides?state=pending
+
+Lists up to 50 founder corrections in the requested state (`pending`, `approved`, or `rejected`). Founder-only.
+
+### POST /cognitive/overrides/{override_id}/approve
+
+Approves one pending correction belonging to the authenticated founder. Approved corrections are applied to future prompts for their target system (and S1-wide corrections) and never override security, privacy, safety, authorization, evidence, or legal constraints. Founder-only.
 
 ## Realtime events
 
