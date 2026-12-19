@@ -177,7 +177,7 @@ async def _resolve_public_mcp_target(url: str) -> tuple[str, str]:
         )
     except OSError as exc:
         raise ValueError("MCP endpoint DNS resolution failed.") from exc
-    addresses = list(dict.fromkeys(record[4][0] for record in records))
+    addresses = list(dict.fromkeys(str(record[4][0]) for record in records))
     if not addresses:
         raise ValueError("MCP endpoint did not resolve to a public address.")
     for value in addresses:
