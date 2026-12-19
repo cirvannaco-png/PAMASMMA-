@@ -357,7 +357,7 @@ def test_media_provider_profiles_are_discoverable_and_keep_gemini_separate():
     assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
     assert runpod["remote_endpoints"][0]["endpoint"] == "https://mcp.runpod.io/"
     assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
-    assert "quota" in str(huggingface["reason"]).lower()
+    assert "quota" in str(huggingface["remote_endpoints"][0]["notes"]).lower()
     assert "approval" in str(runpod["reason"]).lower()
     assert all(item["connection_state"] == "discoverable" for item in (huggingface, runpod, comfy))
 
