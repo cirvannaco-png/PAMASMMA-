@@ -4,7 +4,7 @@
  * OverrideQueue: S7 behavioral override submission + history.
  */
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { cognitive } from "@/lib/api";
 import { SYSTEM_MAP } from "@/lib/constants";
 import { Card, Badge, SectionLabel, Button } from "@/components/ui";
@@ -99,7 +99,7 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const sys = SYSTEM_MAP[systemId];
 
-  const loadEntries = async () => {
+  const loadEntries = useCallback(async () => {
     try {
       const result = await cognitive.listOverrides("pending");
       setEntries(result.entries);
@@ -108,11 +108,11 @@ export function OverrideQueue({ systemId }: OverrideQueueProps) {
     } finally {
       setLoadingEntries(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadEntries();
-  }, []);
+  }, [loadEntries]);
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
