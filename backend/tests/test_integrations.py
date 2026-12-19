@@ -57,8 +57,8 @@ def test_mcp_catalog_profile_lookup():
 async def test_mcp_oauth_request_targets_accept_dynamic_public_hosts(monkeypatch):
     from types import SimpleNamespace
 
-    from app.integrations.mcp import _validate_mcp_request_target
     import app.integrations.mcp as broker
+    from app.integrations.mcp import _validate_mcp_request_target
 
     monkeypatch.setattr(integration_settings, "app_env", "production")
     monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
