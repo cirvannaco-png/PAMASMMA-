@@ -59,7 +59,9 @@ SECRET_KEY=<generated secret, at least 32 characters>
 PERSISTENCE_MODE=postgres
 DATABASE_URL=<PAMASMMA PostgreSQL connection string>
 REDIS_URL=<PAMASMMA Redis-compatible connection string>
-MODEL_PROVIDER=kernel
+MODEL_PROVIDER=gemini
+GEMINI_API_KEY=<Render secret>
+INTELLIGENCE_CLOUD_FOR_SENSITIVE=true
 EMBEDDING_PROVIDER=local
 SCHEDULER_ENABLED=true
 WEBAUTHN_RP_ID=<production web domain>
@@ -68,8 +70,7 @@ WEBAUTHN_ORIGIN=https://<production web domain>
 ALLOWED_ORIGINS=["https://<production web domain>"]
 ```
 
-Anthropic and OpenAI credentials are optional provider integrations. They are not
-required when the kernel and local embeddings are selected.
+Gemini is the configured production model provider. Set GEMINI_API_KEY as a Render secret on the API and make it available to the worker if the worker runs model-backed jobs. INTELLIGENCE_CLOUD_FOR_SENSITIVE=true explicitly permits sensitive requests to be sent to Gemini; when false, the privacy policy routes those requests to the local kernel instead. Gemini initialization or generation errors fail closed and are not silently replaced by kernel output.
 
 ### Ephemeral validation
 
