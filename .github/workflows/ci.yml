@@ -246,21 +246,49 @@ jobs:
             exit 1
           fi
           echo 'Frontend responds; CORS admits only the configured staging origin.'
-      - name: Verify founder enrollment endpoint rejects an invalid credential
+      - name: Verify founder enrollment credential and closed-setup behavior
         env:
           API_BASE: https://pamasmma-api-staging.onrender.com
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 24); do
-            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 -o /tmp/auth-response.json -w '%{http_code}' -X POST "$API_BASE/api/v1/auth/totp/setup" -H 'Content-Type: application/json' -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' --data '{"user_id":"kelson-mwangi-cirvanna","username":"kelson@cirvanna.co"}')
-            if [ "$code" = '401' ]; then
-              echo 'Founder enrollment endpoint rejects an invalid token (HTTP 401).'
+          user_id='kelson-mwangi-cirvanna'
+          username='kelson@cirvanna.co'
+
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+            "$API_BASE/api/v1/auth/status?user_id=$user_id" \
+            -o /tmp/auth-status.json
+          expected_code=$(python - <<'PY'
+          import json
+          with open('/tmp/auth-status.json', encoding='utf-8') as f:
+              status = json.load(f)
+          assert isinstance(status.get('setup_required'), bool), status
+          # Once first-founder enrollment is complete, the setup endpoint must
+          # remain closed with 409. While setup is open, an invalid credential
+          # must be rejected with 401.
+          print('401' if status['setup_required'] else '409')
+          PY
+          )
+
+          for attempt in $(seq 1 4); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -o /tmp/auth-response.json -w '%{http_code}' \
+              -X POST "$API_BASE/api/v1/auth/totp/setup" \
+              -H 'Content-Type: application/json' \
+              -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' \
+              --data "{\\"user_id\\":\\"$user_id\\",\\"username\\":\\"$username\\"}")
+            if [ "$code" = "$expected_code" ]; then
+              echo "Founder enrollment lifecycle enforced (HTTP $code; setup_required determined expected status)."
               exit 0
             fi
-            echo "Waiting for the updated staging API; got HTTP $code (attempt $attempt/24)." >&2
-            sleep 5
+            if [ "$code" != '429' ]; then
+              echo "Expected HTTP $expected_code, got HTTP $code." >&2
+              cat /tmp/auth-response.json >&2
+              exit 1
+            fi
+            echo "Auth rate limit active; retrying after 20 seconds (attempt $attempt/4)." >&2
+            sleep 20
           done
-          echo "Updated staging API did not return HTTP 401 for invalid enrollment credentials." >&2
+          echo "Auth endpoint remained rate-limited; staging credential check could not complete." >&2
           exit 1
 
   docker:
