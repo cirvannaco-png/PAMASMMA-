@@ -291,7 +291,7 @@ Core settings include:
 | `WEBAUTHN_ORIGIN` | WebAuthn browser origin |
 | `ALLOWED_ORIGINS` | CORS allow-list |
 | `NEXT_PUBLIC_API_URL` | Frontend API base URL |
-| `MCP_ALLOWED_HOSTS` | Exact-host allowlist for outbound MCP endpoints; required for production MCP use |
+| `MCP_ALLOWED_HOSTS` | Legacy compatibility setting; public MCP endpoints are owner-registered and DNS-validated dynamically |
 | `MCP_OAUTH_REDIRECT_URI` | Public HTTPS callback for MCP OAuth authorization codes |
 | `MCP_OAUTH_FLOW_TIMEOUT_SECONDS` | Maximum time allowed for an MCP OAuth authorization flow |
 
