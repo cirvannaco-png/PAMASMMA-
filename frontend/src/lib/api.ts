@@ -252,7 +252,7 @@ export const cognitive = {
     directive: string,
     reason: string,
   ) =>
-    apiFetch<{ status: string; system_id: string }>("/cognitive/override", {
+    apiFetch<{ status: string; override_id: string; system_id: string }>("/cognitive/override", {
       method: "POST",
       body: JSON.stringify({ system_id, directive, reason }),
     }),
