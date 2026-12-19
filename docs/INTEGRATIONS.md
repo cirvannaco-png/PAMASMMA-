@@ -80,12 +80,12 @@ Configure `MCP_OAUTH_REDIRECT_URI` to the exact public callback URL registered/a
 
 MCP registration is owner-scoped and accepts any compatible public Streamable HTTP MCP endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, blocks localhost/internal hostnames, and resolves every MCP/OAuth request destination, then pins each HTTP connection to the validated IP while preserving TLS hostname verification. Private, loopback, link-local, multicast, reserved, or otherwise non-global addresses are rejected. Redirects are disabled on MCP HTTP clients; authorization URLs and OAuth metadata/token destinations are validated independently. This removes the fixed provider-host list without allowing private-network destinations. The `MCP_ALLOWED_HOSTS` setting remains for backwards-compatible deployments but is no longer a required exact-host gate.
 
-MCP tool invocation is fail-closed: every remote tool requires explicit confirmation. The server-provided `readOnlyHint`, `destructiveHint` and `openWorldHint` fields may inform display/risk context but never bypass approval, because remote annotations are untrusted.
+MCP tool invocation is fail-closed: every remote tool requires explicit confirmation. The server-provided `readOnlyHint`, `destructiveHint` and `openWorldHint` fields may inform display/risk context but never bypass approval, because remote annotations are untrusted. Disconnect/revoke clears PAMASMMA's stored OAuth tokens; deleting a connector removes its local encrypted credentials and configuration. This does not guarantee that the remote provider has revoked its own grant: owners must also revoke the grant in that provider's account when supported.
 
 
 ## Provider endpoint profiles
 
-The Integrations page exposes an explicit **Configure** action for known Streamable HTTP endpoints. Selecting an endpoint only pre-fills the connection form; it does not connect or authorize it. The operator must confirm the hostname allowlist, select the appropriate auth mode, provide registered OAuth credentials when required, add the connector, and then explicitly start authorization.
+The Integrations page exposes an explicit **Configure** action for known Streamable HTTP endpoints. Selecting an endpoint only pre-fills the connection form; it does not connect or authorize it. The owner can register any compatible public HTTPS Streamable HTTP endpoint; no fixed hostname allowlist is required. PAMASMMA resolves the endpoint and each OAuth destination, rejects non-global/private addresses, pins outbound connections to the validated IP while preserving TLS hostname verification, and refuses redirects. The owner selects the auth mode, provides registered OAuth credentials when required, adds the connector, and explicitly starts authorization.
 
 | Service | Remote endpoint profile | Auth / prerequisites |
 |---|---|---|
