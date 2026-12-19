@@ -2,7 +2,7 @@ name: PAMASMMA CI
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/hf-runpod-comfy-media-providers]
   pull_request:
     branches: [main]
 
