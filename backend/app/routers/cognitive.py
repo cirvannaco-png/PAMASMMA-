@@ -18,6 +18,10 @@ from app.intelligence.learning import (
     estimate_prediction_error,
     infer_failure_domain,
 )
+from app.intelligence.founder_corrections import (
+    approve_override,
+    list_overrides,
+)
 from app.intelligence.persistence import (
     create_outcome,
     get_decision,
@@ -25,6 +29,7 @@ from app.intelligence.persistence import (
     list_outcomes,
 )
 from app.services.action_log import list_action_log
+from app.config import get_settings
 from app.systems import SYSTEM_METADATA, get_system
 
 router = APIRouter(prefix="/cognitive", tags=["Cognitive Systems"])
@@ -340,6 +345,8 @@ async def queue_override(
     body: OverrideRequest,
     current_user: CurrentUser,
 ) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
     try:
         get_system(body.system_id)
     except KeyError:
@@ -361,3 +368,31 @@ async def queue_override(
         "status": "queued",
         "system_id": body.system_id.upper(),
     }
+
+
+
+@router.get("/overrides")
+async def get_founder_overrides(
+    current_user: CurrentUser,
+    state: str = Query(default="pending", pattern="^(pending|approved|rejected)$"),
+) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
+    entries = await list_overrides(current_user["user_id"], state)
+    return {"entries": entries, "count": len(entries)}
+
+
+@router.post("/overrides/{override_id}/approve")
+async def approve_founder_override(
+    override_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    if current_user["user_id"] != get_settings().founder_user_id:
+        raise HTTPException(status_code=403, detail="Founder access required.")
+    approved = await approve_override(override_id, current_user["user_id"])
+    if not approved:
+        raise HTTPException(
+            status_code=404,
+            detail="Pending correction not found for this founder.",
+        )
+    return {"status": "approved", "override_id": override_id}
