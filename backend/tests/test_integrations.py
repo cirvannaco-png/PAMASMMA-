@@ -54,23 +54,27 @@ def test_mcp_catalog_profile_lookup():
 
 
 @pytest.mark.asyncio
-async def test_mcp_oauth_request_targets_obey_production_allowlist(monkeypatch):
+async def test_mcp_oauth_request_targets_accept_dynamic_public_hosts(monkeypatch):
     from types import SimpleNamespace
 
     from app.integrations.mcp import _validate_mcp_request_target
+    import app.integrations.mcp as broker
 
     monkeypatch.setattr(integration_settings, "app_env", "production")
-    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", ["mcp.example.com"])
+    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
 
+    async def public_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", public_resolution)
     await _validate_mcp_request_target(
         SimpleNamespace(url="https://mcp.example.com/mcp")
     )
-    with pytest.raises(ValueError, match="not in MCP_ALLOWED_HOSTS"):
-        await _validate_mcp_request_target(
-            SimpleNamespace(
-                url="https://unapproved.example/.well-known/oauth-authorization-server"
-            )
+    await _validate_mcp_request_target(
+        SimpleNamespace(
+            url="https://unapproved.example/.well-known/oauth-authorization-server"
         )
+    )
 
 
 def test_mcp_confirmation_does_not_trust_remote_annotations():
