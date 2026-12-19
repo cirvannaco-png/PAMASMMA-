@@ -343,3 +343,26 @@ async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkey
     assert result["audit_id"] == "started-audit"
     assert result["audit_status"] == "recorded"
     assert finish_audit.await_args.kwargs["status"] == "succeeded"
+
+
+
+def test_media_provider_profiles_are_discoverable_and_keep_gemini_separate():
+    huggingface = get_mcp_connection_profile("huggingface")
+    runpod = get_mcp_connection_profile("runpod")
+    comfy = get_mcp_connection_profile("comfy-cloud")
+
+    assert huggingface is not None
+    assert runpod is not None
+    assert comfy is not None
+    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
+    assert runpod["remote_endpoints"][0]["endpoint"] == "https://mcp.runpod.io/"
+    assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
+    assert "quota" in str(huggingface["reason"]).lower()
+    assert "approval" in str(runpod["reason"]).lower()
+    assert all(item["connection_state"] == "discoverable" for item in (huggingface, runpod, comfy))
+
+
+def test_media_provider_profiles_are_available_for_creator_role():
+    entries = recommended_mcp_connections(role="content-creation")
+    ids = {entry["id"] for entry in entries}
+    assert {"huggingface", "runpod", "comfy-cloud"} <= ids
