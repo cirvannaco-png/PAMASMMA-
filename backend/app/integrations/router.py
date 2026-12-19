@@ -372,7 +372,7 @@ async def mcp_health_check(
 async def mcp_set_enabled(
     connector_id: str,
     enabled: bool = Query(...),
-    current_user: CurrentUser = None,
+    current_user: CurrentUser,
 ) -> dict:
     updated = await set_mcp_connector_enabled(
         current_user["user_id"], connector_id, enabled
