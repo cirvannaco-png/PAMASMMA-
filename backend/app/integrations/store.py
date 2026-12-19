@@ -418,8 +418,9 @@ async def set_mcp_connector_enabled(
                 UPDATE pamasmma_mcp_connectors
                 SET enabled=:enabled,
                     auth_status=CASE
-                        WHEN :enabled THEN auth_status
-                        ELSE 'disconnected'
+                        WHEN NOT :enabled THEN 'disconnected'
+                        WHEN auth_mode='bearer' THEN 'configured'
+                        ELSE auth_status
                     END,
                     oauth_tokens_enc=CASE
                         WHEN :enabled THEN oauth_tokens_enc
