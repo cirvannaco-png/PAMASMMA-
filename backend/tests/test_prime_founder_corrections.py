@@ -1,4 +1,9 @@
 """Tests for PRIME-compatible founder correction governance."""
+from types import SimpleNamespace
+
+import pytest
+
+import app.intelligence.founder_corrections as corrections
 from app.intelligence.founder_corrections import format_approved_corrections
 
 
@@ -25,3 +30,41 @@ def test_correction_count_and_directive_length_are_bounded():
     rendered = format_approved_corrections(corrections)
     assert rendered.count("\n") == 9
     assert len(rendered.split("] ", 1)[1]) == 1000
+
+
+
+@pytest.mark.asyncio
+async def test_pending_correction_only_applies_after_founder_approval(monkeypatch):
+    monkeypatch.setattr(
+        corrections,
+        "get_settings",
+        lambda: SimpleNamespace(is_persistent=False),
+    )
+    monkeypatch.setattr(
+        corrections.memory_store,
+        "overrides",
+        [
+            {
+                "id": "correction-1",
+                "user_id": "founder",
+                "system_id": "S2",
+                "directive": "Use measurable campaign targets.",
+                "status": "pending",
+            },
+            {
+                "id": "correction-2",
+                "user_id": "another-user",
+                "system_id": "S2",
+                "directive": "Do not leak across users.",
+                "status": "approved",
+            },
+        ],
+    )
+
+    assert await corrections.list_approved_corrections("founder", "S2") == []
+    assert await corrections.approve_override("correction-1", "another-user") is False
+    assert await corrections.approve_override("correction-1", "founder") is True
+
+    approved = await corrections.list_approved_corrections("founder", "S2")
+    assert len(approved) == 1
+    assert approved[0]["directive"] == "Use measurable campaign targets."
