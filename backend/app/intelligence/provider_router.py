@@ -62,10 +62,14 @@ class ProviderRouter:
                     self._instantiate(candidate),
                 )
             except Exception as exc:
-                log.warning(
-                    "Configured model provider initialization failed; trying fallback",
+                log.error(
+                    "Configured model provider initialization failed",
                     extra={"provider": candidate, "error_type": type(exc).__name__},
                 )
+                if candidate == configured == "gemini":
+                    raise RuntimeError(
+                        "Configured Gemini provider could not initialize; fallback is disabled."
+                    ) from exc
                 continue
 
         return ProviderSelection(
@@ -105,6 +109,10 @@ class ProviderRouter:
                     "fallback_provider": "kernel",
                 },
             )
+            if selection.name == "gemini":
+                raise RuntimeError(
+                    "Gemini generation failed; fallback is disabled for the configured Gemini provider."
+                ) from exc
             fallback = ProviderSelection(
                 "kernel",
                 KernelProvider(),
