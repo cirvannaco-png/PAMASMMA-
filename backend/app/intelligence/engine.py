@@ -20,15 +20,15 @@ from app.intelligence.critic import CognitiveCritic
 from app.intelligence.evidence import EvidenceGate
 from app.intelligence.hypotheses import HypothesisEngine
 from app.intelligence.metacognition import MetacognitiveGovernor
+from app.intelligence.founder_corrections import (
+    format_approved_corrections,
+    list_approved_corrections,
+)
 from app.intelligence.persistence import (
     create_decision,
     list_beliefs,
     list_outcomes,
     upsert_belief,
-)
-from app.intelligence.founder_corrections import (
-    format_approved_corrections,
-    list_approved_corrections,
 )
 from app.intelligence.planner import ExecutivePlanner
 from app.intelligence.provider_router import ProviderRouter
