@@ -218,7 +218,7 @@ class Settings(BaseSettings):
             raise ValueError("OPENAI_API_KEY is required when EMBEDDING_PROVIDER=openai.")
         if self.model_provider == "anthropic" and not self.anthropic_api_key:
             raise ValueError("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic.")
-        if self.model_provider == "gemini" and not self.gemini_api_key:
+        if self.model_provider == "gemini" and not (self.gemini_api_key and self.gemini_api_key.get_secret_value().strip()):
             raise ValueError("GEMINI_API_KEY is required when MODEL_PROVIDER=gemini.")
         if self.model_provider == "openai-compatible" and not self.model_api_base_url:
             raise ValueError("MODEL_API_BASE_URL is required for openai-compatible provider.")
