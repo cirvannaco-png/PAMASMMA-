@@ -61,6 +61,7 @@ DATABASE_URL=<PAMASMMA PostgreSQL connection string>
 REDIS_URL=<PAMASMMA Redis-compatible connection string>
 MODEL_PROVIDER=gemini
 GEMINI_API_KEY=<Render secret>
+GEMINI_MODEL=gemini-3.5-flash-lite
 INTELLIGENCE_CLOUD_FOR_SENSITIVE=true
 EMBEDDING_PROVIDER=local
 SCHEDULER_ENABLED=true
