@@ -107,3 +107,18 @@ def test_settings_reject_blank_gemini_key():
             model_provider="gemini",
             gemini_api_key=SecretStr("   "),
         )
+
+
+
+def test_default_gemini_model_uses_current_supported_model():
+    from app.config import Settings as AppSettings
+
+    settings = AppSettings(
+        _env_file=None,
+        app_env="test",
+        persistence_mode="memory",
+        secret_key="s" * 40,
+        model_provider="kernel",
+    )
+
+    assert settings.gemini_model == "gemini-3.5-flash-lite"
