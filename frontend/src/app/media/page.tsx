@@ -82,12 +82,16 @@ export default function MediaStudioPage() {
       return;
     }
     const preview = JSON.stringify(parsed, null, 2);
+    if (preview.length > 1600) {
+      toast.error("Arguments exceed the 1,600-character approval preview limit. Reduce them so every submitted value can be reviewed before execution.");
+      return;
+    }
     const isComfyCloud = selectedId === "comfy-cloud" || /comfy/i.test(String(selectedConnector?.name ?? ""));
     const costDisclosure = isComfyCloud
       ? "Comfy Cloud generation may consume paid credits. Continue only if you explicitly approve this one potentially billable operation; cancel if the provider does not show an acceptable credit impact."
       : "Hugging Face inference consumes the connected account's shared provider quota; availability and limits are not guaranteed.";
     if (!window.confirm(
-      `Approve this external media operation?\n\nProvider: ${String(selectedConnector?.name ?? "MCP")}\nTool: ${selectedTool}\n\nArguments:\n${preview.slice(0, 1600)}\n\nThis sends your prompt or media references to the selected provider. ${costDisclosure} RunPod infrastructure provisioning is not available from this page.`,
+      `Approve this external media operation?\n\nProvider: ${String(selectedConnector?.name ?? "MCP")}\nTool: ${selectedTool}\n\nArguments:\n${preview}\n\nThis sends your prompt or media references to the selected provider. ${costDisclosure} RunPod infrastructure provisioning is not available from this page.`,
     )) return;
     setBusy(true);
     setResult(null);
