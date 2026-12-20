@@ -54,6 +54,26 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "reason": "Extends PAMASMMA beyond its native Gmail + Drive integration into calendar and broader Workspace workflows.",
     },
     {
+        "id": "buffer",
+        "remote_endpoints": [
+            {
+                "label": "Buffer MCP",
+                "endpoint": "https://mcp.buffer.com/mcp",
+                "auth_mode": "oauth",
+                "notes": "Official Buffer remote MCP. OAuth uses dynamic client registration; no API key is needed for the standard flow. The connection reaches all organizations/channels in the authorizing Buffer account. Keep explicit approval for publishing, scheduling, editing and deletion.",
+            }
+        ],
+        "name": "Buffer",
+        "verified_source": "official Buffer developer documentation",
+        "priority": "core",
+        "roles": ["marketing", "social-media", "content-creation"],
+        "capabilities": ["channels", "queue", "drafts", "publishing", "media", "ideas", "analytics"],
+        "auth": ["oauth"],
+        "risk": "critical",
+        "connection_state": "discoverable",
+        "reason": "Official Buffer MCP for managing drafts, queue, publishing and analytics across channels already connected to Buffer.",
+    },
+    {
         "id": "notion",
         "remote_endpoints": [{"label": "Notion MCP", "endpoint": "https://mcp.notion.com/mcp", "auth_mode": "oauth", "notes": "Authorize the specific Notion workspace and pages needed."}],
         "name": "Notion",
