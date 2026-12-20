@@ -39,6 +39,20 @@ settings = get_settings()
 _OAUTH_KEY_PREFIX = "integration:mcp:oauth:"
 _oauth_tasks: dict[str, asyncio.Task[None]] = {}
 _SPEND_GATED_MCP_HOSTS = {"mcp.runpod.io"}
+_COMFY_CLOUD_HOSTS = {"cloud.comfy.org"}
+_COMFY_CLOUD_FREE_TOOLS = {
+    "search_templates",
+    "search_models",
+    "search_nodes",
+    "estimate_credits",
+    "get_usage_report",
+    "get_billing_activity",
+    "get_output",
+}
+
+
+def _comfy_cloud_tool_is_free(tool_name: str) -> bool:
+    return tool_name in _COMFY_CLOUD_FREE_TOOLS
 
 
 class InvalidMcpToolArguments(ValueError):
@@ -367,6 +381,23 @@ async def call_tool(
         raise PermissionError(
             "RunPod MCP tool execution is disabled until provider-specific "
             "spend approval, resource limits, and teardown verification are enforced server-side."
+        )
+
+    if endpoint_host in _COMFY_CLOUD_HOSTS and not _comfy_cloud_tool_is_free(tool_name):
+        await create_mcp_tool_audit(
+            user_id=user_id,
+            connector_id=str(connector["id"]),
+            connector_name=str(connector["name"]),
+            tool_name=tool_name,
+            arguments=arguments,
+            confirmation_required=True,
+            confirmed=confirmed,
+            status="blocked",
+        )
+        raise PermissionError(
+            "Comfy Cloud generation and workflow execution are disabled by the "
+            "server-side no-paid-use policy. Only free discovery and usage-inspection "
+            "tools are permitted."
         )
 
     http_client, transport = await _client(connector, user_id)
