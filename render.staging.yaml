@@ -14,6 +14,11 @@ services:
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health/ready
+    envVars:
+      # Supply the existing founder credential in Render's secret manager.
+      # Never commit the value to this repository.
+      - key: PAMASMMA_BOOTSTRAP_TOKEN
+        sync: false
 
   - type: web
     name: pamasmma-web-staging
