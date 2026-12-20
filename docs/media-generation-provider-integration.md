@@ -22,7 +22,7 @@
 ## Cost and safety gates
 
 - No Pod, GPU endpoint, volume, or paid Comfy Cloud workflow is provisioned by registering an MCP connector.
-- RunPod write/provisioning tools remain blocked until an explicit spend approval includes provider, resource, maximum hourly rate, maximum runtime and maximum total spend.
+- RunPod is not discoverable in PAMASMMA's provider catalogue. The backend also rejects every tool invocation to the official mcp.runpod.io host and records it as blocked. Do not re-enable it until a server-side spend-approval model enforces provider, resource type, maximum hourly rate, maximum runtime, maximum total spend, and teardown verification.
 - Hugging Face ZeroGPU is treated as quota-limited shared compute, not guaranteed capacity. The account owner must authenticate and select the Space(s); PAMASMMA cannot borrow another account's quota.
 - Default to local ComfyUI or free Hugging Face Spaces while validating the UI. Do not assume a Space is free, available, safe, or licensed for commercial use without checking its current model/Space card and terms.
 - Keep Click It and Look It as distinct user flows. No face identification, identity search, or inferred biometric identity.
@@ -30,7 +30,7 @@
 
 ## Current implementation status
 
-This branch adds discoverable provider profiles and a PAMASMMA-native Media Studio route at `/media`. The route lists owner-connected Hugging Face / Comfy Cloud / RunPod connectors, discovers provider tools, filters to media-related tools, displays the provider tool schema/description, and requires explicit confirmation before calling the selected MCP tool. It is a thin governed MCP client, not a clone or vendored copy of the upstream Open Generative AI studio.
+This branch adds discoverable Hugging Face and Comfy Cloud profiles and a PAMASMMA-native Media Studio route at `/media`. The route lists owner-connected Hugging Face / Comfy Cloud connectors, discovers provider tools, filters to media-related tools, displays the provider tool schema/description, and requires explicit confirmation before calling the selected MCP tool. RunPod is deliberately excluded from the catalogue and blocked server-side pending a dedicated spend-policy implementation. This is a thin governed MCP client, not a clone or vendored copy of the upstream Open Generative AI studio.
 
 The upstream Open Generative AI project is MIT-licensed, but its documented cloud generation path is Muapi-specific and its local inference path is packaged for the desktop app. It stores API keys in browser localStorage and uses Muapi upload/prediction APIs. PAMASMMA must not embed that client unchanged. A proper integration requires adapting its studio components to a PAMASMMA server-side provider adapter, removing Muapi-specific API-key and upload assumptions, and testing every model's mapping to ComfyUI workflows or selected Hugging Face Spaces. This remains an explicit follow-on acceptance item.
 
