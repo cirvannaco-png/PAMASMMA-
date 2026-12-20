@@ -96,13 +96,25 @@ Proof-of-concept gates:
 
 ## Awesome MCP Servers: discovery policy
 
-The reviewed discovery source for this evaluation is
-AIAnytime/Awesome-MCP-Servers. It is both a curated community directory and a
-set of runnable reference implementations; its hosted directory reports
-nightly MCP handshake status. The repository declares MIT for its own
-contents, but listed third-party servers retain their own licences and terms.
-Do not confuse the directory's MIT licence with the licence of any listed
-server.
+The name is ambiguous, so this evaluation covers both related AI Anytime
+repositories:
+
+- AIAnytime/Awesome-MCP-Server (singular) is a small collection of runnable
+  reference servers, including weather, LinkedIn-profile lookup (requires a
+  third-party RapidAPI key), and PubMed search. Its repository declares MIT.
+  Treat each dependency and external API as a separate cost and licence
+  boundary.
+- AIAnytime/Awesome-MCP-Servers (plural) is the larger community directory
+  plus runnable examples. Its hosted directory reports nightly MCP handshake
+  status, authentication needs, tool counts, and context estimates. The
+  repository declares MIT for its own contents, but listed third-party
+  servers retain their own licences and terms.
+
+The plural directory is the better discovery source; the singular repository
+is useful for studying small MCP implementation patterns. A successful
+nightly handshake proves reachability/protocol response, not that a server is
+safe. Do not confuse either repository's MIT licence with the licence of a
+listed server or dependency.
 
 PAMASMMA must assess each candidate independently:
 - Confirm the canonical upstream repository, maintainer, release activity,
