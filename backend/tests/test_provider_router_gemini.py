@@ -72,3 +72,24 @@ def test_missing_gemini_key_does_not_silently_select_kernel(monkeypatch):
     monkeypatch.setattr(ProviderRouter, "_instantiate", staticmethod(fail_init))
     with pytest.raises(RuntimeError, match="fallback is disabled"):
         ProviderRouter().select(TaskComplexity.MODERATE, Sensitivity.STANDARD)
+
+
+@pytest.mark.asyncio
+async def test_successful_gemini_generation_emits_safe_provider_telemetry(monkeypatch, caplog):
+    class WorkingProvider:
+        async def generate(self, *_args):
+            return "A real provider response."
+
+    selection = ProviderSelection("gemini", WorkingProvider())
+    selected, response = await ProviderRouter().generate(
+        selection,
+        "system prompt must not be logged",
+        [{"role": "user", "content": "private test prompt"}],
+        100,
+    )
+
+    assert selected.name == "gemini"
+    assert response == "A real provider response."
+    assert "Cognitive provider generation succeeded" in caplog.text
+    assert "private test prompt" not in caplog.text
+    assert "A real provider response" not in caplog.text
