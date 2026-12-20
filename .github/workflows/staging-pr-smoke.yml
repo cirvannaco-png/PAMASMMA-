@@ -29,7 +29,7 @@ jobs:
       FOUNDER_USER_ID: kelson-mwangi-cirvanna
       FOUNDER_USERNAME: kelson@cirvanna.co
     steps:
-      - name: Wait for staging API readiness
+      - name: Wait for Gemini-backed staging API readiness
         shell: bash
         run: |
           set -euo pipefail
@@ -44,8 +44,9 @@ jobs:
           assert data.get('persistence') == 'postgres', data
           assert data.get('database') is True, data
           assert data.get('redis') is True, data
-          assert data.get('intelligence') in {'kernel', 'gemini'}, data
-          print('Staging API is ready with durable storage and configured intelligence.')
+          assert data.get('intelligence') == 'gemini', data
+          assert data.get('gemini_key_configured') is True, data
+          print('Staging API is ready with PostgreSQL, Redis, Gemini provider and configured key.')
           PY
               then
                 ready=1
@@ -75,14 +76,14 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "$API_BASE/api/v1/auth/status?user_id=$FOUNDER_USER_ID" -o /tmp/auth-status.json
-          python - <<'PY'
+          expected_code=$(python - <<'PY'
           import json
           with open('/tmp/auth-status.json', encoding='utf-8') as f:
               status = json.load(f)
           assert isinstance(status.get('setup_required'), bool), status
           print('401' if status['setup_required'] else '409')
           PY
-          expected_code=$(python -c "import json; print('401' if json.load(open('/tmp/auth-status.json'))['setup_required'] else '409')")
+          )
           python - <<'PY'
           import json, os
           with open('/tmp/totp-setup.json', 'w', encoding='utf-8') as f:
