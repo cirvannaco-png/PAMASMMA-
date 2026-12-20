@@ -37,7 +37,19 @@ async def test_google_oauth_state_is_user_bound():
 
 def test_mcp_catalog_contains_core_assistant_connections():
     ids = {entry["id"] for entry in recommended_mcp_connections(priority="core")}
-    assert {"github", "google-workspace", "notion", "slack", "hubspot", "canva"} <= ids
+    assert {"github", "google-workspace", "buffer", "notion", "slack", "hubspot", "canva"} <= ids
+
+
+def test_buffer_mcp_profile_uses_official_endpoint_and_oauth():
+    profile = get_mcp_connection_profile("buffer")
+    assert profile is not None
+    assert profile["connection_state"] == "discoverable"
+    assert profile["verified_source"] == "official Buffer developer documentation"
+    assert profile["auth"] == ["oauth"]
+    endpoints = profile["remote_endpoints"]
+    assert isinstance(endpoints, list)
+    assert endpoints[0]["endpoint"] == "https://mcp.buffer.com/mcp"
+    assert endpoints[0]["auth_mode"] == "oauth"
 
 
 def test_mcp_catalog_role_filtering():
@@ -222,6 +234,7 @@ def test_mcp_catalog_contains_all_requested_connections():
     ids = {entry["id"] for entry in profiles}
     expected = {
         "google-workspace",
+        "buffer",
         "notion",
         "slack",
         "linear",
