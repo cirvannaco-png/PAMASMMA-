@@ -22,6 +22,7 @@
 ## Cost and safety gates
 
 - No Pod, GPU endpoint, volume, or paid Comfy Cloud workflow is provisioned by registering an MCP connector.
+- PAMASMMA enforces a server-side no-paid-use policy for the official Comfy Cloud MCP host: only a small allowlist of free discovery/usage-inspection tools is callable. Generation and workflow execution tools are blocked and audited even when a client submits `confirmed=true`. Do not relax this default without a separate owner-approved spend policy, server-side budget limits, and bypass tests.
 - RunPod is not discoverable in PAMASMMA's provider catalogue. The backend also rejects every tool invocation to the official mcp.runpod.io host and records it as blocked. Do not re-enable it until a server-side spend-approval model enforces provider, resource type, maximum hourly rate, maximum runtime, maximum total spend, and teardown verification.
 - Hugging Face ZeroGPU is treated as quota-limited shared compute, not guaranteed capacity. The account owner must authenticate and select the Space(s); PAMASMMA cannot borrow another account's quota.
 - Default to local ComfyUI or free Hugging Face Spaces while validating the UI. Do not assume a Space is free, available, safe, or licensed for commercial use without checking its current model/Space card and terms.
