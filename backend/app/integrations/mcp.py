@@ -352,7 +352,7 @@ async def call_tool(
     ):
         raise PermissionError("Authorize this MCP connector before using its tools.")
 
-    endpoint_host = urlparse(str(connector.get("endpoint") or "")).hostname
+    endpoint_host = (urlparse(str(connector.get("endpoint") or "")).hostname or "").rstrip(".").lower()
     if endpoint_host and endpoint_host.lower() in _SPEND_GATED_MCP_HOSTS:
         await create_mcp_tool_audit(
             user_id=user_id,
