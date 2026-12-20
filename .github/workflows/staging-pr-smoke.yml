@@ -1,0 +1,105 @@
+name: PAMASMMA Staging Acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "render.staging.yaml"
+      - ".github/workflows/staging-pr-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pamasmma-staging-acceptance
+  cancel-in-progress: true
+
+jobs:
+  staging-acceptance:
+    name: Staging API, CORS, frontend and auth acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      API_BASE: https://pamasmma-api-staging.onrender.com
+      WEB_ORIGIN: https://pamasmma-web-staging.onrender.com
+      WEB_URL: https://pamasmma-web-staging.onrender.com
+      FOUNDER_USER_ID: kelson-mwangi-cirvanna
+      FOUNDER_USERNAME: kelson@cirvanna.co
+    steps:
+      - name: Wait for staging API readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in $(seq 1 36); do
+            if curl --fail --silent --show-error --connect-timeout 10 --max-time 20 "$API_BASE/health/ready" -o /tmp/readiness.json; then
+              if python - <<'PY'
+          import json
+          with open('/tmp/readiness.json', encoding='utf-8') as f:
+              data = json.load(f)
+          assert data.get('status') == 'ready', data
+          assert data.get('persistence') == 'postgres', data
+          assert data.get('database') is True, data
+          assert data.get('redis') is True, data
+          assert data.get('intelligence') in {'kernel', 'gemini'}, data
+          print('Staging API is ready with durable storage and configured intelligence.')
+          PY
+              then
+                ready=1
+                break
+              fi
+            fi
+            echo "Staging is not ready yet (attempt $attempt/36); waiting 10 seconds."
+            sleep 10
+          done
+          test "$ready" = "1"
+      - name: Verify frontend and strict CORS
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "$WEB_URL/" -o /tmp/home.html
+          grep -q '<html' /tmp/home.html
+          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/cors-headers -o /tmp/cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H "Origin: $WEB_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-enrollment-token'
+          grep -Fiq "access-control-allow-origin: $WEB_ORIGIN" /tmp/cors-headers
+          curl --silent --show-error --connect-timeout 10 --max-time 30 -D /tmp/hostile-cors-headers -o /tmp/hostile-cors-body -X OPTIONS "$API_BASE/api/v1/auth/totp/setup" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-enrollment-token'
+          if grep -Fiq 'access-control-allow-origin: https://evil.example' /tmp/hostile-cors-headers; then
+            echo 'Hostile origin was reflected by the CORS policy.'
+            exit 1
+          fi
+          echo 'Frontend responds; CORS allows the staging origin and rejects an untrusted origin.'
+      - name: Verify founder enrollment is safely closed or credential-protected
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "$API_BASE/api/v1/auth/status?user_id=$FOUNDER_USER_ID" -o /tmp/auth-status.json
+          python - <<'PY'
+          import json
+          with open('/tmp/auth-status.json', encoding='utf-8') as f:
+              status = json.load(f)
+          assert isinstance(status.get('setup_required'), bool), status
+          print('401' if status['setup_required'] else '409')
+          PY
+          expected_code=$(python -c "import json; print('401' if json.load(open('/tmp/auth-status.json'))['setup_required'] else '409')")
+          python - <<'PY'
+          import json, os
+          with open('/tmp/totp-setup.json', 'w', encoding='utf-8') as f:
+              json.dump({'user_id': os.environ['FOUNDER_USER_ID'], 'username': os.environ['FOUNDER_USERNAME']}, f)
+          PY
+          for attempt in $(seq 1 4); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 -o /tmp/auth-response.json -w '%{http_code}' -X POST "$API_BASE/api/v1/auth/totp/setup" -H 'Content-Type: application/json' -H 'X-Enrollment-Token: deliberately-invalid-ci-credential' --data-binary @/tmp/totp-setup.json)
+            if [ "$code" = "$expected_code" ]; then
+              echo "Founder enrollment protection verified (HTTP $code)."
+              exit 0
+            fi
+            if [ "$code" != "429" ]; then
+              echo "Expected HTTP $expected_code, got HTTP $code." >&2
+              cat /tmp/auth-response.json >&2
+              exit 1
+            fi
+            sleep 20
+          done
+          echo "Auth endpoint remained rate-limited; acceptance check incomplete." >&2
+          exit 1
