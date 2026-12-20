@@ -96,11 +96,13 @@ Proof-of-concept gates:
 
 ## Awesome MCP Servers: discovery policy
 
-The likely intended repository is punkpeye/awesome-mcp-servers, a community
-list of independently maintained MCP server implementations. Its README
-distinguishes self-hosted servers from remote hosted servers. The directory's
-MIT licence applies to the directory's own content; it does not relicense
-each linked server.
+The reviewed discovery source for this evaluation is
+AIAnytime/Awesome-MCP-Servers. It is both a curated community directory and a
+set of runnable reference implementations; its hosted directory reports
+nightly MCP handshake status. The repository declares MIT for its own
+contents, but listed third-party servers retain their own licences and terms.
+Do not confuse the directory's MIT licence with the licence of any listed
+server.
 
 PAMASMMA must assess each candidate independently:
 - Confirm the canonical upstream repository, maintainer, release activity,
