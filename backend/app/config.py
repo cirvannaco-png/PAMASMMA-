@@ -220,8 +220,8 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic.")
         if self.model_provider == "gemini" and not (self.gemini_api_key and self.gemini_api_key.get_secret_value().strip()):
             raise ValueError("GEMINI_API_KEY is required when MODEL_PROVIDER=gemini.")
-        if self.model_provider == "openai-compatible" and not self.model_api_base_url:
-            raise ValueError("MODEL_API_BASE_URL is required for openai-compatible provider.")
+        if self.model_provider in {"openai-compatible", "ollama"} and not self.model_api_base_url:
+            raise ValueError("MODEL_API_BASE_URL is required for openai-compatible and ollama providers.")
         return self
 
 
