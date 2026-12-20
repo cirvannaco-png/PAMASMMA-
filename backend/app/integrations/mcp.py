@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 settings = get_settings()
 _OAUTH_KEY_PREFIX = "integration:mcp:oauth:"
 _oauth_tasks: dict[str, asyncio.Task[None]] = {}
+_SPEND_GATED_MCP_HOSTS = {"mcp.runpod.io"}
 
 
 class InvalidMcpToolArguments(ValueError):
@@ -350,6 +351,23 @@ async def call_tool(
         and not connector.get("oauth_tokens_enc")
     ):
         raise PermissionError("Authorize this MCP connector before using its tools.")
+
+    endpoint_host = urlparse(str(connector.get("endpoint") or "")).hostname
+    if endpoint_host and endpoint_host.lower() in _SPEND_GATED_MCP_HOSTS:
+        await create_mcp_tool_audit(
+            user_id=user_id,
+            connector_id=str(connector["id"]),
+            connector_name=str(connector["name"]),
+            tool_name=tool_name,
+            arguments=arguments,
+            confirmation_required=True,
+            confirmed=confirmed,
+            status="blocked",
+        )
+        raise PermissionError(
+            "RunPod MCP tool execution is disabled until provider-specific "
+            "spend approval, resource limits, and teardown verification are enforced server-side."
+        )
 
     http_client, transport = await _client(connector, user_id)
     async with http_client:
