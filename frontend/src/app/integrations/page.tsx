@@ -438,7 +438,7 @@ export default function IntegrationsPage() {
                     <div style={{ color: "#D5B46D", fontSize: 11, marginTop: 5 }}>{item.endpoint_status}</div>
                   )}
                   <div style={{ color: "#52526E", fontSize: 10, marginTop: 5 }}>
-                    Registry: {String(item.registry_server)}{item.registry_version ? ` · v${String(item.registry_version)}` : ""}
+                    {item.registry_server ? `Registry: ${String(item.registry_server)}` : `Source: ${String(item.verified_source ?? "manual profile")}`}{item.registry_version ? ` · v${String(item.registry_version)}` : ""}
                   </div>
                   {Array.isArray(item.remote_endpoints) && item.remote_endpoints.map((candidate) => {
                     if (!candidate || typeof candidate !== "object") return null;
