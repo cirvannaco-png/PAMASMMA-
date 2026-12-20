@@ -373,7 +373,7 @@ async def test_runpod_mcp_tool_execution_is_blocked_before_network_call(monkeypa
     connector = {
         "id": "runpod-connector",
         "name": "RunPod",
-        "endpoint": "https://mcp.runpod.io/",
+        "endpoint": "https://MCP.RUNPOD.IO.:443/",
         "auth_mode": "oauth",
         "oauth_tokens_enc": "encrypted-token-placeholder",
     }
