@@ -9,7 +9,7 @@ services:
     plan: free
     region: frankfurt
     branch: feat/open-mcp-providers-gemini-runtime
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     numInstances: 1
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -21,7 +21,7 @@ services:
     plan: free
     region: frankfurt
     branch: feat/open-mcp-providers-gemini-runtime
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     numInstances: 1
     buildCommand: >-
       cd frontend &&
