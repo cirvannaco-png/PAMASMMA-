@@ -76,6 +76,10 @@ def test_missing_gemini_key_does_not_silently_select_kernel(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_successful_gemini_generation_emits_safe_provider_telemetry(monkeypatch, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger=module.__name__)
+
     class WorkingProvider:
         async def generate(self, *_args):
             return "A real provider response."
