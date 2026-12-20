@@ -1,6 +1,6 @@
 """Task-aware model provider routing with explicit, provider-specific failure policy."""
-import logging
 import ipaddress
+import logging
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlparse
