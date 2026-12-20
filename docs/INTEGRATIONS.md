@@ -24,7 +24,7 @@ PAMASMMA remains model-provider neutral: OpenAI-compatible, Anthropic and local 
 
 ## Curated MCP connection catalog
 
-PAMASMMA now exposes a curated discovery catalog at /api/v1/integrations/mcp/recommended. The initial catalog covers GitHub, GitLab, Google Workspace, Notion, Slack, Linear, Jira, Sentry, Grafana, HubSpot, Figma, Canva, Google Analytics 4, Google Search Console and Apify.
+PAMASMMA now exposes a curated discovery catalog at /api/v1/integrations/mcp/recommended. The initial catalog covers GitHub, GitLab, Google Workspace, Buffer, Notion, Slack, Linear, Jira, Sentry, Grafana, HubSpot, Figma, Canva, Google Analytics 4, Google Search Console and Apify.
 
 The catalog is not an auto-installer. Registry presence is discovery metadata only. A user or operator must still select the server endpoint, authenticate it, satisfy provider scopes and approvals, and explicitly enable the resulting connector.
 
@@ -38,9 +38,10 @@ The official MCP Registry supports remote Streamable HTTP servers through the re
 
 The following requested connections are represented as governed discovery profiles. Registry identity is recorded for operator review; it is not an authorization grant.
 
-| Service | MCP Registry server | Verified version |
+| Service | Provider / MCP server identifier | Verified version / source |
 |---|---|---:|
 | Google Workspace expansion | `com.proscendia/google-workspace` | 1.0.0 |
+| Buffer | Official Buffer MCP endpoint `https://mcp.buffer.com/mcp` | Official provider docs; OAuth via dynamic client registration |
 | Notion | `com.notion/mcp` | 1.0.1 |
 | Slack | `com.mcparmory/slack` | 1.0.1 |
 | Linear | `app.linear/linear` | 1.0.1 |
@@ -90,6 +91,7 @@ The Integrations page exposes an explicit **Configure** action for known Streama
 | Service | Remote endpoint profile | Auth / prerequisites |
 |---|---|---|
 | Google Workspace expansion | Google Calendar `https://calendarmcp.googleapis.com/mcp/v1`; Docs `https://docsmcp.googleapis.com/mcp/v1`; Sheets `https://sheetsmcp.googleapis.com/mcp/v1`; Slides `https://slidesmcp.googleapis.com/mcp/v1`; Chat `https://chatmcp.googleapis.com/mcp/v1`; People `https://people.googleapis.com/mcp/v1` | Google requires Workspace API enablement and a registered OAuth client ID/secret. Gmail and Drive remain available through PAMASMMA's existing native integration, so don't connect duplicate paths without a reason. |
+| Buffer | `https://mcp.buffer.com/mcp` | Official Buffer remote MCP; standard OAuth flow supports dynamic client registration and does not require an API key. The grant reaches every organization and channel in the authorizing Buffer account; require explicit approval for publish, schedule, edit and delete operations. |
 | Notion | `https://mcp.notion.com/mcp` | Authorize the specific workspace and required pages. Confirm the currently supported OAuth registration mode for the Notion account. |
 | Slack | `https://mcp.slack.com/mcp` | Pre-register a Slack OAuth app/client; Slack remote MCP does not support dynamic client registration. Use the exact redirect URI and minimum scopes. |
 | Linear | `https://mcp.linear.app/mcp` | OAuth authorization is required; server behavior determines whether dynamic registration can be used or pre-registered client information is needed. |
