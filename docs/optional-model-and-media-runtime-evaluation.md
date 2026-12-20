@@ -36,9 +36,12 @@ provider endpoint with its own key and cost controls.
 
 Ollama cloud requests are not the same as local inference: they require an
 Ollama API key and account access. Never label cloud calls as free local
-inference. Keep the deterministic kernel fallback and Gemini diagnostics
-intact. A local-model failure must be visible in diagnostics; do not silently
-change the primary reasoning provider.
+inference. Sensitive requests are permitted to use Ollama only when its
+configured endpoint is loopback (localhost or a loopback IP); Ollama Cloud and
+other remote endpoints are routed to the deterministic kernel unless the
+explicit cloud-for-sensitive policy is enabled. Keep the deterministic kernel
+fallback and Gemini diagnostics intact. A local-model failure must be visible
+in diagnostics; do not silently change the primary reasoning provider.
 
 Acceptance tests before enabling Ollama in a deployed environment:
 - Unit-test adapter URL/model/key handling with mocked HTTP responses.
