@@ -8,7 +8,7 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    branch: main
+    branch: feat/open-mcp-providers-gemini-runtime
     autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: pip install -r backend/requirements.txt
@@ -20,7 +20,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    branch: main
+    branch: feat/open-mcp-providers-gemini-runtime
     autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: >-
