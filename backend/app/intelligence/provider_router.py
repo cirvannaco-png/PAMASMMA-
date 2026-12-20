@@ -96,6 +96,11 @@ class ProviderRouter:
                 messages,
                 max_tokens,
             )
+            # Safe operational proof only: never log prompts, completions, or credentials.
+            log.info(
+                "Cognitive provider generation succeeded",
+                extra={"provider": selection.name},
+            )
             return selection, response
         except Exception as exc:
             if selection.name == "kernel":
