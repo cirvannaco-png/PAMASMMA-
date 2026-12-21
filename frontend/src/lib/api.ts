@@ -24,9 +24,15 @@ async function fetchAuthJson<T>(
 
   try {
     const response = await fetch(input, { ...init, signal: controller.signal });
-    const data = (await response.json().catch(() => ({
-      detail: "Request failed",
-    }))) as T;
+    let data: T;
+    try {
+      data = (await response.json()) as T;
+    } catch {
+      if (response.ok) {
+        throw new Error("PAMASMMA authentication returned an invalid response.");
+      }
+      data = { detail: "Request failed" } as T;
+    }
     return { response, data };
   } catch (error) {
     if (controller.signal.aborted) {
@@ -111,9 +117,11 @@ async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const err = timeoutMs
+    const err = (timeoutMs
       ? request.data
-      : await res.json().catch(() => ({ detail: "Request failed" }));
+      : await res.json().catch(() => ({ detail: "Request failed" }))) as {
+      detail?: string;
+    };
     throw Object.assign(
       new Error(err.detail ?? "Request failed"),
       { status: res.status },
