@@ -357,8 +357,8 @@ async def mcp_oauth_start(
 @router.get("/mcp/{connector_id}/oauth/status")
 async def mcp_oauth_status(
     connector_id: str,
-    flow_id: str = Query(..., min_length=1, max_length=100),
     current_user: CurrentUser,
+    flow_id: str = Query(..., min_length=1, max_length=100),
 ) -> dict:
     try:
         return await get_oauth_flow_status(
