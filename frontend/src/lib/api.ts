@@ -176,10 +176,11 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
       const data = (await response.json()) as AuthTokens;
       setTokens(data);
       return data;
-    } catch {
-      // A network timeout is not proof that the refresh credential is invalid.
-      // Preserve it so a transient outage does not destroy the user's session.
-      return null;
+    } catch (error) {
+      // A network failure is not proof that the refresh credential is invalid.
+      // Preserve it and surface the transport failure to the caller.
+      if (error instanceof Error) throw error;
+      throw new Error("Unable to reach the PAMASMMA API. Please try again.");
     } finally {
       _refreshPromise = null;
     }
