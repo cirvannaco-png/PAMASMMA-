@@ -198,7 +198,7 @@ jobs:
   staging-smoke:
     name: Render Free API, CORS, frontend and founder auth smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Check API liveness and readiness
