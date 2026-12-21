@@ -176,8 +176,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "canva",
         "remote_endpoints": [
-            {"label": "Canva Connect MCP", "endpoint": "https://api.canva.com/connect/v1/mcp", "auth_mode": "oauth", "notes": "Use this endpoint for an approved Canva developer client; OAuth client ID/secret and approved scopes are required."},
-            {"label": "Canva MCP waitlist endpoint", "endpoint": "https://mcp.canva.com/mcp", "auth_mode": "oauth", "notes": "Use only if the Canva account/client has been granted access to this endpoint."}
+            {"label": "Canva MCP", "endpoint": "https://api.canva.com/connect/v1/mcp", "auth_mode": "oauth", "notes": "Official Canva remote MCP endpoint using Streamable HTTP. Register a Canva developer app, enable MCP, configure PAMASMMA's exact redirect URI, and authorize each user's Canva account."}
         ],
         "name": "Canva",
         "registry_server": "com.canva.mcp/mcp",
@@ -190,6 +189,22 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "risk": "high",
         "connection_state": "discoverable",
         "reason": "Directly supports PAMASMMA's content-creator and social-marketing responsibilities.",
+    },
+    {
+        "id": "buffer",
+        "remote_endpoints": [
+            {"label": "Buffer MCP", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "oauth", "notes": "Official Buffer remote MCP endpoint. Users authenticate through Buffer OAuth; the connection has account-wide reach across organizations and channels, so retain explicit confirmation for all write actions."}
+        ],
+        "name": "Buffer",
+        "registry_server": "com.buffer/mcp",
+        "verified_source": "official Buffer MCP documentation",
+        "priority": "core",
+        "roles": ["content-creation", "marketing", "social-media"],
+        "capabilities": ["channels", "drafts", "queue", "publishing", "media-upload", "ideas", "analytics"],
+        "auth": ["oauth"],
+        "risk": "critical",
+        "connection_state": "discoverable",
+        "reason": "Official publishing and analytics bridge for campaign assets generated or designed in PAMASMMA.",
     },
     {
         "id": "google-analytics",

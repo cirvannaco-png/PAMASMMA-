@@ -24,7 +24,7 @@ PAMASMMA remains model-provider neutral: OpenAI-compatible, Anthropic and local 
 
 ## Curated MCP connection catalog
 
-PAMASMMA now exposes a curated discovery catalog at /api/v1/integrations/mcp/recommended. The initial catalog covers GitHub, GitLab, Google Workspace, Notion, Slack, Linear, Jira, Sentry, Grafana, HubSpot, Figma, Canva, Google Analytics 4, Google Search Console and Apify.
+PAMASMMA now exposes a curated discovery catalog at /api/v1/integrations/mcp/recommended. The initial catalog covers GitHub, GitLab, Google Workspace, Notion, Slack, Linear, Jira, Sentry, Grafana, HubSpot, Figma, Canva, Google Analytics 4, Google Search Console, Apify and Buffer.
 
 The catalog is not an auto-installer. Registry presence is discovery metadata only. A user or operator must still select the server endpoint, authenticate it, satisfy provider scopes and approvals, and explicitly enable the resulting connector.
 
@@ -48,6 +48,7 @@ The following requested connections are represented as governed discovery profil
 | HubSpot | `io.github.mindstone/mcp-server-hubspot` | 0.4.1 |
 | Figma | `com.figma.mcp/mcp` | 1.0.3 |
 | Canva | `com.canva.mcp/mcp` | 1.0.0 |
+| Buffer | `com.buffer/mcp` | Official remote MCP endpoint; no registry version asserted |
 | Google Analytics 4 | `com.getmcpads/google-analytics` | 2.0.1 |
 | Google Search Console | `com.getmcpads/google-search-console` | 2.0.1 |
 | Jira | `io.github.proprock/jira-mini-mcp` | 1.3.0 |
@@ -96,7 +97,8 @@ The Integrations page exposes an explicit **Configure** action for known Streama
 | Sentry | `https://mcp.sentry.dev/mcp` | Authorize the intended Sentry organization/project and restrict tool permissions. |
 | HubSpot | `https://mcp.hubspot.com` | Create a HubSpot MCP Auth App with client ID/secret. HubSpot requires OAuth with PKCE. |
 | Figma | `https://mcp.figma.com/mcp` | Sign in to Figma and confirm the organization's account/client access eligibility before rollout. |
-| Canva | `https://api.canva.com/connect/v1/mcp` or, for access-approved clients, `https://mcp.canva.com/mcp` | Requires an approved Canva app/client, OAuth configuration and applicable platform permissions. Only use the endpoint assigned to that app. |
+| Canva | `https://api.canva.com/connect/v1/mcp` | Official Canva Connect MCP endpoint. Requires a Canva developer app with MCP enabled, registered OAuth redirect URI and user authorization. Do not use the retired waitlist endpoint. |
+| Buffer | `https://mcp.buffer.com/mcp` | Official Buffer remote MCP endpoint. Authenticate through Buffer OAuth. Treat as critical risk: connector access spans the account's organizations/channels; require explicit confirmation and audit for all writes. |
 | Jira / Atlassian | `https://mcp.atlassian.com/v2/mcp` | Authorize the intended Atlassian site(s) and Jira product; use least privilege. |
 | Grafana Cloud | `https://mcp.grafana.com/mcp/<YOUR-STACK>.grafana.net` | Hosted Grafana Cloud endpoint with OAuth 2.1. Replace the placeholder with the real stack host. Self-hosted Grafana needs its own MCP server deployed behind an approved HTTPS endpoint. |
 | Apify | `https://mcp.apify.com` | Supports OAuth or an Apify API token. Enforce execution, data-volume and spend limits for Actors. |
