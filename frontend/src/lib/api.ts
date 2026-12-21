@@ -8,32 +8,34 @@ import { AuthTokens, ActionLogEntry, CognitiveSystem, Message } from "@/types";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
-const API_REQUEST_TIMEOUT_MS = 15_000;
+const AUTH_REQUEST_TIMEOUT_MS = 15_000;
 
 /**
- * Bound API connection time so auth and session restoration cannot leave the
- * interface in a permanent loading state when the backend is unreachable.
- * The timeout covers connection/response headers; streaming bodies remain open.
+ * Apply a deadline to authentication requests and consume the complete JSON
+ * body before clearing it. A response whose headers arrive but whose body
+ * stalls must not leave the founder UI waiting forever.
  */
-async function fetchWithTimeout(
+async function fetchAuthJson<T>(
   input: RequestInfo | URL,
   init: RequestInit = {},
-): Promise<Response> {
+): Promise<{ response: Response; data: T }> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(
-    () => controller.abort(),
-    API_REQUEST_TIMEOUT_MS,
-  );
+  const timeoutId = setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
 
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    const data = (await response.json().catch(() => ({
+      detail: "Request failed",
+    }))) as T;
+    return { response, data };
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(
-        "PAMASMMA API did not respond within 15 seconds. Check the connection or try again.",
+        "PAMASMMA authentication did not respond within 15 seconds. Check your connection or try again.",
       );
     }
-    throw error;
+    if (error instanceof Error) throw error;
+    throw new Error("Unable to reach PAMASMMA authentication. Please try again.");
   } finally {
     clearTimeout(timeoutId);
   }
@@ -76,6 +78,7 @@ async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
   retry = true,
+  timeoutMs?: number,
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -86,10 +89,13 @@ async function apiFetch<T>(
     headers.Authorization = "Bearer " + _accessToken;
   }
 
-  const res = await fetchWithTimeout(API_BASE + path, {
-    ...options,
-    headers,
-  });
+  const request = timeoutMs
+    ? await fetchAuthJson<T>(API_BASE + path, { ...options, headers })
+    : {
+        response: await fetch(API_BASE + path, { ...options, headers }),
+        data: undefined as T | undefined,
+      };
+  const res = request.response;
 
   if (res.status === 401 && retry && _refreshToken) {
     const refreshed = await refreshAccessToken();
@@ -105,16 +111,16 @@ async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const err = await res
-      .json()
-      .catch(() => ({ detail: "Request failed" }));
+    const err = timeoutMs
+      ? request.data
+      : await res.json().catch(() => ({ detail: "Request failed" }));
     throw Object.assign(
       new Error(err.detail ?? "Request failed"),
       { status: res.status },
     );
   }
 
-  return res.json() as Promise<T>;
+  return (timeoutMs ? request.data : await res.json()) as T;
 }
 
 async function invokeStreamRequest(
@@ -131,7 +137,7 @@ async function invokeStreamRequest(
     headers.Authorization = "Bearer " + _accessToken;
   }
 
-  const response = await fetchWithTimeout(API_BASE + "/cognitive/invoke", {
+  const response = await fetch(API_BASE + "/cognitive/invoke", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -162,18 +168,20 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
   _refreshPromise = (async () => {
     try {
-      const response = await fetchWithTimeout(API_BASE + "/auth/token/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: _refreshToken }),
-      });
+      const { response, data } = await fetchAuthJson<AuthTokens>(
+        API_BASE + "/auth/token/refresh",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: _refreshToken }),
+        },
+      );
 
       if (!response.ok) {
         clearTokens();
         return null;
       }
 
-      const data = (await response.json()) as AuthTokens;
       setTokens(data);
       return data;
     } catch (error) {
@@ -191,10 +199,15 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
 export const auth = {
   bootstrapLogin: (token: string) =>
-    apiFetch<AuthTokens>("/auth/bootstrap/login", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    }),
+    apiFetch<AuthTokens>(
+      "/auth/bootstrap/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      },
+      true,
+      AUTH_REQUEST_TIMEOUT_MS,
+    ),
 
   status: (user_id: string) =>
     apiFetch<{
