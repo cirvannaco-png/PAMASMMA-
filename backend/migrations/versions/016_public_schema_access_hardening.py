@@ -30,7 +30,7 @@ def upgrade() -> None:
                 SELECT schemaname, tablename
                   FROM pg_tables
                  WHERE schemaname = 'public'
-                   AND left(tablename, 9) = 'pamasmma_'
+                   AND (left(tablename, 9) = 'pamasmma_' OR tablename = 'alembic_version')
             LOOP
                 EXECUTE format(
                     'ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY',
