@@ -51,7 +51,14 @@ class ContextAssembler:
             "",
         )
         intent = cls._intent(query)
-        sensitivity = cls._sensitivity(query)
+        # Earlier messages are also forwarded to cloud providers as conversation history.
+        sensitivity = cls._sensitivity(
+            "\n".join(
+                str(message.get("content", ""))
+                for message in messages[-8:]
+                if isinstance(message, dict)
+            )
+        )
         complexity = cls._complexity(query, intent)
 
         return CognitiveContext(
