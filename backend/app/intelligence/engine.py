@@ -75,11 +75,24 @@ class CognitiveEngine:
             context.memories,
         )
 
+        world_state = await self.world_model.hydrate(context)
+
+        # Retrieved memories, knowledge, beliefs and hydrated world state can
+        # contain sensitive material even when the newest prompt does not.
+        provider_bound_context = [
+            *(str(item.get("content", "")) for item in context.recent_messages),
+            *(item.content for item in context.memories),
+            *(item.statement for item in context.beliefs),
+            str(world_state),
+        ]
+        if ContextAssembler._sensitivity("\n".join(provider_bound_context)).value == "sensitive":
+            from app.intelligence.contracts import Sensitivity
+            context.sensitivity = Sensitivity.SENSITIVE
+
         provider_selection = self.provider_router.select(
             context.complexity,
             context.sensitivity,
         )
-        world_state = await self.world_model.hydrate(context)
 
         specialists = [
             item
