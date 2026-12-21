@@ -30,3 +30,16 @@ def test_standard_conversation_remains_standard():
     )
 
     assert context.sensitivity == Sensitivity.STANDARD
+
+def test_generic_oauth_and_api_key_discussion_is_not_sensitive():
+    context = ContextAssembler.assemble(
+        [
+            {"role": "user", "content": "How do OAuth tokens and API keys work?"},
+            {"role": "assistant", "content": "They authenticate authorized applications."},
+            {"role": "user", "content": "Explain the integration flow."},
+        ],
+        user_id="test-user",
+        primary_system_id="JARVIS",
+    )
+
+    assert context.sensitivity == Sensitivity.STANDARD
