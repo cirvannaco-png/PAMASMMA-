@@ -220,3 +220,20 @@ def test_bootstrap_login_token_uses_constant_time_comparison_and_rejects_missing
         SimpleNamespace(bootstrap_token=SecretStr("")),
     ):
         assert not auth_router._verify_bootstrap_login_token("existing-render-secret-value")
+
+
+def test_bootstrap_token_reads_legacy_render_alias_and_prefers_canonical_name(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("SECRET_KEY", "x" * 48)
+    monkeypatch.delenv("PAMASMMA_BOOTSTRAP_TOKEN", raising=False)
+    monkeypatch.setenv("founder_bootstrap_token", "legacy-founder-secret")
+
+    legacy_settings = Settings(_env_file=None)
+    assert legacy_settings.bootstrap_token.get_secret_value() == "legacy-founder-secret"
+
+    monkeypatch.setenv("PAMASMMA_BOOTSTRAP_TOKEN", "canonical-founder-secret")
+    canonical_settings = Settings(_env_file=None)
+    assert canonical_settings.bootstrap_token.get_secret_value() == "canonical-founder-secret"
