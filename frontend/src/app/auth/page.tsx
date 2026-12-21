@@ -46,10 +46,11 @@ export default function AuthPage() {
     }
     setLoading(true);
     try {
-      // Wait only for the durable dependencies required to persist a session.
-      // /health/ready checks PostgreSQL + Redis; it does not call Gemini.
-      // The bootstrap credential exchange itself is never retried.
-      await auth.warmup();
+      // Send the credential exchange directly. A separate readiness preflight
+      // can stall sign-in indefinitely on a sleeping Free instance and is not
+      // required for security: the backend auth route enforces its own rate
+      // limit and durable-session dependencies. The credential POST is bounded
+      // by the API client's 60-second transport deadline and is never retried.
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -81,7 +82,7 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. PAMASMMA wakes the API and checks database and cache readiness before sending your credential.
+            Enter your existing founder bootstrap token to open your console. Sign-in contacts the API directly so a sleeping free instance can wake during the authentication request.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
             For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
