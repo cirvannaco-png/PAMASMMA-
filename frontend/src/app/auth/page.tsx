@@ -33,7 +33,9 @@ export default function AuthPage() {
     }
     setLoading(true);
     try {
-      await auth.warmup();
+      // Readiness probing runs in the background from page load. Do not gate
+      // credential exchange on it: auth must remain independent of provider
+      // readiness and the health-check polling loop.
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -85,7 +87,7 @@ export default function AuthPage() {
               disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? "Waking API / signing in…" : "Enter PAMASMMA →"}
+              {loading ? "Signing in…" : "Enter PAMASMMA →"}
             </button>
           </form>
           <p className="mt-5 text-center text-[10px] leading-5 text-[#555575]">
