@@ -37,6 +37,7 @@ class McpConnectorCreate(BaseModel):
     bearer_token: str | None = Field(default=None, max_length=10000)
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
+    oauth_issuer: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_token_endpoint_auth_method: Literal[
         "none", "client_secret_post", "client_secret_basic"
     ] = "client_secret_post"
@@ -52,6 +53,12 @@ class McpConnectorCreate(BaseModel):
             raise ValueError("Bearer token and OAuth authentication cannot be combined.")
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
+        if self.oauth_issuer and not self.oauth_client_id:
+            raise ValueError("An OAuth issuer requires a pre-registered OAuth client ID.")
+        if self.oauth_client_id and not self.oauth_issuer:
+            raise ValueError(
+                "Pre-registered OAuth clients require the exact authorization-server issuer."
+            )
         if (
             self.oauth_token_endpoint_auth_method != "none"
             and self.oauth_client_id
