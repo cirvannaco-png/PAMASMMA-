@@ -277,7 +277,7 @@ export default function IntegrationsPage() {
                           toast.success("MCP OAuth connection completed.");
                           void load();
                         } else {
-                          toast.error(`MCP OAuth status: ${result.status}`);
+                          toast.error(result.message ?? `MCP OAuth status: ${result.status}`);
                         }
                       }).catch((error) => toast.error(error instanceof Error ? error.message : "MCP OAuth start failed."))}
                       style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}
