@@ -39,6 +39,10 @@ class ProviderRouter:
             and not settings.intelligence_cloud_for_sensitive
             and configured not in {"kernel", "local", "ollama"}
         ):
+            log.info(
+                "Cloud provider skipped by sensitive-context policy",
+                extra={"provider": configured, "reason": "sensitive_context"},
+            )
             return ProviderSelection("kernel", KernelProvider())
 
         if configured == "hybrid":
@@ -61,7 +65,14 @@ class ProviderRouter:
                     candidate,
                     self._instantiate(candidate),
                 )
-            except Exception:
+            except Exception as exc:
+                log.error(
+                    "Configured intelligence provider could not initialize",
+                    extra={
+                        "provider": candidate,
+                        "error_type": type(exc).__name__,
+                    },
+                )
                 continue
 
         return ProviderSelection(
