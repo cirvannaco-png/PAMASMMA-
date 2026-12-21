@@ -43,9 +43,8 @@ export function useAuth() {
           setAuth(subject, tokens);
         }
       } catch {
-        if (!cancelled) {
-          clearAuth();
-        }
+        // A transient API outage must not erase a potentially valid refresh
+        // credential. The unauthenticated UI can retry session restoration.
       } finally {
         if (!cancelled) {
           setIsRestoring(false);
