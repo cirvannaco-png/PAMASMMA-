@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthStore } from "@/lib/store";
+import { TOTPSetup } from "@/components/auth/TOTPSetup";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -15,6 +16,9 @@ export default function AuthPage() {
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
+  const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
+  const [showEnrollment, setShowEnrollment] = useState(false);
+  const [enrollmentToken, setEnrollmentToken] = useState("");
 
   useEffect(() => {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
@@ -23,7 +27,16 @@ export default function AuthPage() {
   // Wake the free API while the founder enters their credential.
   // Readiness checks only durable DB/cache dependencies, never Gemini.
   useEffect(() => {
-    void auth.warmup().catch(() => undefined);
+    let active = true;
+    void auth.warmup()
+      .then(() => auth.status(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna"))
+      .then((status) => {
+        if (active) setSetupRequired(status.setup_required);
+      })
+      .catch(() => {
+        if (active) setSetupRequired(null);
+      });
+    return () => { active = false; };
   }, []);
 
   const handleLogin = async () => {
@@ -68,8 +81,52 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. If the free API has been idle, PAMASMMA will wake it and confirm database and cache readiness before sending your credential.
+            Enter your existing founder bootstrap token to open your console. PAMASMMA wakes the API and checks database and cache readiness before sending your credential.
           </p>
+          <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
+            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+          </p>
+          {setupRequired === true && (
+            <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
+              <button
+                type="button"
+                onClick={() => setShowEnrollment((current) => !current)}
+                className="text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]"
+              >
+                {showEnrollment ? "Use existing founder token" : "Use one-time enrollment recovery"}
+              </button>
+              {showEnrollment && (
+                <div className="mt-4 space-y-3">
+                  <p className="text-xs leading-6 text-[#9999B8]">
+                    Enter the 15-minute, single-use credential issued by the trusted operator command. It is not the reusable Render bootstrap secret.
+                  </p>
+                  <input
+                    type="password"
+                    value={enrollmentToken}
+                    onChange={(event) => setEnrollmentToken(event.target.value)}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="One-time enrollment credential"
+                    className="w-full rounded-2xl border border-[#25254A] bg-[#07071A] px-4 py-3 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
+                  />
+                  {enrollmentToken.trim() && (
+                    <TOTPSetup
+                      userId={process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna"}
+                      username={process.env.NEXT_PUBLIC_FOUNDER_USERNAME ?? "kelson@cirvanna.co"}
+                      enrollmentToken={enrollmentToken.trim()}
+                      onComplete={(_secret, tokens) => {
+                        setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", tokens);
+                        setEnrollmentToken("");
+                        toast.success("Founder authentication configured");
+                        router.replace("/dashboard");
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input

@@ -165,11 +165,22 @@ def test_mcp_catalog_contains_remote_endpoints_and_flags_third_party_services():
     assert workspace is not None
     endpoints = workspace["remote_endpoints"]
     assert isinstance(endpoints, list)
-    assert any(
-        isinstance(endpoint, dict)
-        and endpoint.get("endpoint") == "https://calendarmcp.googleapis.com/mcp/v1"
+    endpoint_urls = {
+        endpoint.get("endpoint")
         for endpoint in endpoints
-    )
+        if isinstance(endpoint, dict)
+    }
+    assert {
+        "https://gmailmcp.googleapis.com/mcp/v1",
+        "https://drivemcp.googleapis.com/mcp/v1",
+        "https://calendarmcp.googleapis.com/mcp/v1",
+        "https://docsmcp.googleapis.com/mcp/v1",
+        "https://sheetsmcp.googleapis.com/mcp/v1",
+        "https://slidesmcp.googleapis.com/mcp/v1",
+        "https://chatmcp.googleapis.com/mcp/v1",
+        "https://tasksmcp.googleapis.com/mcp/v1",
+        "https://people.googleapis.com/mcp/v1",
+    } <= endpoint_urls
 
     analytics = get_mcp_connection_profile("google-analytics")
     assert analytics is not None

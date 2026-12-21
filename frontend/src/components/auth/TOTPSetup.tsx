@@ -10,12 +10,13 @@ import QRCode from "qrcode";
 import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
 import { Button } from "@/components/ui";
+import type { AuthTokens } from "@/types";
 
 interface TOTPSetupProps {
   userId: string;
   username: string;
   enrollmentToken: string;
-  onComplete: (secret: string) => void;
+  onComplete: (secret: string, tokens: AuthTokens) => void;
 }
 
 type Step = "generate" | "scan" | "verify";
@@ -52,9 +53,9 @@ export function TOTPSetup({ userId, username, enrollmentToken, onComplete }: TOT
     if (code.length < 6) return;
     setLoading(true);
     try {
-      await auth.totpVerify(userId, code);
+      const tokens = await auth.totpVerify(userId, code);
       toast.success("TOTP verified — authenticator configured");
-      onComplete(secret);
+      onComplete(secret, tokens);
     } catch (e: any) {
       toast.error(e.message ?? "Invalid code");
       setCode("");

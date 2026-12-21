@@ -4,7 +4,7 @@ Provider-neutral intelligence with explicit durable/ephemeral persistence modes.
 from functools import lru_cache
 from secrets import token_urlsafe
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         case_sensitive=False,
         protected_namespaces=("settings_",),
     )
@@ -25,7 +26,10 @@ class Settings(BaseSettings):
     # Existing Render secret: direct founder sign-in credential.
     bootstrap_token: SecretStr = Field(
         default=SecretStr(""),
-        validation_alias="PAMASMMA_BOOTSTRAP_TOKEN",
+        validation_alias=AliasChoices(
+            "PAMASMMA_BOOTSTRAP_TOKEN",
+            "founder_bootstrap_token",
+        ),
     )
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30

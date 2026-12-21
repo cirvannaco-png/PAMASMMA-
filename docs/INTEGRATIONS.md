@@ -77,6 +77,14 @@ Endpoints:
 
 Configure `MCP_OAUTH_REDIRECT_URI` to the exact public callback URL registered/advertised to the authorization server. Production must use HTTPS. The MCP Python SDK currently handles dynamic client registration when supported; MCP servers that require pre-registration or a provider-specific OAuth client configuration may need additional operator configuration.
 
+### First-party Google Workspace OAuth setup
+
+Google's hosted Workspace MCP servers do not support OAuth Dynamic Client Registration. Register a Google Cloud OAuth 2.0 Web application client, enable the required Workspace APIs and MCP services, and register this exact callback URI:
+
+`https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback`
+
+Use Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) alongside the selected Workspace MCP endpoint hosts in the production allowlist. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
+
 ### Outbound MCP endpoint controls
 
 MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. **Production also requires a non-empty exact-host allowlist in `MCP_ALLOWED_HOSTS`.** Only add hosts that operators have reviewed. This is a deliberate production gate; leave an unknown endpoint disconnected rather than weakening egress restrictions. The same host validation is applied to each request made through the MCP SDK HTTP client, including OAuth metadata discovery and token exchange. OAuth connectors must allowlist the MCP host and any separate, reviewed authorization-server/token hosts advertised during discovery; unlisted destinations are rejected.
