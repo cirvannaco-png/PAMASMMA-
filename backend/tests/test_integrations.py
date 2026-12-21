@@ -133,6 +133,7 @@ def test_mcp_oauth_contract_accepts_pre_registered_public_client():
         endpoint="https://mcp.notion.com/mcp",
         auth_mode="oauth",
         oauth_client_id="public-client-id",
+        oauth_issuer="https://auth.notion.com",
         oauth_token_endpoint_auth_method="none",
     )
     assert connector.auth_mode == "oauth"
