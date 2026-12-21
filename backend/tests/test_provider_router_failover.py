@@ -3,7 +3,6 @@ import logging
 
 import pytest
 
-from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 
 
