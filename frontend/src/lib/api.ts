@@ -8,6 +8,37 @@ import { AuthTokens, ActionLogEntry, CognitiveSystem, Message } from "@/types";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
+const API_REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * Bound API connection time so auth and session restoration cannot leave the
+ * interface in a permanent loading state when the backend is unreachable.
+ * The timeout covers connection/response headers; streaming bodies remain open.
+ */
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    API_REQUEST_TIMEOUT_MS,
+  );
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        "PAMASMMA API did not respond within 15 seconds. Check the connection or try again.",
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 let _accessToken: string | null = null;
 let _refreshToken: string | null = null;
 let _refreshPromise: Promise<AuthTokens | null> | null = null;
@@ -55,7 +86,7 @@ async function apiFetch<T>(
     headers.Authorization = "Bearer " + _accessToken;
   }
 
-  const res = await fetch(API_BASE + path, {
+  const res = await fetchWithTimeout(API_BASE + path, {
     ...options,
     headers,
   });
@@ -100,7 +131,7 @@ async function invokeStreamRequest(
     headers.Authorization = "Bearer " + _accessToken;
   }
 
-  const response = await fetch(API_BASE + "/cognitive/invoke", {
+  const response = await fetchWithTimeout(API_BASE + "/cognitive/invoke", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -131,7 +162,7 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
   _refreshPromise = (async () => {
     try {
-      const response = await fetch(API_BASE + "/auth/token/refresh", {
+      const response = await fetchWithTimeout(API_BASE + "/auth/token/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: _refreshToken }),
@@ -146,7 +177,8 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
       setTokens(data);
       return data;
     } catch {
-      clearTokens();
+      // A network timeout is not proof that the refresh credential is invalid.
+      // Preserve it so a transient outage does not destroy the user's session.
       return null;
     } finally {
       _refreshPromise = null;
