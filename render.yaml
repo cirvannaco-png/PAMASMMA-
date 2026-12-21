@@ -58,7 +58,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: INTELLIGENCE_CLOUD_FOR_SENSITIVE
-        value: "true"
+        value: "false"
       - key: EMBEDDING_PROVIDER
         value: local
       - key: WEBAUTHN_RP_ID
@@ -189,7 +189,7 @@ services:
           type: web
           envVarKey: GEMINI_API_KEY
       - key: INTELLIGENCE_CLOUD_FOR_SENSITIVE
-        value: "true"
+        value: "false"
       - key: EMBEDDING_PROVIDER
         value: local
       - key: SOCIAL_META_CLIENT_ID
