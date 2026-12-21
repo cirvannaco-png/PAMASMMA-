@@ -218,17 +218,30 @@ async def discover_tools(
         raise PermissionError("Authorize this MCP connector before discovering tools.")
 
     http_client, transport = await _client(connector, user_id, oauth_flow_id)
-    async with http_client:
-        async with Client(transport) as mcp:
-            result = await mcp.list_tools()
-            return [
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": tool.input_schema,
-                }
-                for tool in result.tools
-            ]
+    try:
+        async with http_client:
+            async with Client(transport) as mcp:
+                result = await mcp.list_tools()
+                return [
+                    {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "input_schema": tool.input_schema,
+                    }
+                    for tool in result.tools
+                ]
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        log.error(
+            "MCP tool discovery failed",
+            extra={
+                "connector_id": str(connector["id"]),
+                "endpoint_host": urlparse(str(connector["endpoint"])).hostname,
+                "error_type": type(exc).__name__,
+                "http_status": getattr(response, "status_code", None),
+            },
+        )
+        raise
 
 
 async def call_tool(
