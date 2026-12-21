@@ -99,7 +99,7 @@ async function fetchAuthJson<T>(
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(
-        "PAMASMMA authentication did not respond within 30 seconds. Check your connection or try again.",
+        "PAMASMMA authentication did not respond within 60 seconds. Check your connection or try again.",
       );
     }
     if (error instanceof Error) throw error;
