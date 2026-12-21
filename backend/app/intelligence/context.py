@@ -20,7 +20,7 @@ class ContextAssembler:
         re.compile(
             r"\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
             r"api[_ -]?key|private[_ -]?key|seed phrase)\b"
-            r"\s*(?:is|:|=)\s*['\\"\x60]?[A-Za-z0-9_./+=-]{8,}",
+            r"\s*(?:is|:|=)\s*[A-Za-z0-9_./+=-]{8,}",
             re.IGNORECASE,
         ),
         re.compile(
