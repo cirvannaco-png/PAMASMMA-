@@ -70,12 +70,20 @@ async def test_legacy_unbound_refresh_token_is_not_reused(monkeypatch):
     monkeypatch.setattr(
         mcp_module,
         "get_mcp_connector",
-        lambda *_: _async_value({"oauth_tokens_enc": "encrypted"}),
+        lambda *_: _async_value({
+            "oauth_tokens_enc": "encrypted",
+            "oauth_client_info_enc": "client-info",
+        }),
     )
-    monkeypatch.setattr(mcp_module, "decrypt_secret", lambda _value: json.dumps({
-        "access_token": "legacy-access-token",
-        "token_type": "Bearer",
-    }))
+    monkeypatch.setattr(
+        mcp_module,
+        "decrypt_secret",
+        lambda value: json.dumps(
+            {"client_id": "legacy-client", "redirect_uris": ["https://app.example.com/callback"]}
+            if value == "client-info"
+            else {"access_token": "legacy-access-token", "token_type": "Bearer"}
+        ),
+    )
 
     storage = mcp_module._PersistentOAuthStorage("user", "connector")
     assert await storage.get_tokens() is None
@@ -86,19 +94,29 @@ async def test_bound_refresh_token_is_reused(monkeypatch):
     monkeypatch.setattr(
         mcp_module,
         "get_mcp_connector",
-        lambda *_: _async_value({"oauth_tokens_enc": "encrypted"}),
+        lambda *_: _async_value({
+            "oauth_tokens_enc": "encrypted",
+            "oauth_client_info_enc": "client-info",
+        }),
     )
-    monkeypatch.setattr(mcp_module, "decrypt_secret", lambda _value: json.dumps({
-        "access_token": "bound-access-token",
-        "token_type": "Bearer",
-        "bound_issuer": "https://auth.example.com/",
-        "bound_client_id": "bound-client",
-    }))
+    monkeypatch.setattr(
+        mcp_module,
+        "decrypt_secret",
+        lambda value: json.dumps(
+            {
+                "client_id": "bound-client",
+                "redirect_uris": ["https://app.example.com/callback"],
+                "issuer": "https://auth.example.com/",
+            }
+            if value == "client-info"
+            else {"access_token": "bound-access-token", "token_type": "Bearer"}
+        ),
+    )
 
     storage = mcp_module._PersistentOAuthStorage("user", "connector")
     tokens = await storage.get_tokens()
     assert tokens is not None
-    assert tokens.bound_issuer == "https://auth.example.com/"
+    assert tokens.access_token == "bound-access-token"
 
 
 async def _async_value(value):
