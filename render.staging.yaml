@@ -1,6 +1,7 @@
-# Staging-only Render Blueprint for PAMASMMA.
-# This adopts the existing free staging services only. It does not provision
-# production databases, caches, workers, or duplicate services.
+# Optional staging blueprint for PAMASMMA.
+# Do not sync this blueprint unless the staging services are intentionally
+# provisioned. The currently managed free API service is pamasmma-api-free;
+# the production frontend is not part of this staging blueprint.
 
 services:
   - type: web
@@ -8,8 +9,8 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    branch: feat/open-mcp-providers-gemini-runtime
-    autoDeployTrigger: commit
+    branch: main
+    autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -20,8 +21,8 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    branch: feat/open-mcp-providers-gemini-runtime
-    autoDeployTrigger: commit
+    branch: main
+    autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: >-
       cd frontend &&
