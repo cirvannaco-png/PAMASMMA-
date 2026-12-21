@@ -18,19 +18,19 @@ class ContextAssembler:
         # Credential labels must be followed by an assigned value. Merely
         # discussing OAuth tokens or API keys is not itself sensitive.
         re.compile(
-            r"\\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
-            r"api[_ -]?key|private[_ -]?key|seed phrase)\\b"
-            r"\\s*(?:is|:|=)\\s*['\\\"\\x60]?[A-Za-z0-9_./+=-]{8,}",
+            r"\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
+            r"api[_ -]?key|private[_ -]?key|seed phrase)\b"
+            r"\s*(?:is|:|=)\s*['\\"\x60]?[A-Za-z0-9_./+=-]{8,}",
             re.IGNORECASE,
         ),
         re.compile(
-            r"\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|"
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|"
             r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
-            r"AKIA[0-9A-Z]{16})\\b",
+            r"AKIA[0-9A-Z]{16})\b",
             re.IGNORECASE,
         ),
         re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.IGNORECASE),
-        re.compile(r"\\b(?:bank account|credit card|medical record|diagnosis)\\b", re.IGNORECASE),
+        re.compile(r"\b(?:bank account|credit card|medical record|diagnosis)\b", re.IGNORECASE),
     )
 
     _KNOWN_SYSTEM_ENTITIES = {
