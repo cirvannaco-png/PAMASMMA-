@@ -307,15 +307,17 @@ async def mcp_oauth_client_metadata() -> dict:
         raise HTTPException(503, "MCP OAuth client metadata URL must use HTTPS.")
     if not settings.mcp_oauth_redirect_uri.startswith("https://"):
         raise HTTPException(503, "MCP OAuth redirect URI must use HTTPS.")
-    return {
+    document = {
         "client_id": metadata_url,
         "client_name": "PAMASMMA",
-        "client_uri": settings.allowed_origins[0] if settings.allowed_origins else None,
         "redirect_uris": [settings.mcp_oauth_redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
     }
+    if settings.allowed_origins:
+        document["client_uri"] = settings.allowed_origins[0]
+    return document
 
 
 @router.get("/mcp/oauth/callback")
@@ -356,7 +358,7 @@ async def mcp_oauth_start(
 async def mcp_oauth_status(
     connector_id: str,
     flow_id: str = Query(..., min_length=1, max_length=100),
-    current_user: CurrentUser = None,
+    current_user: CurrentUser,
 ) -> dict:
     try:
         return await get_oauth_flow_status(
