@@ -1,4 +1,4 @@
-/**
+/** 
  * PAMASMMA v4.0.1 — Typed API Client
  * In-memory access token + persisted refresh token with safe refresh rotation.
  */
@@ -168,7 +168,8 @@ async function invokeStreamRequest(
 }
 
 async function refreshAccessToken(): Promise<AuthTokens | null> {
-  if (!_refreshToken) return null;
+  const refreshToken = _refreshToken;
+  if (!refreshToken) return null;
 
   if (_refreshPromise) {
     return _refreshPromise;
@@ -181,9 +182,16 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: _refreshToken }),
+          body: JSON.stringify({ refresh_token: refreshToken }),
         },
       );
+
+      // A bootstrap login or another refresh may have installed newer tokens
+      // while this request was in flight. A stale response must never replace
+      // or clear that newer session.
+      if (_refreshToken !== refreshToken) {
+        return null;
+      }
 
       if (!response.ok) {
         clearTokens();
@@ -519,7 +527,7 @@ export const integrations = {
   mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
   mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
   mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; error_type?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
-  mcpRemove: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
+  mcpRemove: (connectorId: string) => apiFetch<Record<string, unknown>>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
   mcpAudit: (limit = 50, connectorId?: string) => {
     const params = new URLSearchParams({ limit: String(limit) });
     if (connectorId) params.set("connector_id", connectorId);
@@ -619,7 +627,7 @@ export const jarvis = {
   closeVoiceSession: (conversationId: string, sessionId: string) =>
     apiFetch<{ status: string; usage_status: string }>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/voice-sessions/close`,
-      { method: "POST", body: JSON.stringify({ session_id: sessionId }) },
+      { method: "POST", body: JSON.stringify({ session_id: sessionId }),
     ),
 
   completeVoiceDelegation: (conversationId: string, delegationId: string, transcript: string) =>
