@@ -20,8 +20,8 @@ export default function AuthPage() {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, isRestoring, router]);
 
-  // Start waking the free API while the founder enters their credential.
-  // The same in-flight readiness check is awaited by the submit handler.
+  // Wake the free API while the founder enters their credential.
+  // Readiness checks only durable DB/cache dependencies, never Gemini.
   useEffect(() => {
     void auth.warmup().catch(() => undefined);
   }, []);
@@ -33,9 +33,10 @@ export default function AuthPage() {
     }
     setLoading(true);
     try {
-      // Readiness probing runs in the background from page load. Do not gate
-      // credential exchange on it: auth must remain independent of provider
-      // readiness and the health-check polling loop.
+      // Wait only for the durable dependencies required to persist a session.
+      // /health/ready checks PostgreSQL + Redis; it does not call Gemini.
+      // The bootstrap credential exchange itself is never retried.
+      await auth.warmup();
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -67,7 +68,7 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. If the free API has been idle, PAMASMMA will wake it and check readiness before sending your credential.
+            Enter your existing founder bootstrap token to open your console. If the free API has been idle, PAMASMMA will wake it and confirm database and cache readiness before sending your credential.
           </p>
           <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
