@@ -53,18 +53,18 @@ class McpConnectorCreate(BaseModel):
             raise ValueError("Bearer token and OAuth authentication cannot be combined.")
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
-        if self.oauth_issuer and not self.oauth_client_id:
-            raise ValueError("An OAuth issuer requires a pre-registered OAuth client ID.")
-        if self.oauth_client_id and not self.oauth_issuer:
-            raise ValueError(
-                "Pre-registered OAuth clients require the exact authorization-server issuer."
-            )
         if (
             self.oauth_token_endpoint_auth_method != "none"
             and self.oauth_client_id
             and not self.oauth_client_secret
         ):
             raise ValueError("This OAuth token authentication method requires a client secret.")
+        if self.oauth_issuer and not self.oauth_client_id:
+            raise ValueError("An OAuth issuer requires a pre-registered OAuth client ID.")
+        if self.oauth_client_id and not self.oauth_issuer:
+            raise ValueError(
+                "Pre-registered OAuth clients require the exact authorization-server issuer."
+            )
         return self
 
 
