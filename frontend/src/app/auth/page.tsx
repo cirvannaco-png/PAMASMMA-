@@ -84,7 +84,7 @@ export default function AuthPage() {
             Enter your existing founder bootstrap token to open your console. PAMASMMA wakes the API and checks database and cache readiness before sending your credential.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. If you no longer have it, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
           {setupRequired === true && (
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
