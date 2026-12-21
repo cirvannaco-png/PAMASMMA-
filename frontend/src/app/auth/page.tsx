@@ -39,7 +39,10 @@ export default function AuthPage() {
     }
   };
 
-  if (isRestoring || isAuthenticated) {
+  // Session restoration is opportunistic. Never make the sign-in form wait for
+  // a sleeping API or an expired refresh token; a restored session still
+  // redirects as soon as useAuth confirms it.
+  if (isAuthenticated) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#04040D] px-6 text-[#6D6DA0]">
         <div className="font-mono text-xs tracking-[0.24em]">OPENING PAMASMMA…</div>
