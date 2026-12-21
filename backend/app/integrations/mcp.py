@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 settings = get_settings()
 _OAUTH_KEY_PREFIX = "integration:mcp:oauth:"
 _oauth_tasks: dict[str, asyncio.Task[None]] = {}
+_oauth_task_connectors: dict[str, tuple[str, str]] = {}
 
 
 class InvalidMcpToolArguments(ValueError):
@@ -64,6 +65,15 @@ class _PersistentOAuthStorage:
         encrypted = connector.get("oauth_tokens_enc") if connector else None
         if not encrypted:
             return None
+        # Do not reuse any token unless its persisted client registration has
+        # an issuer binding. This also invalidates tokens created before SDK 2.2.0.
+        client_info = await self.get_client_info()
+        if not client_info or not getattr(client_info, "issuer", None):
+            log.warning(
+                "Ignoring MCP OAuth tokens without an issuer-bound client registration",
+                extra={"connector_id": self.connector_id},
+            )
+            return None
         payload = decrypt_secret(encrypted)
         return OAuthToken.model_validate_json(payload)
 
@@ -80,7 +90,17 @@ class _PersistentOAuthStorage:
         if not encrypted:
             return None
         payload = decrypt_secret(encrypted)
-        return OAuthClientInformationFull.model_validate_json(payload)
+        client_info = OAuthClientInformationFull.model_validate_json(payload)
+        # A registration created before issuer binding must not be reused. For
+        # statically registered clients, the issuer is supplied at registration;
+        # dynamic registrations are re-created by the SDK and bound automatically.
+        if not getattr(client_info, "issuer", None):
+            log.warning(
+                "Ignoring legacy unbound MCP OAuth client registration",
+                extra={"connector_id": self.connector_id},
+            )
+            return None
+        return client_info
 
     async def set_client_info(
         self,
@@ -217,17 +237,30 @@ async def discover_tools(
         raise PermissionError("Authorize this MCP connector before discovering tools.")
 
     http_client, transport = await _client(connector, user_id, oauth_flow_id)
-    async with http_client:
-        async with Client(transport) as mcp:
-            result = await mcp.list_tools()
-            return [
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": tool.input_schema,
-                }
-                for tool in result.tools
-            ]
+    try:
+        async with http_client:
+            async with Client(transport) as mcp:
+                result = await mcp.list_tools()
+                return [
+                    {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "input_schema": tool.input_schema,
+                    }
+                    for tool in result.tools
+                ]
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        log.error(
+            "MCP tool discovery failed",
+            extra={
+                "connector_id": str(connector["id"]),
+                "endpoint_host": urlparse(str(connector["endpoint"])).hostname,
+                "error_type": type(exc).__name__,
+                "http_status": getattr(response, "status_code", None),
+            },
+        )
+        raise
 
 
 async def call_tool(
@@ -421,7 +454,13 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
     flow_id = uuid4().hex
     task = asyncio.create_task(_run_oauth_flow(user_id, connector_id, flow_id))
     _oauth_tasks[flow_id] = task
-    task.add_done_callback(lambda _: _oauth_tasks.pop(flow_id, None))
+    _oauth_task_connectors[flow_id] = (user_id, connector_id)
+
+    def _cleanup_oauth_task(_task: asyncio.Task[None]) -> None:
+        _oauth_tasks.pop(flow_id, None)
+        _oauth_task_connectors.pop(flow_id, None)
+
+    task.add_done_callback(_cleanup_oauth_task)
 
     deadline = time.monotonic() + min(45, settings.mcp_oauth_flow_timeout_seconds)
     while time.monotonic() < deadline:
@@ -448,6 +487,12 @@ async def receive_oauth_callback(
     pending = await cache_pop(f"{_OAUTH_KEY_PREFIX}pending:{state}")
     if not pending:
         raise ValueError("MCP OAuth state is invalid, expired, or already used.")
+    flow_id = str(pending.get("flow_id") or "")
+    if _oauth_task_connectors.get(flow_id) != (
+        str(pending.get("user_id") or ""),
+        str(pending.get("connector_id") or ""),
+    ) or flow_id not in _oauth_tasks:
+        raise ValueError("MCP OAuth flow was cancelled; start a new authorization.")
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
         callback["error"] = error or "missing_code"
@@ -458,6 +503,15 @@ async def receive_oauth_callback(
 
 
 async def disconnect_oauth(user_id: str, connector_id: str) -> None:
+    # Cancel in-flight authorization before clearing persisted credentials so
+    # a late callback cannot restore tokens after the user disconnects.
+    for flow_id, owner in list(_oauth_task_connectors.items()):
+        if owner == (user_id, connector_id):
+            task = _oauth_tasks.get(flow_id)
+            if task and not task.done():
+                task.cancel()
+            _oauth_tasks.pop(flow_id, None)
+            _oauth_task_connectors.pop(flow_id, None)
     await clear_mcp_oauth_credentials(user_id, connector_id)
 
 

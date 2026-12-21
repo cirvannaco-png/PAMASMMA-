@@ -28,6 +28,7 @@ export default function IntegrationsPage() {
   const [authMode, setAuthMode] = useState<"bearer" | "oauth">("bearer");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
+  const [oauthIssuer, setOauthIssuer] = useState("");
   const [oauthTokenMethod, setOauthTokenMethod] = useState<"none" | "client_secret_post" | "client_secret_basic">("client_secret_post");
 
   const load = async () => {
@@ -62,8 +63,8 @@ export default function IntegrationsPage() {
   const addMcp = async () => {
     if (!name.trim() || !endpoint.trim()) return;
     try {
-      await integrations.mcpAdd({ name: name.trim(), endpoint: endpoint.trim(), auth_mode: authMode, bearer_token: authMode === "bearer" ? token || undefined : undefined, oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined, oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined, oauth_token_endpoint_auth_method: oauthTokenMethod, enabled: true });
-      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setOauthClientId(""); setOauthClientSecret(""); setOauthTokenMethod("client_secret_post");
+      await integrations.mcpAdd({ name: name.trim(), endpoint: endpoint.trim(), auth_mode: authMode, bearer_token: authMode === "bearer" ? token || undefined : undefined, oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined, oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined, oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined, oauth_token_endpoint_auth_method: oauthTokenMethod, enabled: true });
+      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
       await load();
       toast.success("MCP connector registered.");
     } catch (error) {
@@ -197,6 +198,7 @@ export default function IntegrationsPage() {
               <>
                 <input value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="OAuth client ID (blank if server supports dynamic registration)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
                 <input type="password" value={oauthClientSecret} onChange={(e) => setOauthClientSecret(e.target.value)} placeholder="OAuth client secret (if provider issues one)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="new-password" />
+                <input value={oauthIssuer} onChange={(e) => setOauthIssuer(e.target.value)} placeholder="Exact OAuth authorization-server issuer (static clients only)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="url" />
                 <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
                   OAuth token endpoint authentication
                   <select value={oauthTokenMethod} onChange={(e) => setOauthTokenMethod(e.target.value as "none" | "client_secret_post" | "client_secret_basic")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
@@ -206,7 +208,7 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. Leave client ID blank only when the MCP authorization server supports dynamic registration. The redirect URI must be registered exactly with the provider.
+                  OAuth credentials are encrypted at rest. Leave client ID and issuer blank only when the MCP authorization server supports dynamic registration. For a pre-registered client, copy the issuer exactly from the provider OAuth metadata; the redirect URI must also match exactly.
                 </p>
               </>
             )}
@@ -411,6 +413,7 @@ export default function IntegrationsPage() {
                           setToken("");
                           setOauthClientId("");
                           setOauthClientSecret("");
+                          setOauthIssuer("");
                           setSelectedProfile(item);
                           setSelectedEndpointNotes(String(option.notes ?? ""));
                           document.getElementById("mcp-connect-form")?.scrollIntoView({ behavior: "smooth", block: "center" });

@@ -14,17 +14,29 @@ from app.intelligence.contracts import (
 
 
 class ContextAssembler:
-    _SENSITIVE = (
-        "password",
-        "secret",
-        "token",
-        "api key",
-        "private key",
-        "seed phrase",
-        "bank account",
-        "credit card",
-        "medical record",
-        "diagnosis",
+    _SENSITIVE_PATTERNS = (
+        # Credential labels must be followed by an assigned value. Merely
+        # discussing OAuth tokens or API keys is not itself sensitive.
+        re.compile(
+            r"\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
+            r"api[_ -]?key|private[_ -]?key|seed phrase)\b"
+            r"\s*(?:is|:|=)\s*[A-Za-z0-9_./+=-]{8,}",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:store|save|share|send|expose|paste|remember)\b.{0,40}"
+            r"\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
+            r"api[_ -]?key|private[_ -]?key|seed phrase)\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|"
+            r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+            r"AKIA[0-9A-Z]{16})\b",
+            re.IGNORECASE,
+        ),
+        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.IGNORECASE),
+        re.compile(r"\b(?:bank account|credit card|medical record|diagnosis)\b", re.IGNORECASE),
     )
 
     _KNOWN_SYSTEM_ENTITIES = {
@@ -51,7 +63,14 @@ class ContextAssembler:
             "",
         )
         intent = cls._intent(query)
-        sensitivity = cls._sensitivity(query)
+        # Earlier messages are also forwarded to cloud providers as conversation history.
+        sensitivity = cls._sensitivity(
+            "\n".join(
+                str(message.get("content", ""))
+                for message in messages[-8:]
+                if isinstance(message, dict)
+            )
+        )
         complexity = cls._complexity(query, intent)
 
         return CognitiveContext(
@@ -170,10 +189,9 @@ class ContextAssembler:
 
     @classmethod
     def _sensitivity(cls, text: str) -> Sensitivity:
-        lower = text.lower()
         return (
             Sensitivity.SENSITIVE
-            if any(token in lower for token in cls._SENSITIVE)
+            if any(pattern.search(text) for pattern in cls._SENSITIVE_PATTERNS)
             else Sensitivity.STANDARD
         )
 

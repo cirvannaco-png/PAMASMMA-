@@ -242,6 +242,7 @@ async def mcp_add(
                 {
                     "client_id": body.oauth_client_id,
                     "client_secret": body.oauth_client_secret,
+                    "issuer": body.oauth_issuer,
                     "client_name": body.name,
                     "redirect_uris": [settings.mcp_oauth_redirect_uri],
                     "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
