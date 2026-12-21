@@ -8,7 +8,7 @@ import { AuthTokens, ActionLogEntry, CognitiveSystem, Message } from "@/types";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
-const AUTH_REQUEST_TIMEOUT_MS = 15_000;
+const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 const API_WAKE_TIMEOUT_MS = 60_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
@@ -55,7 +55,7 @@ async function waitForApiReady(): Promise<void> {
         clearTimeout(timeoutId);
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
 
     throw new Error(
@@ -97,7 +97,7 @@ async function fetchAuthJson<T>(
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(
-        "PAMASMMA authentication did not respond within 15 seconds. Check your connection or try again.",
+        "PAMASMMA authentication did not respond within 30 seconds. Check your connection or try again.",
       );
     }
     if (error instanceof Error) throw error;
