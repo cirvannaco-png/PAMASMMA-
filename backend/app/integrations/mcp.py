@@ -65,17 +65,17 @@ class _PersistentOAuthStorage:
         encrypted = connector.get("oauth_tokens_enc") if connector else None
         if not encrypted:
             return None
-        payload = decrypt_secret(encrypted)
-        tokens = OAuthToken.model_validate_json(payload)
-        # Tokens persisted before MCP SDK 2.2.0 have no issuer/client binding.
-        # Never send an unbound refresh token to a discovered authorization server.
-        if not tokens.bound_issuer or not tokens.bound_client_id:
+        # Do not reuse any token unless its persisted client registration has
+        # an issuer binding. This also invalidates tokens created before SDK 2.2.0.
+        client_info = await self.get_client_info()
+        if not client_info or not getattr(client_info, "issuer", None):
             log.warning(
-                "Ignoring legacy unbound MCP OAuth tokens; fresh authorization required",
+                "Ignoring MCP OAuth tokens without an issuer-bound client registration",
                 extra={"connector_id": self.connector_id},
             )
             return None
-        return tokens
+        payload = decrypt_secret(encrypted)
+        return OAuthToken.model_validate_json(payload)
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         await save_mcp_oauth_tokens(
