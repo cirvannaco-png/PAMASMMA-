@@ -15,6 +15,7 @@ from app.intelligence.contracts import (
     CognitiveResult,
     CognitiveTrace,
     DecisionRecord,
+    Sensitivity,
 )
 from app.intelligence.critic import CognitiveCritic
 from app.intelligence.evidence import EvidenceGate
@@ -85,8 +86,10 @@ class CognitiveEngine:
             *(item.statement for item in context.beliefs),
             str(world_state),
         ]
-        if ContextAssembler._sensitivity("\n".join(provider_bound_context)).value == "sensitive":
-            from app.intelligence.contracts import Sensitivity
+        if (
+            ContextAssembler._sensitivity("\n".join(provider_bound_context))
+            == Sensitivity.SENSITIVE
+        ):
             context.sensitivity = Sensitivity.SENSITIVE
 
         provider_selection = self.provider_router.select(
