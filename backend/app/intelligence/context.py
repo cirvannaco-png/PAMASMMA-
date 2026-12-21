@@ -24,6 +24,12 @@ class ContextAssembler:
             re.IGNORECASE,
         ),
         re.compile(
+            r"\\b(?:store|save|share|send|expose|paste|remember)\\b.{0,40}"
+            r"\\b(?:password|passphrase|secret|access[_ -]?token|refresh[_ -]?token|"
+            r"api[_ -]?key|private[_ -]?key|seed phrase)\\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
             r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|"
             r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
             r"AKIA[0-9A-Z]{16})\b",
