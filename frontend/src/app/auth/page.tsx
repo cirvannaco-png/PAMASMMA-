@@ -20,6 +20,12 @@ export default function AuthPage() {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, isRestoring, router]);
 
+  // Start waking the free API while the founder enters their credential.
+  // The same in-flight readiness check is awaited by the submit handler.
+  useEffect(() => {
+    void auth.warmup().catch(() => undefined);
+  }, []);
+
   const handleLogin = async () => {
     if (!token.trim()) {
       toast.error("Enter your founder bootstrap token.");
@@ -27,6 +33,7 @@ export default function AuthPage() {
     }
     setLoading(true);
     try {
+      await auth.warmup();
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -39,7 +46,10 @@ export default function AuthPage() {
     }
   };
 
-  if (isRestoring || isAuthenticated) {
+  // Session restoration is opportunistic. Never make the sign-in form wait for
+  // a sleeping API or an expired refresh token; a restored session still
+  // redirects as soon as useAuth confirms it.
+  if (isAuthenticated) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#04040D] px-6 text-[#6D6DA0]">
         <div className="font-mono text-xs tracking-[0.24em]">OPENING PAMASMMA…</div>
@@ -55,7 +65,7 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console.
+            Enter your existing founder bootstrap token to open your console. If the free API has been idle, PAMASMMA will wake it and check readiness before sending your credential.
           </p>
           <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
@@ -75,7 +85,7 @@ export default function AuthPage() {
               disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? "Signing in…" : "Enter PAMASMMA →"}
+              {loading ? "Waking API / signing in…" : "Enter PAMASMMA →"}
             </button>
           </form>
           <p className="mt-5 text-center text-[10px] leading-5 text-[#555575]">

@@ -8,7 +8,67 @@ import { AuthTokens, ActionLogEntry, CognitiveSystem, Message } from "@/types";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
-const AUTH_REQUEST_TIMEOUT_MS = 15_000;
+const AUTH_REQUEST_TIMEOUT_MS = 30_000;
+const API_WAKE_TIMEOUT_MS = 60_000;
+const API_READY_CACHE_MS = 45_000;
+let _apiWarmupPromise: Promise<void> | null = null;
+let _apiReadyUntil = 0;
+
+/**
+ * Wake the Render API before exchanging founder credentials. Readiness is
+ * checked without authentication; bootstrap login itself is never retried.
+ */
+async function waitForApiReady(): Promise<void> {
+  if (Date.now() < _apiReadyUntil) return;
+  if (_apiWarmupPromise) return _apiWarmupPromise;
+
+  _apiWarmupPromise = (async () => {
+    const deadline = Date.now() + API_WAKE_TIMEOUT_MS;
+    const readinessUrl = API_BASE.replace(/\/api\/v1\/?$/, "") + "/health/ready";
+    let lastError: Error | null = null;
+
+    while (Date.now() < deadline) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+      try {
+        const response = await fetch(readinessUrl, {
+          method: "GET",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({})) as {
+          status?: string;
+        };
+        if (response.ok && data.status === "ready") {
+          _apiReadyUntil = Date.now() + API_READY_CACHE_MS;
+          return;
+        }
+        lastError = new Error(
+          response.status === 503
+            ? "PAMASMMA is waking up its database and cache. Please wait."
+            : "PAMASMMA API readiness check failed. Please try again.",
+        );
+      } catch {
+        lastError = new Error("PAMASMMA API is still waking up. Please wait.");
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+
+    throw new Error(
+      lastError?.message ??
+        "PAMASMMA API did not become ready within 60 seconds. Please try again.",
+    );
+  })().finally(() => {
+    _apiWarmupPromise = null;
+  });
+
+  return _apiWarmupPromise;
+}
+
 
 /**
  * Apply a deadline to authentication requests and consume the complete JSON
@@ -37,7 +97,7 @@ async function fetchAuthJson<T>(
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(
-        "PAMASMMA authentication did not respond within 15 seconds. Check your connection or try again.",
+        "PAMASMMA authentication did not respond within 30 seconds. Check your connection or try again.",
       );
     }
     if (error instanceof Error) throw error;
@@ -168,7 +228,8 @@ async function invokeStreamRequest(
 }
 
 async function refreshAccessToken(): Promise<AuthTokens | null> {
-  if (!_refreshToken) return null;
+  const refreshToken = _refreshToken;
+  if (!refreshToken) return null;
 
   if (_refreshPromise) {
     return _refreshPromise;
@@ -181,9 +242,16 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: _refreshToken }),
+          body: JSON.stringify({ refresh_token: refreshToken }),
         },
       );
+
+      // A bootstrap login or another refresh may have installed newer tokens
+      // while this request was in flight. A stale response must never replace
+      // or clear that newer session.
+      if (_refreshToken !== refreshToken) {
+        return null;
+      }
 
       if (!response.ok) {
         clearTokens();
@@ -206,6 +274,7 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 }
 
 export const auth = {
+  warmup: () => waitForApiReady(),
   bootstrapLogin: (token: string) =>
     apiFetch<AuthTokens>(
       "/auth/bootstrap/login",
