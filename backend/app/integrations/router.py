@@ -305,6 +305,13 @@ async def mcp_oauth_client_metadata() -> dict:
         raise HTTPException(404, "MCP OAuth client metadata document is not configured.")
     if not metadata_url.startswith("https://"):
         raise HTTPException(503, "MCP OAuth client metadata URL must use HTTPS.")
+    if not metadata_url.endswith(
+        "/api/v1/integrations/mcp/oauth/client-metadata.json"
+    ):
+        raise HTTPException(
+            503,
+            "MCP OAuth client metadata URL must target this deployment's metadata route.",
+        )
     if not settings.mcp_oauth_redirect_uri.startswith("https://"):
         raise HTTPException(503, "MCP OAuth redirect URI must use HTTPS.")
     document = {

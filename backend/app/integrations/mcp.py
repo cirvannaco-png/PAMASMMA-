@@ -173,9 +173,13 @@ def _oauth_client(
         client_metadata=OAuthClientMetadata(
             client_name="PAMASMMA",
             redirect_uris=[AnyUrl(redirect_uri)],
-            # PAMASMMA is a remotely hosted browser application, not a loopback
-            # native client. Explicitly identify it to OIDC registration servers.
-            application_type="web",
+            # Render uses a remote browser redirect; local development uses a
+            # loopback redirect and must retain native-client semantics.
+            application_type=(
+                "native"
+                if urlparse(redirect_uri).hostname in {"localhost", "127.0.0.1", "::1"}
+                else "web"
+            ),
         ),
         storage=_PersistentOAuthStorage(user_id, str(connector["id"])),
         redirect_handler=redirect_handler,
