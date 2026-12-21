@@ -34,12 +34,15 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "google-workspace",
         "remote_endpoints": [
-            {"label": "Google Calendar", "endpoint": "https://calendarmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires a Google OAuth client; register the exact PAMASMMA callback URL."},
-            {"label": "Google Docs", "endpoint": "https://docsmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Workspace API enablement and a registered Google OAuth client."},
-            {"label": "Google Sheets", "endpoint": "https://sheetsmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Workspace API enablement and a registered Google OAuth client."},
-            {"label": "Google Slides", "endpoint": "https://slidesmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Workspace API enablement and a registered Google OAuth client."},
-            {"label": "Google Chat", "endpoint": "https://chatmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Workspace API enablement, OAuth scopes and admin policy approval."},
-            {"label": "Google People", "endpoint": "https://people.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires People API enablement and user consent."}
+            {"label": "Gmail", "endpoint": "https://gmailmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires a pre-registered Google Cloud OAuth client; Google's MCP OAuth server does not support dynamic client registration."},
+            {"label": "Google Drive", "endpoint": "https://drivemcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Drive API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google Calendar", "endpoint": "https://calendarmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Calendar API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google Docs", "endpoint": "https://docsmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Docs API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google Sheets", "endpoint": "https://sheetsmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Sheets API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google Slides", "endpoint": "https://slidesmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Slides API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google Chat", "endpoint": "https://chatmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Chat API and MCP service enablement, OAuth scopes and admin policy approval."},
+            {"label": "Google Tasks", "endpoint": "https://tasksmcp.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires Tasks API and MCP service enablement plus a pre-registered Google OAuth client."},
+            {"label": "Google People", "endpoint": "https://people.googleapis.com/mcp/v1", "auth_mode": "oauth", "notes": "Requires People API and MCP service enablement plus a pre-registered Google OAuth client."}
         ],
         "name": "Google Workspace",
         "registry_server": "com.proscendia/google-workspace",
@@ -47,7 +50,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "verified_source": "official MCP Registry",
         "priority": "core",
         "roles": ["personal-assistant", "executive-ops"],
-        "capabilities": ["gmail", "drive", "calendar"],
+        "capabilities": ["gmail", "drive", "calendar", "docs", "sheets", "slides", "chat", "tasks", "people"],
         "auth": ["oauth"],
         "risk": "critical",
         "connection_state": "discoverable",
