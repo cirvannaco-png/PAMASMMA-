@@ -27,5 +27,5 @@ async def test_remote_provider_failure_is_logged_and_falls_back_safely(caplog):
     assert fallback.name == "kernel"
     assert response
     assert "Configured intelligence provider failed" in caplog.text
-    assert "gemini" in caplog.text
+    assert any(getattr(record, "provider", None) == "gemini" for record in caplog.records)
     assert "sensitive payload" not in caplog.text
