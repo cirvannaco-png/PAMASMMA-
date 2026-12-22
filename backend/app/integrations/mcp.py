@@ -236,6 +236,12 @@ def _oauth_client(
                 if urlparse(redirect_uri).hostname in {"localhost", "127.0.0.1", "::1"}
                 else "web"
             ),
+            # MCP connectors run as a browser-mediated public client. A provider-
+            # issued confidential client is supplied through persisted client_info;
+            # automatic DCR must not falsely request client_secret_post credentials.
+            token_endpoint_auth_method="none",
+            grant_types=["authorization_code", "refresh_token"],
+            response_types=["code"],
         ),
         storage=_PersistentOAuthStorage(user_id, str(connector["id"])),
         redirect_handler=redirect_handler,
