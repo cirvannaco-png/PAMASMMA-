@@ -72,3 +72,53 @@ async def test_oauth_flow_status_reports_pending_without_result(monkeypatch):
         "owner-1", "connector-1", "flow-1"
     )
     assert result == {"status": "pending", "connector_id": "connector-1"}
+
+
+
+@pytest.mark.parametrize(
+    ("error_type", "message", "status", "expected_category"),
+    [
+        (
+            "OAuthRegistrationError",
+            "Registration failed: 404 provider route not found",
+            404,
+            "registration_endpoint_unavailable",
+        ),
+        (
+            "OAuthRegistrationError",
+            "Registration failed: 400 invalid_client_metadata",
+            400,
+            "client_metadata_rejected",
+        ),
+        (
+            "OAuthTokenError",
+            "token exchange failed",
+            401,
+            "token_exchange_failed",
+        ),
+    ],
+)
+def test_oauth_failure_details_are_actionable_and_safe(
+    error_type, message, status, expected_category
+):
+    error_class = type(error_type, (Exception,), {})
+    error = error_class(message)
+    error.response = type("FakeResponse", (), {"status_code": status})()
+
+    category, safe_message, http_status = mcp_module._oauth_failure_details(error)
+
+    assert category == expected_category
+    assert safe_message
+    assert message not in safe_message
+    assert http_status == status
+
+
+def test_oauth_failure_details_extract_status_from_sdk_error_text():
+    error = type("OAuthRegistrationError", (Exception,), {})(
+        "Registration failed: 404 provider route not found"
+    )
+    category, safe_message, status = mcp_module._oauth_failure_details(error)
+
+    assert category == "registration_endpoint_unavailable"
+    assert "client ID" in safe_message
+    assert status == 404
