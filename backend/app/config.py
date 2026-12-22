@@ -26,10 +26,13 @@ class Settings(BaseSettings):
     # Existing Render secret: direct founder sign-in credential.
     bootstrap_token: SecretStr = Field(
         default=SecretStr(""),
-        validation_alias=AliasChoices(
-            "PAMASMMA_BOOTSTRAP_TOKEN",
-            "founder_bootstrap_token",
-        ),
+        validation_alias="PAMASMMA_BOOTSTRAP_TOKEN",
+    )
+    # Read the historical name independently so two deployed aliases may
+    # coexist during migration without one silently shadowing the other.
+    legacy_bootstrap_token: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="founder_bootstrap_token",
     )
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
