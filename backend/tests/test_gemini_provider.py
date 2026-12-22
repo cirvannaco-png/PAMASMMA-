@@ -58,8 +58,7 @@ async def test_gemini_generate_maps_messages_and_uses_secret_header(monkeypatch)
     assert seen["payload"]["generationConfig"]["maxOutputTokens"] == 500
 
 
-@pytest.mark.asyncio
-async def test_gemini_normalizes_resource_style_model_setting(monkeypatch):
+def test_gemini_normalizes_resource_style_model_setting(monkeypatch):
     import app.intelligence.providers.gemini as module
 
     class ResourceStyleSettings(Settings):
@@ -69,7 +68,8 @@ async def test_gemini_normalizes_resource_style_model_setting(monkeypatch):
     assert GeminiProvider().model == "gemini-2.5-flash"
 
 
-def test_gemini_rejects_empty_conversation(monkeypatch):
+@pytest.mark.asyncio
+async def test_gemini_rejects_empty_conversation(monkeypatch):
     import app.intelligence.providers.gemini as module
 
     monkeypatch.setattr(module, "get_settings", lambda: Settings())
