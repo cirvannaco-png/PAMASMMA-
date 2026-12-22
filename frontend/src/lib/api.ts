@@ -11,7 +11,7 @@ const API_BASE =
 // One bounded request accommodates a sleeping Render Free instance without
 // adding a second readiness wait in front of credential exchange.
 const AUTH_REQUEST_TIMEOUT_MS = 60_000;
-const API_WAKE_TIMEOUT_MS = 60_000;
+const API_WAKE_TIMEOUT_MS = 120_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
 let _apiReadyUntil = 0;
