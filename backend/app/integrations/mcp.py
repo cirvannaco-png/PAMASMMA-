@@ -1,6 +1,7 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
 import logging
+import re
 import time
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
@@ -38,6 +39,61 @@ _oauth_task_connectors: dict[str, tuple[str, str]] = {}
 
 class InvalidMcpToolArguments(ValueError):
     """MCP call arguments do not match the currently discovered tool schema."""
+
+
+def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
+    """Map provider OAuth failures to safe, actionable client-facing guidance.
+
+    Never return the provider response body: it may contain sensitive metadata.
+    """
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    status = status if isinstance(status, int) else None
+    detail = str(exc).lower()
+    if status is None:
+        match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
+        status = int(match.group(1)) if match else None
+
+    if "registration" in type(exc).__name__.lower() and status == 404:
+        return (
+            "registration_endpoint_unavailable",
+            "This provider does not expose a usable dynamic client-registration endpoint. "
+            "Create an OAuth app with the provider, then configure its client ID and "
+            "client secret in this connector. Keep the registered callback URL exact.",
+            status,
+        )
+    if (
+        "registration" in type(exc).__name__.lower()
+        and (status == 400 or "invalid_client_metadata" in detail)
+    ):
+        return (
+            "client_metadata_rejected",
+            "The provider rejected PAMASMMA's OAuth client metadata. Check that the "
+            "provider app permits public web clients, PKCE, authorization-code and "
+            "refresh-token grants, and the exact PAMASMMA callback URL. If the provider "
+            "requires a pre-registered app, configure its issued client ID and secret.",
+            status,
+        )
+    if "registration" in type(exc).__name__.lower():
+        return (
+            "registration_failed",
+            "OAuth client registration failed. Use provider-issued client credentials "
+            "when dynamic registration or client metadata is not supported.",
+            status,
+        )
+    if "token" in type(exc).__name__.lower():
+        return (
+            "token_exchange_failed",
+            "The provider did not complete the OAuth token exchange. Verify the app's "
+            "client credentials, callback URL, issuer, and PKCE configuration.",
+            status,
+        )
+    return (
+        "authorization_failed",
+        "OAuth authorization did not complete. Verify the provider endpoint and app "
+        "configuration, then retry authorization.",
+        status,
+    )
 
 
 def requires_confirmation(
@@ -444,19 +500,14 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
         )
     except Exception as exc:
         error_type = type(exc).__name__
-        category = (
-            "registration_failed"
-            if "Registration" in error_type
-            else "token_exchange_failed"
-            if "Token" in error_type
-            else "authorization_failed"
-        )
+        category, safe_message, http_status = _oauth_failure_details(exc)
         log.warning(
             "MCP OAuth flow failed",
             extra={
                 "connector_id": connector_id,
                 "error_type": error_type,
                 "category": category,
+                "http_status": http_status,
             },
         )
         try:
@@ -469,12 +520,7 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
                 "status": "failed",
                 "category": category,
                 "error_type": error_type,
-                "message": (
-                    "The provider rejected OAuth client registration. Configure a "
-                    "pre-registered client or enable supported client metadata registration."
-                    if category == "registration_failed"
-                    else "OAuth authorization did not complete. Check provider settings and retry."
-                ),
+                "message": safe_message,
                 "user_id": user_id,
                 "connector_id": connector_id,
             },
