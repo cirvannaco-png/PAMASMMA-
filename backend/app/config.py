@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     # MCP egress allowlist: exact hostnames approved for outbound tool execution.
     mcp_allowed_hosts: list[str] = []
     mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/callback"
+    # Optional public HTTPS OAuth Client ID Metadata Document URL. When a provider
+    # advertises CIMD support, the MCP SDK uses this instead of dynamic registration.
+    mcp_oauth_client_metadata_url: str | None = None
     mcp_oauth_flow_timeout_seconds: int = 300
 
     # Social Growth / Platform OAuth. Secrets are injected at deployment time.

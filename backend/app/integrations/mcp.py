@@ -26,7 +26,7 @@ from app.integrations.store import (
     update_mcp_oauth_status,
     validate_mcp_endpoint,
 )
-from app.redis_client import cache_pop, cache_set
+from app.redis_client import cache_get, cache_pop, cache_set
 from app.security.crypto import decrypt_secret
 
 log = logging.getLogger(__name__)
@@ -173,10 +173,18 @@ def _oauth_client(
         client_metadata=OAuthClientMetadata(
             client_name="PAMASMMA",
             redirect_uris=[AnyUrl(redirect_uri)],
+            # Render uses a remote browser redirect; local development uses a
+            # loopback redirect and must retain native-client semantics.
+            application_type=(
+                "native"
+                if urlparse(redirect_uri).hostname in {"localhost", "127.0.0.1", "::1"}
+                else "web"
+            ),
         ),
         storage=_PersistentOAuthStorage(user_id, str(connector["id"])),
         redirect_handler=redirect_handler,
         callback_handler=callback_handler,
+        client_metadata_url=settings.mcp_oauth_client_metadata_url,
     )
 
 
@@ -427,18 +435,49 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
         await discover_tools(user_id, connector_id, oauth_flow_id=flow_id)
         await cache_set(
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
-            {"status": "connected"},
+            {
+                "status": "connected",
+                "user_id": user_id,
+                "connector_id": connector_id,
+            },
             ttl=600,
         )
     except Exception as exc:
-        log.warning("MCP OAuth flow failed for connector %s: %s", connector_id, type(exc).__name__)
+        error_type = type(exc).__name__
+        category = (
+            "registration_failed"
+            if "Registration" in error_type
+            else "token_exchange_failed"
+            if "Token" in error_type
+            else "authorization_failed"
+        )
+        log.warning(
+            "MCP OAuth flow failed",
+            extra={
+                "connector_id": connector_id,
+                "error_type": error_type,
+                "category": category,
+            },
+        )
         try:
             await update_mcp_oauth_status(user_id, connector_id, "error")
         except ValueError:
             pass
         await cache_set(
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
-            {"status": "failed", "message": "Authorization failed. Retry the connection."},
+            {
+                "status": "failed",
+                "category": category,
+                "error_type": error_type,
+                "message": (
+                    "The provider rejected OAuth client registration. Configure a "
+                    "pre-registered client or enable supported client metadata registration."
+                    if category == "registration_failed"
+                    else "OAuth authorization did not complete. Check provider settings and retry."
+                ),
+                "user_id": user_id,
+                "connector_id": connector_id,
+            },
             ttl=600,
         )
 
@@ -471,7 +510,7 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
                 "flow_id": flow_id,
                 "authorization_url": ready["authorization_url"],
             }
-        result = await cache_pop(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
+        result = await cache_get(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
         if isinstance(result, dict) and result:
             return cast(dict[str, Any], result)
         await asyncio.sleep(0.2)
@@ -499,7 +538,32 @@ async def receive_oauth_callback(
     else:
         callback["code"] = code
     await cache_set(f"{_OAUTH_KEY_PREFIX}callback:{state}", callback, ttl=90)
-    return {"flow_id": pending["flow_id"], "status": "callback_received"}
+    return {
+        "flow_id": pending["flow_id"],
+        "connector_id": pending["connector_id"],
+        "status": "callback_received",
+    }
+
+
+async def get_oauth_flow_status(
+    user_id: str,
+    connector_id: str,
+    flow_id: str,
+) -> dict[str, Any]:
+    """Return a non-secret OAuth flow result scoped to its initiating owner."""
+    result = await cache_get(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
+    if not isinstance(result, dict):
+        return {"status": "pending", "connector_id": connector_id}
+    if (
+        result.get("user_id") != user_id
+        or str(result.get("connector_id")) != connector_id
+    ):
+        raise ValueError("MCP OAuth flow not found.")
+    return {
+        key: result[key]
+        for key in ("status", "category", "error_type", "message")
+        if key in result
+    } | {"connector_id": connector_id}
 
 
 async def disconnect_oauth(user_id: str, connector_id: str) -> None:

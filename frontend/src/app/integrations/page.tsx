@@ -49,6 +49,49 @@ export default function IntegrationsPage() {
     if (isAuthenticated) void load().catch((error) => toast.error(error instanceof Error ? error.message : "Integration load failed."));
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const flowId = params.get("flow_id");
+    const connectorId = params.get("connector_id");
+    if (!flowId || !connectorId || !params.has("mcp_oauth")) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      for (let attempt = 0; attempt < 320 && !cancelled; attempt += 1) {
+        try {
+          const result = await integrations.mcpOAuthStatus(connectorId, flowId);
+          if (cancelled) return;
+          if (result.status === "connected") {
+            setHealthStatuses((current) => ({ ...current, [connectorId]: "healthy" }));
+            await load();
+            toast.success("MCP authorization completed and tools are available.");
+            window.history.replaceState({}, "", window.location.pathname);
+            return;
+          }
+          if (result.status === "failed") {
+            await load();
+            toast.error(result.message ?? "MCP authorization failed. Check the provider's OAuth registration settings.");
+            window.history.replaceState({}, "", window.location.pathname);
+            return;
+          }
+        } catch (error) {
+          if (!cancelled) toast.error(error instanceof Error ? error.message : "Could not verify MCP authorization.");
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      if (!cancelled) {
+        // Keep flow_id and connector_id in the URL so the user can reload and
+        // resume polling while the backend's OAuth task is still within its
+        // configured five-minute deadline.
+        toast("Authorization is still processing. This page will keep the flow reference so you can reload and resume checking.");
+      }
+    };
+    void poll();
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
+
   if (isRestoring || !isAuthenticated) return null;
 
   const connectGoogle = async () => {
@@ -196,7 +239,7 @@ export default function IntegrationsPage() {
             )}
             {authMode === "oauth" && (
               <>
-                <input value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="OAuth client ID (blank if server supports dynamic registration)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
+                <input value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="OAuth client ID (use provider-issued ID if dynamic registration is unavailable)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
                 <input type="password" value={oauthClientSecret} onChange={(e) => setOauthClientSecret(e.target.value)} placeholder="OAuth client secret (if provider issues one)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="new-password" />
                 <input value={oauthIssuer} onChange={(e) => setOauthIssuer(e.target.value)} placeholder="Exact OAuth authorization-server issuer (static clients only)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="url" />
                 <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
@@ -208,7 +251,7 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. Leave client ID and issuer blank only when the MCP authorization server supports dynamic registration. For a pre-registered client, copy the issuer exactly from the provider OAuth metadata; the redirect URI must also match exactly.
+                  OAuth credentials are encrypted at rest. Prefer a provider-issued OAuth client ID and exact issuer when the provider requires pre-registration. Use blank fields only when the server supports a compatible registration flow. The redirect URI must match exactly.
                 </p>
               </>
             )}
@@ -236,7 +279,7 @@ export default function IntegrationsPage() {
                           toast.success("MCP OAuth connection completed.");
                           void load();
                         } else {
-                          toast.error(`MCP OAuth status: ${result.status}`);
+                          toast.error(result.message ?? `MCP OAuth status: ${result.status}`);
                         }
                       }).catch((error) => toast.error(error instanceof Error ? error.message : "MCP OAuth start failed."))}
                       style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}

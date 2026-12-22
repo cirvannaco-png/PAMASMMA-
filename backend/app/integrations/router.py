@@ -35,6 +35,7 @@ from app.integrations.mcp import (
     call_tool,
     disconnect_oauth,
     discover_tools,
+    get_oauth_flow_status,
     receive_oauth_callback,
     registry_search,
 )
@@ -296,6 +297,36 @@ async def mcp_catalog_profile(
         raise HTTPException(404, "MCP catalog connection not found.")
     return {"connection": profile}
 
+@router.get("/mcp/oauth/client-metadata.json")
+async def mcp_oauth_client_metadata() -> dict:
+    """Public OAuth client metadata document for MCP servers supporting CIMD."""
+    metadata_url = settings.mcp_oauth_client_metadata_url
+    if not metadata_url:
+        raise HTTPException(404, "MCP OAuth client metadata document is not configured.")
+    if not metadata_url.startswith("https://"):
+        raise HTTPException(503, "MCP OAuth client metadata URL must use HTTPS.")
+    if not metadata_url.endswith(
+        "/api/v1/integrations/mcp/oauth/client-metadata.json"
+    ):
+        raise HTTPException(
+            503,
+            "MCP OAuth client metadata URL must target this deployment's metadata route.",
+        )
+    if not settings.mcp_oauth_redirect_uri.startswith("https://"):
+        raise HTTPException(503, "MCP OAuth redirect URI must use HTTPS.")
+    document = {
+        "client_id": metadata_url,
+        "client_name": "PAMASMMA",
+        "redirect_uris": [settings.mcp_oauth_redirect_uri],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    }
+    if settings.allowed_origins:
+        document["client_uri"] = settings.allowed_origins[0]
+    return document
+
+
 @router.get("/mcp/oauth/callback")
 async def mcp_oauth_callback(
     state: str = Query(..., min_length=1, max_length=500),
@@ -304,14 +335,15 @@ async def mcp_oauth_callback(
     error: str | None = Query(default=None, max_length=500),
 ) -> RedirectResponse:
     try:
-        await receive_oauth_callback(code, state, iss, error)
+        callback = await receive_oauth_callback(code, state, iss, error)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    if error:
-        return RedirectResponse(_integrations_frontend("mcp_oauth=denied"), 303)
-    if not code:
-        return RedirectResponse(_integrations_frontend("mcp_oauth=failed"), 303)
-    return RedirectResponse(_integrations_frontend("mcp_oauth=callback_received"), 303)
+    query = (
+        f"mcp_oauth={'denied' if error or not code else 'callback_received'}"
+        f"&flow_id={quote(str(callback['flow_id']))}"
+        f"&connector_id={quote(str(callback['connector_id']))}"
+    )
+    return RedirectResponse(_integrations_frontend(query), 303)
 
 
 @router.post("/mcp/{connector_id}/oauth/start")
@@ -327,6 +359,22 @@ async def mcp_oauth_start(
         raise HTTPException(422, str(exc)) from exc
     except TimeoutError as exc:
         raise HTTPException(504, str(exc)) from exc
+
+
+@router.get("/mcp/{connector_id}/oauth/status")
+async def mcp_oauth_status(
+    connector_id: str,
+    current_user: CurrentUser,
+    flow_id: str = Query(..., min_length=1, max_length=100),
+) -> dict:
+    try:
+        return await get_oauth_flow_status(
+            current_user["user_id"],
+            connector_id,
+            flow_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.post("/mcp/{connector_id}/oauth/disconnect")

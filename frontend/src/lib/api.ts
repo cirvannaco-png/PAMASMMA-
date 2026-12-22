@@ -587,7 +587,11 @@ export const integrations = {
   driveFiles: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/files${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   driveUpload: (accountId: string, body: { name: string; mime_type: string; content_base64: string; parent_id?: string }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/upload`, { method: "POST", body: JSON.stringify(body) }),
   mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "bearer" | "oauth"; bearer_token?: string; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
-  mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
+  mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string; message?: string; category?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
+  mcpOAuthStatus: (connectorId: string, flowId: string) =>
+    apiFetch<{ status: string; connector_id: string; category?: string; error_type?: string; message?: string }>(
+      `/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/status?flow_id=${encodeURIComponent(flowId)}`,
+    ),
   mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
   mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; error_type?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
   mcpRemove: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
