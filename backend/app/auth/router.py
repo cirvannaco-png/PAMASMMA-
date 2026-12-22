@@ -87,11 +87,17 @@ async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
 
 def _verify_bootstrap_login_token(provided_token: str) -> bool:
     """Compare the submitted founder credential without exposing its value."""
-    configured = settings.bootstrap_token.get_secret_value()
-    return (
+    configured_tokens = (
+        settings.bootstrap_token.get_secret_value(),
+        getattr(settings, "legacy_bootstrap_token", None).get_secret_value()
+        if getattr(settings, "legacy_bootstrap_token", None)
+        else "",
+    )
+    return any(
         bool(configured)
         and len(provided_token) <= 256
         and hmac.compare_digest(provided_token, configured)
+        for configured in configured_tokens
     )
 
 
@@ -118,8 +124,16 @@ async def _enforce_enrollment_credential(provided_token: str | None) -> None:
             detail="Initial administrator enrollment is already complete.",
         )
 
-    configured = settings.bootstrap_token.get_secret_value()
-    if configured and hmac.compare_digest(provided_token, configured):
+    configured_tokens = (
+        settings.bootstrap_token.get_secret_value(),
+        getattr(settings, "legacy_bootstrap_token", None).get_secret_value()
+        if getattr(settings, "legacy_bootstrap_token", None)
+        else "",
+    )
+    if any(
+        configured and hmac.compare_digest(provided_token, configured)
+        for configured in configured_tokens
+    ):
         return
 
     if await consume_enrollment_token(settings.founder_user_id, provided_token):
