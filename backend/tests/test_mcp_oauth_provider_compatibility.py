@@ -160,6 +160,14 @@ def test_oauth_failure_details_are_actionable_and_safe(
     assert http_status == status
 
 
+def test_oauth_failure_details_classifies_host_allowlist_blocks_safely():
+    error = ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
+    category, safe_message, status = mcp_module._oauth_failure_details(error)
+    assert category == "egress_policy_blocked"
+    assert "exact, reviewed hostname" in safe_message
+    assert status is None
+
+
 def test_oauth_failure_details_extract_status_from_sdk_error_text():
     error = type("OAuthRegistrationError", (Exception,), {})(
         "Registration failed: 404 provider route not found"
