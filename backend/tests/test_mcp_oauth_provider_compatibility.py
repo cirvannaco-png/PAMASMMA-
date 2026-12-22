@@ -64,6 +64,7 @@ async def test_oauth_callback_is_accepted_across_api_instances(monkeypatch):
 
     assert result["status"] == "callback_received"
     assert stored["integration:mcp:oauth:callback:secure-state"][0]["code"] == "authorization-code"
+    assert stored["integration:mcp:oauth:result:flow-1"][0]["stage"] == "exchanging_token"
 
 
 @pytest.mark.asyncio
