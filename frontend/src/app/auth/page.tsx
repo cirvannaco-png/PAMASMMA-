@@ -16,6 +16,7 @@ export default function AuthPage() {
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
+  const [wakingApi, setWakingApi] = useState(false);
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState("");
@@ -45,12 +46,14 @@ export default function AuthPage() {
       return;
     }
     setLoading(true);
+    setWakingApi(true);
     try {
-      // Send the credential exchange directly. A separate readiness preflight
-      // can stall sign-in indefinitely on a sleeping Free instance and is not
-      // required for security: the backend auth route enforces its own rate
-      // limit and durable-session dependencies. The credential POST is bounded
-      // by the API client's 60-second transport deadline and is never retried.
+      // Serialize cold-start readiness before credential exchange. This avoids
+      // racing the login POST against Render instance startup. Only the
+      // unauthenticated readiness GET is retried; the credential-bearing login
+      // POST is sent exactly once.
+      await auth.warmup();
+      setWakingApi(false);
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -59,6 +62,7 @@ export default function AuthPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Founder authentication failed");
     } finally {
+      setWakingApi(false);
       setLoading(false);
     }
   };
@@ -82,7 +86,7 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. Sign-in contacts the API directly so a sleeping free instance can wake during the authentication request.
+            Enter your existing founder bootstrap token to open your console. If the free API has been idle, PAMASMMA will wake it and confirm readiness before sending your sign-in request.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
             For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
@@ -146,7 +150,7 @@ export default function AuthPage() {
               disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? "Signing in…" : "Enter PAMASMMA →"}
+              {wakingApi ? "Waking PAMASMMA…" : loading ? "Signing in…" : "Enter PAMASMMA →"}
             </button>
           </form>
           <p className="mt-5 text-center text-[10px] leading-5 text-[#555575]">
