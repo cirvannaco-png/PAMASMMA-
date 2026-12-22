@@ -234,7 +234,8 @@ def test_bootstrap_token_reads_legacy_render_alias_and_prefers_canonical_name(mo
     monkeypatch.setenv("founder_bootstrap_token", "legacy-founder-secret")
 
     legacy_settings = Settings(_env_file=None)
-    assert legacy_settings.bootstrap_token.get_secret_value() == "legacy-founder-secret"
+    assert legacy_settings.bootstrap_token.get_secret_value() == ""
+    assert legacy_settings.legacy_bootstrap_token.get_secret_value() == "legacy-founder-secret"
 
     monkeypatch.setenv("PAMASMMA_BOOTSTRAP_TOKEN", "canonical-founder-secret")
     canonical_settings = Settings(_env_file=None)
