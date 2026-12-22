@@ -207,9 +207,11 @@ def test_bootstrap_login_token_uses_constant_time_comparison_and_rejects_missing
     import app.auth.router as auth_router
 
     configured = SimpleNamespace(
-        bootstrap_token=SecretStr("existing-render-secret-value")
+        bootstrap_token=SecretStr("canonical-secret"),
+        legacy_bootstrap_token=SecretStr("existing-render-secret-value"),
     )
     with patch.object(auth_router, "settings", configured):
+        assert auth_router._verify_bootstrap_login_token("canonical-secret")
         assert auth_router._verify_bootstrap_login_token("existing-render-secret-value")
         assert not auth_router._verify_bootstrap_login_token("wrong-token")
         assert not auth_router._verify_bootstrap_login_token("")
@@ -237,7 +239,9 @@ def test_bootstrap_token_reads_legacy_render_alias_and_prefers_canonical_name(mo
     monkeypatch.setenv("PAMASMMA_BOOTSTRAP_TOKEN", "canonical-founder-secret")
     canonical_settings = Settings(_env_file=None)
     assert canonical_settings.bootstrap_token.get_secret_value() == "canonical-founder-secret"
+    assert canonical_settings.legacy_bootstrap_token.get_secret_value() == "legacy-founder-secret"
 
     monkeypatch.setenv("PAMASMMA_BOOTSTRAP_TOKEN", "")
     empty_canonical_settings = Settings(_env_file=None)
-    assert empty_canonical_settings.bootstrap_token.get_secret_value() == "legacy-founder-secret"
+    assert empty_canonical_settings.bootstrap_token.get_secret_value() == ""
+    assert empty_canonical_settings.legacy_bootstrap_token.get_secret_value() == "legacy-founder-secret"
