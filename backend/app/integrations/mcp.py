@@ -54,6 +54,19 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
         status = int(match.group(1)) if match else None
 
+    if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
+        return (
+            "egress_policy_blocked",
+            "The MCP or OAuth destination is not in the production host allowlist. "
+            "Add only the exact, reviewed hostname to MCP_ALLOWED_HOSTS, then retry.",
+            status,
+        )
+    if isinstance(exc, TimeoutError):
+        return (
+            "oauth_flow_timeout",
+            "The provider did not finish OAuth discovery or authorization before the flow expired. Retry and complete the provider approval promptly.",
+            status,
+        )
     if "registration" in type(exc).__name__.lower() and status == 404:
         return (
             "registration_endpoint_unavailable",
@@ -193,6 +206,16 @@ def _oauth_client(
                 "user_id": user_id,
                 "connector_id": str(connector["id"]),
                 "flow_id": flow_id,
+            },
+            ttl=settings.mcp_oauth_flow_timeout_seconds,
+        )
+        await cache_set(
+            f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+            {
+                "status": "pending",
+                "stage": "awaiting_user_authorization",
+                "user_id": user_id,
+                "connector_id": str(connector["id"]),
             },
             ttl=settings.mcp_oauth_flow_timeout_seconds,
         )
@@ -499,6 +522,7 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
             {
                 "status": "connected",
+                "stage": "tool_discovery_complete",
                 "user_id": user_id,
                 "connector_id": connector_id,
             },
@@ -524,6 +548,7 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
             {
                 "status": "failed",
+                "stage": "failed",
                 "category": category,
                 "error_type": error_type,
                 "message": safe_message,
@@ -543,6 +568,21 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
     validate_mcp_endpoint(str(connector["endpoint"]))
 
     flow_id = uuid4().hex
+    await cache_set(
+        f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+        {
+            "status": "pending",
+            "stage": "discovering_authorization_server",
+            "user_id": user_id,
+            "connector_id": connector_id,
+        },
+        ttl=settings.mcp_oauth_flow_timeout_seconds,
+    )
+    await cache_set(
+        f"{_OAUTH_KEY_PREFIX}active:{user_id}:{connector_id}",
+        {"flow_id": flow_id},
+        ttl=settings.mcp_oauth_flow_timeout_seconds,
+    )
     task = asyncio.create_task(_run_oauth_flow(user_id, connector_id, flow_id))
     _oauth_tasks[flow_id] = task
     _oauth_task_connectors[flow_id] = (user_id, connector_id)
@@ -579,10 +619,11 @@ async def receive_oauth_callback(
     if not pending:
         raise ValueError("MCP OAuth state is invalid, expired, or already used.")
     flow_id = str(pending.get("flow_id") or "")
-    if _oauth_task_connectors.get(flow_id) != (
-        str(pending.get("user_id") or ""),
-        str(pending.get("connector_id") or ""),
-    ) or flow_id not in _oauth_tasks:
+    # A callback can land on a different Render instance from the one
+    # running the SDK coroutine. The durable, one-time state record is the
+    # authority; process-local task dictionaries are not.
+    cancelled = await cache_get(f"{_OAUTH_KEY_PREFIX}cancelled:{flow_id}")
+    if cancelled:
         raise ValueError("MCP OAuth flow was cancelled; start a new authorization.")
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
@@ -590,6 +631,16 @@ async def receive_oauth_callback(
     else:
         callback["code"] = code
     await cache_set(f"{_OAUTH_KEY_PREFIX}callback:{state}", callback, ttl=90)
+    await cache_set(
+        f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+        {
+            "status": "pending",
+            "stage": "exchanging_token",
+            "user_id": pending["user_id"],
+            "connector_id": pending["connector_id"],
+        },
+        ttl=settings.mcp_oauth_flow_timeout_seconds,
+    )
     return {
         "flow_id": pending["flow_id"],
         "connector_id": pending["connector_id"],
@@ -613,21 +664,29 @@ async def get_oauth_flow_status(
         raise ValueError("MCP OAuth flow not found.")
     return {
         key: result[key]
-        for key in ("status", "category", "error_type", "message")
+        for key in ("status", "stage", "category", "error_type", "message")
         if key in result
     } | {"connector_id": connector_id}
 
 
 async def disconnect_oauth(user_id: str, connector_id: str) -> None:
-    # Cancel in-flight authorization before clearing persisted credentials so
-    # a late callback cannot restore tokens after the user disconnects.
-    for flow_id, owner in list(_oauth_task_connectors.items()):
+    # Persist cancellation so a callback routed to another API instance
+    # cannot revive a connector after it has been disconnected.
+    active = await cache_get(f"{_OAUTH_KEY_PREFIX}active:{user_id}:{connector_id}")
+    flow_id = str(active.get("flow_id")) if isinstance(active, dict) and active.get("flow_id") else None
+    if flow_id:
+        await cache_set(
+            f"{_OAUTH_KEY_PREFIX}cancelled:{flow_id}",
+            {"cancelled": True},
+            ttl=settings.mcp_oauth_flow_timeout_seconds,
+        )
+    for local_flow_id, owner in list(_oauth_task_connectors.items()):
         if owner == (user_id, connector_id):
-            task = _oauth_tasks.get(flow_id)
+            task = _oauth_tasks.get(local_flow_id)
             if task and not task.done():
                 task.cancel()
-            _oauth_tasks.pop(flow_id, None)
-            _oauth_task_connectors.pop(flow_id, None)
+            _oauth_tasks.pop(local_flow_id, None)
+            _oauth_task_connectors.pop(local_flow_id, None)
     await clear_mcp_oauth_credentials(user_id, connector_id)
 
 
