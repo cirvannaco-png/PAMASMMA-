@@ -40,6 +40,50 @@ def test_oauth_client_uses_web_application_metadata_and_optional_cimd(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_oauth_callback_is_accepted_across_api_instances(monkeypatch):
+    stored = {}
+
+    async def cache_pop(_key):
+        return {"user_id": "owner-1", "connector_id": "connector-1", "flow_id": "flow-1"}
+
+    async def cache_get(_key):
+        return None
+
+    async def cache_set(key, value, ttl=None):
+        stored[key] = (value, ttl)
+
+    monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
+    monkeypatch.setattr(mcp_module, "cache_get", cache_get)
+    monkeypatch.setattr(mcp_module, "cache_set", cache_set)
+    monkeypatch.setattr(mcp_module, "_oauth_tasks", {})
+    monkeypatch.setattr(mcp_module, "_oauth_task_connectors", {})
+
+    result = await mcp_module.receive_oauth_callback(
+        "authorization-code", "secure-state", "https://issuer.example", None
+    )
+
+    assert result["status"] == "callback_received"
+    assert stored["integration:mcp:oauth:callback:secure-state"][0]["code"] == "authorization-code"
+
+
+@pytest.mark.asyncio
+async def test_oauth_callback_rejects_cancelled_flow(monkeypatch):
+    async def cache_pop(_key):
+        return {"user_id": "owner-1", "connector_id": "connector-1", "flow_id": "flow-1"}
+
+    async def cache_get(_key):
+        return {"cancelled": True}
+
+    monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
+    monkeypatch.setattr(mcp_module, "cache_get", cache_get)
+
+    with pytest.raises(ValueError, match="cancelled"):
+        await mcp_module.receive_oauth_callback(
+            "authorization-code", "secure-state", None, None
+        )
+
+
+@pytest.mark.asyncio
 async def test_oauth_flow_status_is_scoped_to_owner_and_connector(monkeypatch):
     async def cache_get(_key):
         return {
