@@ -4,7 +4,7 @@ Provider-neutral intelligence with explicit durable/ephemeral persistence modes.
 from functools import lru_cache
 from secrets import token_urlsafe
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,7 +32,10 @@ class Settings(BaseSettings):
     # coexist during migration without one silently shadowing the other.
     legacy_bootstrap_token: SecretStr = Field(
         default=SecretStr(""),
-        validation_alias="founder_bootstrap_token",
+        validation_alias=AliasChoices(
+            "founder_bootstrap_token",
+            "FOUNDER_BOOTSTRAP_TOKEN",
+        ),
     )
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
