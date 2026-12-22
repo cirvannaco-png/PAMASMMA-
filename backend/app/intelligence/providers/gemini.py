@@ -14,7 +14,10 @@ class GeminiProvider:
         if not settings.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured.")
         self.api_key = settings.gemini_api_key.get_secret_value()
-        self.model = settings.gemini_model
+        configured_model = settings.gemini_model.strip()
+        self.model = configured_model.removeprefix("models/").strip("/")
+        if not self.model:
+            raise RuntimeError("GEMINI_MODEL must name a supported Gemini model.")
         self.timeout = settings.gemini_timeout_seconds
         self._client = client
 
