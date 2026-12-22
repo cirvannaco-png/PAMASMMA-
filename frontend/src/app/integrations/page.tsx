@@ -58,7 +58,7 @@ export default function IntegrationsPage() {
 
     let cancelled = false;
     const poll = async () => {
-      for (let attempt = 0; attempt < 40 && !cancelled; attempt += 1) {
+      for (let attempt = 0; attempt < 320 && !cancelled; attempt += 1) {
         try {
           const result = await integrations.mcpOAuthStatus(connectorId, flowId);
           if (cancelled) return;
@@ -82,8 +82,10 @@ export default function IntegrationsPage() {
         await new Promise((resolve) => window.setTimeout(resolve, 1000));
       }
       if (!cancelled) {
-        toast("Authorization callback received; the provider is still processing the connection. Check connection status again shortly.");
-        window.history.replaceState({}, "", window.location.pathname);
+        // Keep flow_id and connector_id in the URL so the user can reload and
+        // resume polling while the backend's OAuth task is still within its
+        // configured five-minute deadline.
+        toast("Authorization is still processing. This page will keep the flow reference so you can reload and resume checking.");
       }
     };
     void poll();
