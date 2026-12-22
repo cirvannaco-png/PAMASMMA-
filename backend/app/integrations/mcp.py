@@ -54,6 +54,19 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
         status = int(match.group(1)) if match else None
 
+    if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
+        return (
+            "egress_policy_blocked",
+            "The MCP or OAuth destination is not in the production host allowlist. "
+            "Add only the exact, reviewed hostname to MCP_ALLOWED_HOSTS, then retry.",
+            status,
+        )
+    if isinstance(exc, TimeoutError):
+        return (
+            "oauth_flow_timeout",
+            "The provider did not finish OAuth discovery or authorization before the flow expired. Retry and complete the provider approval promptly.",
+            status,
+        )
     if "registration" in type(exc).__name__.lower() and status == 404:
         return (
             "registration_endpoint_unavailable",
@@ -193,6 +206,16 @@ def _oauth_client(
                 "user_id": user_id,
                 "connector_id": str(connector["id"]),
                 "flow_id": flow_id,
+            },
+            ttl=settings.mcp_oauth_flow_timeout_seconds,
+        )
+        await cache_set(
+            f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+            {
+                "status": "pending",
+                "stage": "awaiting_user_authorization",
+                "user_id": user_id,
+                "connector_id": str(connector["id"]),
             },
             ttl=settings.mcp_oauth_flow_timeout_seconds,
         )
@@ -499,6 +522,7 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
             {
                 "status": "connected",
+                "stage": "tool_discovery_complete",
                 "user_id": user_id,
                 "connector_id": connector_id,
             },
@@ -524,6 +548,7 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
             {
                 "status": "failed",
+                "stage": "failed",
                 "category": category,
                 "error_type": error_type,
                 "message": safe_message,
@@ -543,6 +568,16 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
     validate_mcp_endpoint(str(connector["endpoint"]))
 
     flow_id = uuid4().hex
+    await cache_set(
+        f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+        {
+            "status": "pending",
+            "stage": "discovering_authorization_server",
+            "user_id": user_id,
+            "connector_id": connector_id,
+        },
+        ttl=settings.mcp_oauth_flow_timeout_seconds,
+    )
     await cache_set(
         f"{_OAUTH_KEY_PREFIX}active:{user_id}:{connector_id}",
         {"flow_id": flow_id},
@@ -596,6 +631,16 @@ async def receive_oauth_callback(
     else:
         callback["code"] = code
     await cache_set(f"{_OAUTH_KEY_PREFIX}callback:{state}", callback, ttl=90)
+    await cache_set(
+        f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+        {
+            "status": "pending",
+            "stage": "exchanging_token",
+            "user_id": pending["user_id"],
+            "connector_id": pending["connector_id"],
+        },
+        ttl=settings.mcp_oauth_flow_timeout_seconds,
+    )
     return {
         "flow_id": pending["flow_id"],
         "connector_id": pending["connector_id"],
@@ -619,7 +664,7 @@ async def get_oauth_flow_status(
         raise ValueError("MCP OAuth flow not found.")
     return {
         key: result[key]
-        for key in ("status", "category", "error_type", "message")
+        for key in ("status", "stage", "category", "error_type", "message")
         if key in result
     } | {"connector_id": connector_id}
 
