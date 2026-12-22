@@ -31,6 +31,9 @@ def test_oauth_client_uses_web_application_metadata_and_optional_cimd(monkeypatc
 
     assert provider == "provider"
     assert captured["client_metadata"].application_type == "web"
+    assert captured["client_metadata"].token_endpoint_auth_method == "none"
+    assert captured["client_metadata"].grant_types == ["authorization_code", "refresh_token"]
+    assert captured["client_metadata"].response_types == ["code"]
     assert captured["client_metadata_url"] == (
         "https://pamasmma.example/api/v1/integrations/mcp/oauth/client-metadata.json"
     )
