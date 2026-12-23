@@ -32,13 +32,16 @@ def test_durable_jobstore_url_rejects_ephemeral_mode(monkeypatch) -> None:
 def test_persistent_scheduler_uses_postgres_jobstore(monkeypatch) -> None:
     configured: dict[str, object] = {}
     added: list[str] = []
+    triggers: dict[str, object] = {}
 
     class FakeScheduler:
         def configure(self, **kwargs: object) -> None:
             configured.update(kwargs)
 
         def add_job(self, _func: object, _trigger: object, **kwargs: object) -> None:
-            added.append(str(kwargs["id"]))
+            job_id = str(kwargs["id"])
+            added.append(job_id)
+            triggers[job_id] = _trigger
 
     class FakeJobStore:
         def __init__(self, *, url: str) -> None:
@@ -64,6 +67,8 @@ def test_persistent_scheduler_uses_postgres_jobstore(monkeypatch) -> None:
     )
     assert "default" in configured["jobstores"]  # type: ignore[operator]
     assert len(added) == 8
+    assert triggers["J2_session_cleanup"].interval.total_seconds() == 3600
+    assert triggers["J6_health_report"].interval.total_seconds() == 21600
 
 
 @pytest.mark.asyncio
