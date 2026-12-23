@@ -383,42 +383,6 @@ async def _validate_public_mcp_url(url: str) -> None:
 
 
 async def _validate_mcp_request_target(request: Any) -> None:
-    """Validate the request target; the transport independently pins its IP."""
-    await _validate_public_mcp_url(str(request.url))
-
-
-async def _client(
-    connector: dict[str, Any],
-    user_id: str,
-    oauth_flow_id: str | None = None,
-):
-    await _validate_public_mcp_url(str(connector["endpoint"]))
-    headers: dict[str, str] = {}
-    auth = None
-    auth_mode = str(connector.get("auth_mode") or "bearer")
-    if auth_mode == "oauth":
-        auth = _oauth_client(connector, user_id, oauth_flow_id)
-    elif connector.get("bearer_token_enc"):
-        headers["Authorization"] = (
-            f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
-        )
-
-    http_client = httpx2.AsyncClient(
-        headers=headers,
-        auth=auth,
-        timeout=httpx2.Timeout(30, read=300),
-        follow_redirects=False,
-        trust_env=False,
-        transport=_McpPinnedTransport(),
-        event_hooks={"request": [_validate_mcp_request_target]},
-    )
-    transport = streamable_http_client(
-        connector["endpoint"],
-        http_client=http_client,
-    )
-    return http_client, transport
-
-async def _validate_mcp_request_target(request: Any) -> None:
     """Validate every MCP/OAuth request target before the pinned transport opens it."""
     await _validate_public_mcp_url(str(request.url))
 
