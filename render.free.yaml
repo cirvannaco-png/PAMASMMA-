@@ -46,8 +46,6 @@ services:
         sync: false
       - key: QSTASH_NEXT_SIGNING_KEY
         sync: false
-      - key: MCP_ALLOWED_HOSTS
-        value: "[]"
       - key: MCP_OAUTH_REDIRECT_URI
         value: https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback
       - key: MCP_OAUTH_CLIENT_METADATA_URL
