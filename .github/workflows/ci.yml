@@ -96,6 +96,13 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Prepare Supabase API roles for security migration tests
+        env:
+          PGPASSWORD: pamasmma
+        run: |
+          set -euo pipefail
+          docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d pamasmma -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF; END \$\$;"
       - name: Apply Alembic migrations
         env:
           APP_ENV: test
@@ -130,7 +137,7 @@ jobs:
             pg_restore -h 127.0.0.1 -U pamasmma -d pamasmma_restore --no-owner --no-privileges --exit-on-error /backup/pamasmma.dump
           restored_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d pamasmma_restore -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
-          test "$restored_head" = "015"
+          test "$restored_head" = "016"
           docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE pamasmma_restore"
           echo "Postgres backup restored successfully at Alembic head $restored_head."
