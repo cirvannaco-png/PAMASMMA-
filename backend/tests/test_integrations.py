@@ -54,23 +54,24 @@ def test_mcp_catalog_profile_lookup():
 
 
 @pytest.mark.asyncio
-async def test_mcp_oauth_request_targets_obey_production_allowlist(monkeypatch):
+async def test_mcp_oauth_request_targets_accept_public_mcp_and_oauth_hosts(monkeypatch):
     from types import SimpleNamespace
 
-    from app.integrations.mcp import _validate_mcp_request_target
+    import app.integrations.mcp as broker
 
     monkeypatch.setattr(integration_settings, "app_env", "production")
-    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", ["mcp.example.com"])
+    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
 
-    await _validate_mcp_request_target(
+    async def public_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", public_resolution)
+    await broker._validate_mcp_request_target(
         SimpleNamespace(url="https://mcp.example.com/mcp")
     )
-    with pytest.raises(ValueError, match="not in MCP_ALLOWED_HOSTS"):
-        await _validate_mcp_request_target(
-            SimpleNamespace(
-                url="https://unapproved.example/.well-known/oauth-authorization-server"
-            )
-        )
+    await broker._validate_mcp_request_target(
+        SimpleNamespace(url="https://auth.example.com/.well-known/oauth-authorization-server")
+    )
 
 
 def test_mcp_confirmation_does_not_trust_remote_annotations():
@@ -112,19 +113,11 @@ def test_mcp_endpoint_rejects_noncanonical_ipv4_literals(endpoint):
         validate_mcp_endpoint(endpoint)
 
 
-def test_mcp_endpoint_requires_exact_host_allowlist_in_production(monkeypatch):
-    monkeypatch.setattr(integration_settings, "app_env", "production")
-    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", ["mcp.example.com"])
-    assert validate_mcp_endpoint("https://mcp.example.com/mcp") == "mcp.example.com"
-    with pytest.raises(ValueError, match="not in MCP_ALLOWED_HOSTS"):
-        validate_mcp_endpoint("https://other.example.com/mcp")
-
-
-def test_mcp_production_connections_fail_closed_without_allowlist(monkeypatch):
+def test_mcp_endpoint_allows_owner_registered_public_host_in_production(monkeypatch):
     monkeypatch.setattr(integration_settings, "app_env", "production")
     monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
-    with pytest.raises(ValueError, match="MCP_ALLOWED_HOSTS"):
-        validate_mcp_endpoint("https://mcp.example.com/mcp")
+    assert validate_mcp_endpoint("https://mcp.example.com/mcp") == "mcp.example.com"
+    assert validate_mcp_endpoint("https://other.example.com/mcp") == "other.example.com"
 
 
 def test_mcp_oauth_contract_accepts_pre_registered_public_client():
