@@ -45,6 +45,7 @@ from app.integrations.mcp_catalog import (
 )
 from app.integrations.store import (
     delete_mcp_connector,
+    set_mcp_connector_enabled,
     google_access_token,
     list_integrations,
     list_mcp_connectors,
@@ -414,6 +415,20 @@ async def mcp_health_check(
             "connector_id": connector_id,
             "error_type": type(exc).__name__,
         }
+
+
+@router.patch("/mcp/{connector_id}/enabled")
+async def mcp_set_enabled(
+    connector_id: str,
+    current_user: CurrentUser,
+    enabled: bool = Query(...),
+) -> dict:
+    updated = await set_mcp_connector_enabled(
+        current_user["user_id"], connector_id, enabled
+    )
+    if not updated:
+        raise HTTPException(404, "MCP connector not found.")
+    return {"connector_id": connector_id, "enabled": enabled}
 
 
 @router.delete("/mcp/{connector_id}")
