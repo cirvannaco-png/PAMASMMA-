@@ -45,4 +45,7 @@ python-docx==1.1.2
 python-multipart==0.0.20
 # Model Context Protocol
 mcp==2.2.0
+# DNS-pinned MCP transport; versions aligned with the reviewed MCP transport implementation.
+httpx2==2.18.1
+httpcore2==2.18.1
 jsonschema==4.26.0
