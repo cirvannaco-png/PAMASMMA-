@@ -18,8 +18,10 @@ from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
     job_market_signal_digest,
+    job_memory_purge,
     job_narrative_coherence_check,
     job_session_cleanup,
+    job_social_due_posts,
     job_social_engagement_sync,
 )
 
@@ -29,9 +31,12 @@ redis_client = None  # Compatibility sentinel; delivery claims now use PostgreSQ
 router = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
 Job = Callable[[], Awaitable[None]]
 _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
+    "J1": (714201, job_memory_purge),
     "J2": (714202, job_session_cleanup), "J3": (714203, job_behavioral_consistency_audit),
     "J4": (714204, job_market_signal_digest), "J5": (714205, job_narrative_coherence_check),
-    "J6": (714206, job_health_report), "J8": (714208, job_social_engagement_sync),
+    "J6": (714206, job_health_report),
+    "J7": (714207, job_social_due_posts),
+    "J8": (714208, job_social_engagement_sync),
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
