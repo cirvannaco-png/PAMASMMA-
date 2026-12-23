@@ -404,6 +404,38 @@ async def update_mcp_oauth_status(
             raise ValueError("OAuth MCP connector not found or disabled.")
 
 
+async def set_mcp_connector_enabled(
+    user_id: str,
+    connector_id: str,
+    enabled: bool,
+) -> bool:
+    """Enable or disable a connector for its owner; disabling revokes OAuth tokens."""
+    assert AsyncSessionLocal is not None
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            text(
+                """
+                UPDATE pamasmma_mcp_connectors
+                SET enabled=:enabled,
+                    auth_status=CASE
+                        WHEN NOT :enabled THEN 'disconnected'
+                        WHEN auth_mode='bearer' THEN 'configured'
+                        ELSE auth_status
+                    END,
+                    oauth_tokens_enc=CASE
+                        WHEN :enabled THEN oauth_tokens_enc
+                        ELSE NULL
+                    END,
+                    updated_at=now()
+                WHERE id=:id AND user_id=:user_id
+                """
+            ),
+            {"enabled": enabled, "id": connector_id, "user_id": user_id},
+        )
+        await session.commit()
+    return cast(CursorResult[Any], result).rowcount == 1
+
+
 async def delete_mcp_connector(user_id: str, connector_id: str) -> bool:
     """Delete one connector and its encrypted credentials for the owning user only."""
     assert AsyncSessionLocal is not None
