@@ -27,6 +27,8 @@ Create one QStash schedule per job. Each schedule must issue an HTTP **POST** to
 | J7 due social posts | `/J7` | `* * * * *` | Every minute |
 | J8 engagement sync | `/J8` | `*/10 * * * *` | Every 10 minutes |
 
+**Implementation boundary:** J1, J2, J6, J7 and J8 invoke concrete maintenance/health/social functions. J3, J4 and J5 currently publish scheduler events that are logged by the event handler; they do not yet perform a full behavioral audit, market digest or narrative-coherence analysis. Do not treat those three as completed business workflows.
+
 Use the full destination `https://pamasmma-api-free.onrender.com/internal/qstash/scheduler/Jx` for each job. Keep the current and next QStash signing keys synchronized with the API environment. Test each job with a single controlled delivery before leaving its recurring schedule enabled. Do not enable J7/J8 until the relevant social provider credentials and account permissions have been configured; these jobs process real queued social work.
 
 ## Deploy procedure
