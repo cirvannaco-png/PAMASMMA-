@@ -382,3 +382,43 @@ def test_mcp_accepts_any_public_registered_host_in_production(monkeypatch):
     monkeypatch.setattr(integration_settings, "app_env", "production")
     monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
     assert validate_mcp_endpoint("https://new-provider.example/mcp") == "new-provider.example"
+
+
+@pytest.mark.asyncio
+async def test_mcp_connector_enable_disable_is_owner_scoped(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.integrations import router
+
+    update = AsyncMock(return_value=True)
+    monkeypatch.setattr(router, "set_mcp_connector_enabled", update)
+
+    result = await router.mcp_set_enabled(
+        "connector-1",
+        {"user_id": "owner-1"},
+        enabled=False,
+    )
+
+    assert result == {"connector_id": "connector-1", "enabled": False}
+    update.assert_awaited_once_with("owner-1", "connector-1", False)
+
+
+@pytest.mark.asyncio
+async def test_mcp_connector_enable_disable_returns_not_found_for_other_owner(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    from app.integrations import router
+
+    update = AsyncMock(return_value=False)
+    monkeypatch.setattr(router, "set_mcp_connector_enabled", update)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.mcp_set_enabled(
+            "connector-1",
+            {"user_id": "different-owner"},
+            enabled=False,
+        )
+
+    assert exc.value.status_code == 404
