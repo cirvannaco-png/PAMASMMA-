@@ -45,7 +45,6 @@ from app.integrations.mcp_catalog import (
 )
 from app.integrations.store import (
     delete_mcp_connector,
-    set_mcp_connector_enabled,
     google_access_token,
     list_integrations,
     list_mcp_connectors,
@@ -55,6 +54,7 @@ from app.integrations.store import (
     save_mcp_connector,
     save_mcp_oauth_client_info,
     save_oauth_state,
+    set_mcp_connector_enabled,
 )
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
