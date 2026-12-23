@@ -82,10 +82,45 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "015"
+         ) == "016"
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
+        assert await connection.scalar(
+            text(
+                """
+                SELECT count(*)
+                  FROM pg_class c
+                  JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = 'public'
+                   AND c.relkind = 'r'
+                   AND (left(c.relname, 9) = 'pamasmma_' OR c.relname = 'alembic_version')
+                   AND NOT c.relrowsecurity
+                """
+            )
+        ) == 0
+        assert await connection.scalar(
+            text(
+                """
+                SELECT count(*)
+                  FROM pg_class c
+                  JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = 'public'
+                   AND c.relkind = 'r'
+                   AND (left(c.relname, 9) = 'pamasmma_' OR c.relname = 'alembic_version')
+                   AND (
+                     has_table_privilege('anon', format('%I.%I', n.nspname, c.relname), 'SELECT')
+                     OR has_table_privilege('anon', format('%I.%I', n.nspname, c.relname), 'INSERT')
+                     OR has_table_privilege('anon', format('%I.%I', n.nspname, c.relname), 'UPDATE')
+                     OR has_table_privilege('anon', format('%I.%I', n.nspname, c.relname), 'DELETE')
+                     OR has_table_privilege('authenticated', format('%I.%I', n.nspname, c.relname), 'SELECT')
+                     OR has_table_privilege('authenticated', format('%I.%I', n.nspname, c.relname), 'INSERT')
+                     OR has_table_privilege('authenticated', format('%I.%I', n.nspname, c.relname), 'UPDATE')
+                     OR has_table_privilege('authenticated', format('%I.%I', n.nspname, c.relname), 'DELETE')
+                   )
+                """
+            )
+        ) == 0
         tables = {
             row[0]
             for row in (
