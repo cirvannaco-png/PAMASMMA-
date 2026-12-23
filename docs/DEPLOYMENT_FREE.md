@@ -1,6 +1,6 @@
 # PAMASMMA free Render deployment
 
-This is an **alternative blueprint**. It deliberately does not modify `render.yaml`, which currently provisions paid Render services.
+This is an **alternative blueprint**. It deliberately does not modify `render.yaml`, which currently provisions paid Render services. It is intended for a fresh Render workspace. The current live deployment already uses the `pamasmma-api-free` and `pamasmma-web-free` service names; do not create a second copy of these services. For the existing workspace, use this file as a configuration reference and update the existing services deliberately.
 
 ## Resource model
 
