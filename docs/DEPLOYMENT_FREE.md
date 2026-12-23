@@ -1,6 +1,6 @@
 # PAMASMMA free Render deployment
 
-This is an **alternative blueprint**. It deliberately does not modify `render.yaml`, which currently provisions paid Render services. It is intended for a fresh Render workspace. The current live deployment already uses the `pamasmma-api-free` and `pamasmma-web-free` service names; do not create a second copy of these services. For the existing workspace, use this file as a configuration reference and update the existing services deliberately.
+The default `render.yaml` and this explicit `render.free.yaml` blueprint both provision only two Render Free web services. Neither creates a paid Render database, Key Value instance, or worker. The current live deployment already uses the `pamasmma-api-free` and `pamasmma-web-free` service names; do not create a second copy of these services. For the existing workspace, use these files as configuration references and update the existing services deliberately.
 
 ## Resource model
 
@@ -29,7 +29,7 @@ Use the full destination `https://pamasmma-api-free.onrender.com/internal/qstash
 ## Deploy procedure
 
 1. Create the external PostgreSQL database and keep its connection URL ready.
-2. In Render, create a Blueprint from this repository and select `render.free.yaml`. Review the two services before applying.
+2. In Render, create a Blueprint from this repository using the default `render.yaml` (or select `render.free.yaml` explicitly). Review the two Free services before applying.
 3. Set the prompted secrets: `DATABASE_URL`, `GEMINI_API_KEY`, `PAMASMMA_BOOTSTRAP_TOKEN`, and both QStash signing keys. Do not put secrets in Git.
 4. Confirm the API is healthy at `/health/ready`, then confirm the frontend can reach it.
 5. Set the exact API OAuth callback URL in each provider's OAuth application. Providers without dynamic client registration may require provider-issued client ID/secret configured in the connector.
