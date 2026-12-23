@@ -44,6 +44,12 @@ async def _dependency_status() -> dict:
     }
 
 
+@router.get("/live")
+async def liveness() -> dict:
+    """Cheap process liveness probe; never opens a database connection."""
+    return {"status": "alive", "version": settings.app_version}
+
+
 @router.get("")
 async def health() -> dict:
     """Liveness endpoint."""
