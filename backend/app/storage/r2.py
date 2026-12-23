@@ -142,7 +142,7 @@ class R2ObjectStorage:
         if (
             not key.startswith("pamasmma/")
             or key.startswith("/")
-            or "\\\\" in key
+            or "\\" in key
             or any(part in {"", ".", ".."} for part in key.split("/"))
         ):
             raise ValueError("Invalid PAMASMMA object key.")
