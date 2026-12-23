@@ -12,6 +12,23 @@ This is an **alternative blueprint**. It deliberately does not modify `render.ya
 - Set `MCP_ALLOWED_HOSTS` to a JSON array of exact provider hostnames you have reviewed, e.g. `["mcp.example.com","auth.example.com"]`. Do not use wildcards. Add the MCP server host and its OAuth authorization/token hosts only after reviewing them.
 - The OAuth callback and client-metadata URLs are fixed to the API hostname in this blueprint. If you rename the Render services or attach custom domains, update these URLs, the provider-side registered callback, WebAuthn RP/origin, CORS origins, and frontend API URL together.
 
+## Built-in QStash schedule manifest
+
+Create one QStash schedule per job. Each schedule must issue an HTTP **POST** to the corresponding API path. The cron expressions below are UTC; Nairobi uses UTC+3.
+
+| Job | Endpoint suffix | UTC cron | Nairobi execution |
+|---|---|---|---|
+| J1 memory purge | `/J1` | `0 23 * * *` | Daily 02:00 |
+| J2 session cleanup | `/J2` | `*/30 * * * *` | Every 30 minutes |
+| J3 behavioral audit | `/J3` | `0 3 * * *` | Daily 06:00 |
+| J4 market digest | `/J4` | `0 4 * * *` | Daily 07:00 |
+| J5 narrative coherence | `/J5` | `0 5 * * 1` | Mondays 08:00 |
+| J6 health report | `/J6` | `*/15 * * * *` | Every 15 minutes |
+| J7 due social posts | `/J7` | `* * * * *` | Every minute |
+| J8 engagement sync | `/J8` | `*/10 * * * *` | Every 10 minutes |
+
+Use the full destination `https://pamasmma-api-free.onrender.com/internal/qstash/scheduler/Jx` for each job. Keep the current and next QStash signing keys synchronized with the API environment. Test each job with a single controlled delivery before leaving its recurring schedule enabled. Do not enable J7/J8 until the relevant social provider credentials and account permissions have been configured; these jobs process real queued social work.
+
 ## Deploy procedure
 
 1. Create the external PostgreSQL database and keep its connection URL ready.
