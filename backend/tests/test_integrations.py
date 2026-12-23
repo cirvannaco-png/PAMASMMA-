@@ -330,3 +330,62 @@ async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkey
     assert result["audit_id"] == "started-audit"
     assert result["audit_status"] == "recorded"
     assert finish_audit.await_args.kwargs["status"] == "succeeded"
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_request_targets_accept_dynamic_public_hosts(monkeypatch):
+    from types import SimpleNamespace
+
+    import app.integrations.mcp as broker
+
+    monkeypatch.setattr(integration_settings, "app_env", "production")
+    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
+
+    async def public_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", public_resolution)
+    await broker._validate_mcp_request_target(
+        SimpleNamespace(url="https://mcp.example.com/mcp")
+    )
+    await broker._validate_mcp_request_target(
+        SimpleNamespace(url="https://auth.example.com/.well-known/oauth-authorization-server")
+    )
+
+
+def test_mcp_pinned_backend_refuses_hostname_reuse():
+    from app.integrations.mcp import _PinnedAsyncBackend
+
+    backend = _PinnedAsyncBackend("mcp.example.com", "8.8.8.8")
+    assert backend._pinned_host("mcp.example.com") == "8.8.8.8"
+    with pytest.raises(RuntimeError, match="unexpected hostname"):
+        backend._pinned_host("metadata.google.internal")
+
+
+@pytest.mark.asyncio
+async def test_mcp_dns_validation_rejects_private_resolution(monkeypatch):
+    import app.integrations.mcp as broker
+
+    async def private_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("169.254.169.254", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", private_resolution)
+    with pytest.raises(ValueError, match="private"):
+        await broker._validate_public_mcp_url("https://mcp.example.com/mcp")
+
+
+@pytest.mark.asyncio
+async def test_mcp_dns_validation_accepts_public_resolution(monkeypatch):
+    import app.integrations.mcp as broker
+
+    async def public_resolution(*_args, **_kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    monkeypatch.setattr(broker.asyncio, "to_thread", public_resolution)
+    await broker._validate_public_mcp_url("https://mcp.example.com/mcp")
+
+
+def test_mcp_accepts_any_public_registered_host_in_production(monkeypatch):
+    monkeypatch.setattr(integration_settings, "app_env", "production")
+    monkeypatch.setattr(integration_settings, "mcp_allowed_hosts", [])
+    assert validate_mcp_endpoint("https://new-provider.example/mcp") == "new-provider.example"
