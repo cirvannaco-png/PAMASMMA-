@@ -1,0 +1,88 @@
+# PAMASMMA free-tier deployment blueprint.
+# No paid Render database, Key Value, or worker resources are provisioned here.
+# Supply an external PostgreSQL URL (Neon is one supported option).
+# The API uses PostgreSQL-backed state; Redis is not required by this code path.
+# Recurring jobs are delivered by QStash to the API (no always-on worker).
+
+services:
+  - type: web
+    name: pamasmma-api-free
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PERSISTENCE_MODE
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: MODEL_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: EMBEDDING_PROVIDER
+        value: local
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      - key: QSTASH_SCHEDULER_ENABLED
+        value: "false"
+      - key: QSTASH_SCHEDULER_BASE_URL
+        value: https://pamasmma-api-free.onrender.com
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: MCP_ALLOWED_HOSTS
+        value: "[]"
+      - key: MCP_OAUTH_REDIRECT_URI
+        value: https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback
+      - key: MCP_OAUTH_CLIENT_METADATA_URL
+        value: https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/client-metadata.json
+      - key: WEBAUTHN_RP_ID
+        value: pamasmma-web-free.onrender.com
+      - key: WEBAUTHN_RP_NAME
+        value: PAMASMMA
+      - key: WEBAUTHN_ORIGIN
+        value: https://pamasmma-web-free.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: '["https://pamasmma-web-free.onrender.com"]'
+      - key: PAMASMMA_BOOTSTRAP_TOKEN
+        sync: false
+      - key: SOCIAL_AUTOPILOT_ENABLED
+        value: "false"
+      - key: SOCIAL_ADS_AUTONOMOUS_ENABLED
+        value: "false"
+
+  - type: web
+    name: pamasmma-web-free
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: cd frontend && npm install && npm run build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && if [ -d public ]; then cp -R public .next/standalone/public; fi
+    startCommand: cd frontend && HOSTNAME=0.0.0.0 node .next/standalone/server.js
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://pamasmma-api-free.onrender.com/api/v1
+      - key: NEXT_PUBLIC_FOUNDER_USER_ID
+        value: kelson-mwangi-cirvanna
+      - key: NEXT_PUBLIC_FOUNDER_USERNAME
+        value: kelson@cirvanna.co
+
+previews:
+  generation: off
