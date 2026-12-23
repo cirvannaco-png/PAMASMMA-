@@ -9,7 +9,7 @@ This is an **alternative blueprint**. It deliberately does not modify `render.ya
 - No Render PostgreSQL, Render Key Value, or always-on Render worker is created. Current session, cache, OAuth-flow and scheduler delivery state use PostgreSQL-backed persistence.
 - Gemini is the primary model provider. Set `GEMINI_API_KEY` in the API service environment.
 - QStash is the external delivery mechanism for scheduled jobs. Set its current/next signing keys, then enable `QSTASH_SCHEDULER_ENABLED=true` only after creating the QStash schedules targeting `https://pamasmma-api-free.onrender.com/internal/qstash/scheduler/J1` through `J8`. QStash requests may cold-start the Render API; configure retries and a timeout appropriate for cold starts.
-- Set `MCP_ALLOWED_HOSTS` to a JSON array of exact provider hostnames you have reviewed, e.g. `["mcp.example.com","auth.example.com"]`. Do not use wildcards. Add the MCP server host and its OAuth authorization/token hosts only after reviewing them.
+- MCP connectors currently use Streamable HTTP. Public HTTPS MCP and OAuth hosts are validated through DNS resolution and IP pinning; private, local, reserved and non-HTTPS destinations are rejected, and redirects are not followed. Legacy SSE-only servers are not supported yet. Owner consent and provider-specific OAuth app credentials may still be required.
 - The OAuth callback and client-metadata URLs are fixed to the API hostname in this blueprint. If you rename the Render services or attach custom domains, update these URLs, the provider-side registered callback, WebAuthn RP/origin, CORS origins, and frontend API URL together.
 
 ## Built-in QStash schedule manifest
@@ -37,7 +37,7 @@ Use the full destination `https://pamasmma-api-free.onrender.com/internal/qstash
 4. Confirm the API is healthy at `/health/ready`, then confirm the frontend can reach it.
 5. Set the exact API OAuth callback URL in each provider's OAuth application. Providers without dynamic client registration may require provider-issued client ID/secret configured in the connector.
 6. Add QStash schedules for the built-in job IDs J1–J8. Set `QSTASH_SCHEDULER_ENABLED=true` only after validating signatures and one delivery per job.
-7. Add exact MCP egress hostnames to `MCP_ALLOWED_HOSTS`; test each connector through authorization, callback, token persistence and tool discovery before enabling it.
+7. Register the provider public HTTPS Streamable HTTP endpoint, complete its OAuth consent flow, then verify callback, token persistence and tool discovery before enabling it. DNS pinning blocks private/internal destinations; it does not remove the need to review provider trust and permissions.
 
 ## Free-tier caveats
 
