@@ -19,6 +19,10 @@ services:
       # Never commit the value to this repository.
       - key: PAMASMMA_BOOTSTRAP_TOKEN
         sync: false
+      - key: FOUNDER_USER_ID
+        value: kelson-mwangi-cirvanna
+      - key: FOUNDER_USERNAME
+        value: kelson@cirvanna.co
 
   - type: web
     name: pamasmma-web-staging
@@ -39,6 +43,10 @@ services:
     envVars:
       - key: NEXT_PUBLIC_API_URL
         value: https://pamasmma-api-staging.onrender.com/api/v1
+      - key: NEXT_PUBLIC_FOUNDER_USER_ID
+        value: kelson-mwangi-cirvanna
+      - key: NEXT_PUBLIC_FOUNDER_USERNAME
+        value: kelson@cirvanna.co
 
 previews:
   generation: off
