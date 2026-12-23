@@ -88,13 +88,13 @@ def configure_scheduler() -> None:
         _scheduler_configured = True
     scheduler.add_job(job_memory_purge, CronTrigger(hour=2, minute=0, timezone=settings.scheduler_timezone),
         id="J1_memory_purge", replace_existing=True, misfire_grace_time=3600)
-    scheduler.add_job(job_session_cleanup, IntervalTrigger(minutes=30), id="J2_session_cleanup", replace_existing=True)
+    scheduler.add_job(job_session_cleanup, IntervalTrigger(hours=1), id="J2_session_cleanup", replace_existing=True)
     scheduler.add_job(job_behavioral_consistency_audit, CronTrigger(hour=6, minute=0, timezone=settings.scheduler_timezone),
         id="J3_behavioral_audit", replace_existing=True, misfire_grace_time=3600)
     scheduler.add_job(job_market_signal_digest, CronTrigger(hour=7, minute=0, timezone=settings.scheduler_timezone),
         id="J4_market_digest", replace_existing=True, misfire_grace_time=3600)
     scheduler.add_job(job_narrative_coherence_check, CronTrigger(day_of_week="mon", hour=8, minute=0, timezone=settings.scheduler_timezone),
         id="J5_narrative_coherence", replace_existing=True)
-    scheduler.add_job(job_health_report, IntervalTrigger(minutes=15), id="J6_health_report", replace_existing=True)
+    scheduler.add_job(job_health_report, IntervalTrigger(hours=6), id="J6_health_report", replace_existing=True)
     scheduler.add_job(job_social_due_posts, IntervalTrigger(minutes=1), id="J7_social_due_posts", replace_existing=True, max_instances=1)
     scheduler.add_job(job_social_engagement_sync, IntervalTrigger(minutes=10), id="J8_social_engagement_sync", replace_existing=True, max_instances=1)
