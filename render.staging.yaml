@@ -12,8 +12,8 @@ services:
     autoDeployTrigger: checksPass
     numInstances: 1
     buildCommand: pip install -r backend/requirements.txt
-    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health/ready
+    startCommand: cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/live
     envVars:
       # Supply the existing founder credential in Render's secret manager.
       # Never commit the value to this repository.
