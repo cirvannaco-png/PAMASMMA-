@@ -2,9 +2,9 @@
 import asyncio
 import ipaddress
 import logging
+import re
 import socket
 import ssl
-import re
 import time
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
