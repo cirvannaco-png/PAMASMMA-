@@ -222,15 +222,8 @@ def validate_mcp_endpoint(endpoint: str) -> str:
     ):
         raise ValueError("Private, loopback, link-local and reserved IP destinations are not permitted.")
 
-    allowed = {
-        item.strip().lower().rstrip(".")
-        for item in settings.mcp_allowed_hosts
-        if item.strip()
-    }
-    if settings.is_production and not allowed:
-        raise ValueError("MCP connections are disabled in production until MCP_ALLOWED_HOSTS is configured.")
-    if allowed and host not in allowed:
-        raise ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
+    # Any public HTTPS MCP host may be owner-registered. DNS resolution and IP pinning
+    # are enforced by the outbound transport for the MCP endpoint and OAuth hosts.
     return host
 
 
