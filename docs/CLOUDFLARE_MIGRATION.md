@@ -32,7 +32,7 @@ npm run cf:deploy:production
 
 The API URL is a Next.js public build-time value. Build staging and production separately; never reuse a staging artifact for production.
 
-Set the Workers Builds project root to `frontend/`, install dependencies with `npm install --include=dev`, and run `npm run cf:build`. Do not run Wrangler from the monorepo root.
+Set the Workers Builds project root to `frontend/`, use Node.js `22.19.0` or later, install dependencies with `npm install --include=dev`, and run `npm run cf:build`. Do not run Wrangler from the monorepo root.
 
 ## R2 and Neon
 
