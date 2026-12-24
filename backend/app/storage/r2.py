@@ -76,8 +76,15 @@ class R2ObjectStorage:
         environment = re.sub(r"[^a-z0-9-]", "-", self.settings.app_env.lower()).strip("-")
         environment = environment or "unknown"
         tenant = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
-        safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", filename.replace("\\", "/").split("/")[-1])
-        safe_name = safe_name[:120] or "asset"
+        safe_name = re.sub(
+            r"[^A-Za-z0-9._-]",
+            "_",
+            filename.replace("\\", "/").split("/")[-1],
+        )[:120]
+        # Dot-only path components are rejected by _validate_key; normalize them
+        # here so every key emitted by this method is usable by all operations.
+        if not safe_name or safe_name in {".", ".."}:
+            safe_name = "asset"
         return f"pamasmma/{environment}/users/{tenant}/{object_id.hex}/{safe_name}"
 
     async def upload(
