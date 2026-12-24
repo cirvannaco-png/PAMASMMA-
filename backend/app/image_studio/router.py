@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -21,10 +22,12 @@ from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.image_studio.gemini_provider import GeminiImageProvider
+from app.storage.r2 import R2ObjectStorage
 
 router = APIRouter(prefix="/image-studio", tags=["Image Studio"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 settings = get_settings()
+logger = logging.getLogger(__name__)
 MAX_ASSET_BYTES = 8 * 1024 * 1024
 MAX_USER_STORAGE_BYTES = 100 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
@@ -52,6 +55,53 @@ async def _ensure_storage_capacity(session, user_id: str, incoming_bytes: int) -
     used = int(result.scalar_one())
     if used + incoming_bytes > MAX_USER_STORAGE_BYTES:
         raise HTTPException(413, "This account has reached its 100 MiB Image Studio storage limit.")
+
+
+
+async def _store_asset_data(
+    *, user_id: str, asset_id: uuid.UUID, filename: str, mime: str, data: bytes
+) -> tuple[bytes | None, str | None]:
+    storage = R2ObjectStorage(settings)
+    if not storage.enabled:
+        # Local/test environments can operate without external object storage.
+        return data, None
+    try:
+        stored = await storage.upload(
+            user_id=user_id,
+            object_id=asset_id,
+            filename=filename,
+            data=data,
+            content_type=mime,
+        )
+    except Exception as exc:
+        logger.exception("Image Studio R2 upload failed", extra={"asset_id": str(asset_id)})
+        raise HTTPException(503, "Image object storage is unavailable.") from exc
+    return None, stored.key
+
+
+async def _load_asset_data(row) -> bytes:
+    object_key = getattr(row, "object_key", None)
+    if object_key:
+        try:
+            return await R2ObjectStorage(settings).download(key=object_key)
+        except Exception as exc:
+            logger.exception("Image Studio R2 download failed")
+            raise HTTPException(503, "Image object storage is unavailable.") from exc
+    content = getattr(row, "content", None)
+    if content is None:
+        raise HTTPException(503, "Image asset has no readable storage location.")
+    return bytes(content)
+
+
+async def _delete_asset_object(object_key: str | None) -> None:
+    if not object_key:
+        return
+    try:
+        await R2ObjectStorage(settings).delete(key=object_key)
+    except Exception:
+        # The database row is already removed. Log the orphan for later cleanup
+        # rather than returning a failed delete after the user's metadata is gone.
+        logger.exception("Image Studio R2 object cleanup failed")
 
 
 def _db():
@@ -147,6 +197,9 @@ async def upload_asset(
     user_id = current_user["user_id"]
     asset_id = uuid.uuid4()
     filename = (file.filename or "image").replace("\\", "/").split("/")[-1][:255]
+    stored_content, object_key = await _store_asset_data(
+        user_id=user_id, asset_id=asset_id, filename=filename, mime=mime, data=data
+    )
     async with _db() as session:
         await _ensure_storage_capacity(session, user_id, len(data))
         if parent_asset_id:
@@ -158,13 +211,13 @@ async def upload_asset(
                 raise HTTPException(404, "Parent image asset not found.")
         result = await session.execute(
             text("""INSERT INTO pamasmma_image_assets
-                (id,user_id,filename,mime_type,size_bytes,content_hash,content,
+                (id,user_id,filename,mime_type,size_bytes,content_hash,content,object_key,
                  prompt,parent_asset_id,created_at)
-                VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:prompt,:parent,NOW())
+                VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:object_key,:prompt,:parent,NOW())
                 RETURNING id,filename,mime_type,size_bytes,content_hash,prompt,parent_asset_id,created_at"""),
             {"id": asset_id, "uid": user_id, "filename": filename, "mime": mime,
-             "size": len(data), "hash": digest, "content": data, "prompt": prompt,
-             "parent": parent_asset_id},
+             "size": len(data), "hash": digest, "content": stored_content,
+             "object_key": object_key, "prompt": prompt, "parent": parent_asset_id},
         )
         await session.commit()
         row = dict(result.fetchone()._mapping)
@@ -199,20 +252,30 @@ async def list_assets(
 async def asset_content(asset_id: uuid.UUID, current_user: CurrentUser) -> Response:
     async with _db() as session:
         result = await session.execute(
-            text("SELECT mime_type,content FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+            text("SELECT mime_type,content,object_key FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
             {"id": asset_id, "uid": current_user["user_id"]},
         )
         row = result.fetchone()
     if not row:
         raise HTTPException(404, "Image asset not found.")
-    return Response(content=bytes(row.content), media_type=row.mime_type,
+    asset_bytes = await _load_asset_data(row)
+    return Response(content=asset_bytes, media_type=row.mime_type,
                     headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.delete("/assets/{asset_id}")
 async def delete_asset(asset_id: uuid.UUID, current_user: CurrentUser) -> dict:
     user_id = current_user["user_id"]
+    object_key = None
     async with _db() as session:
+        asset_result = await session.execute(
+            text("SELECT object_key FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+            {"id": asset_id, "uid": user_id},
+        )
+        asset_row = asset_result.fetchone()
+        if not asset_row:
+            raise HTTPException(404, "Image asset not found.")
+        object_key = asset_row.object_key
         kits_result = await session.execute(
             text("""SELECT id,name,colors,typography,guidelines,version
                     FROM pamasmma_brand_kits
@@ -255,6 +318,7 @@ async def delete_asset(asset_id: uuid.UUID, current_user: CurrentUser) -> dict:
                      "version": version_row.version, "snapshot": json.dumps(snapshot)},
                 )
         await session.commit()
+    await _delete_asset_object(object_key)
     return {"status": "deleted", "asset_id": str(asset_id)}
 
 
@@ -447,12 +511,12 @@ async def _brand_prompt(
     references: list[tuple[bytes, str]] = []
     if kit.logo_asset_id:
         logo = await session.execute(
-            text("SELECT content,mime_type FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
+            text("SELECT content,object_key,mime_type FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid"),
             {"id": kit.logo_asset_id, "uid": user_id},
         )
         logo_row = logo.fetchone()
         if logo_row:
-            logo_bytes = bytes(logo_row.content)
+            logo_bytes = await _load_asset_data(logo_row)
             logo_mime = logo_row.mime_type
             if logo_mime == "image/gif":
                 logo_bytes = await asyncio.to_thread(_convert_gif_to_png, logo_bytes)
@@ -488,17 +552,21 @@ async def _save_generated_asset(
     await _ensure_storage_capacity(session, user_id, len(data))
     asset_id = uuid.uuid4()
     suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+    filename = f"gemini-{asset_id}.{suffix}"
+    stored_content, object_key = await _store_asset_data(
+        user_id=user_id, asset_id=asset_id, filename=filename, mime=mime, data=data
+    )
     result = await session.execute(
         text("""INSERT INTO pamasmma_image_assets
-                (id,user_id,filename,mime_type,size_bytes,content_hash,content,prompt,
+                (id,user_id,filename,mime_type,size_bytes,content_hash,content,object_key,prompt,
                  parent_asset_id,provider,model,generation_metadata,created_at)
-                VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:prompt,:parent,
+                VALUES (:id,:uid,:filename,:mime,:size,:hash,:content,:object_key,:prompt,:parent,
                         'gemini',:model,CAST(:metadata AS jsonb),NOW())
                 RETURNING id,filename,mime_type,size_bytes,content_hash,prompt,parent_asset_id,
                           provider,model,generation_metadata,created_at"""),
-        {"id": asset_id, "uid": user_id, "filename": f"gemini-{asset_id}.{suffix}",
+        {"id": asset_id, "uid": user_id, "filename": filename,
          "mime": mime, "size": len(data), "hash": hashlib.sha256(data).hexdigest(),
-         "content": data, "prompt": prompt,
+         "content": stored_content, "object_key": object_key, "prompt": prompt,
          "parent": parent_asset_id,
          "model": generated.model,
          "metadata": json.dumps({"approval_id": str(approval_id), "aspect_ratio": aspect_ratio,
@@ -545,7 +613,7 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
     user_id = current_user["user_id"]
     async with _db() as session:
         source = await session.execute(
-            text("""SELECT content,mime_type FROM pamasmma_image_assets
+            text("""SELECT content,object_key,mime_type FROM pamasmma_image_assets
                     WHERE id=:id AND user_id=:uid"""),
             {"id": payload.source_asset_id, "uid": user_id},
         )
@@ -555,7 +623,7 @@ async def edit_image(payload: EditInput, current_user: CurrentUser) -> dict:
             raise HTTPException(404, "Source image asset not found.")
         await _consume_generation_approval(session, user_id, payload.approval_id)
         await session.commit()
-        source_bytes = bytes(source_row.content)
+        source_bytes = await _load_asset_data(source_row)
         source_mime = source_row.mime_type
         if source_mime == "image/gif":
             source_bytes = await asyncio.to_thread(_convert_gif_to_png, source_bytes)
