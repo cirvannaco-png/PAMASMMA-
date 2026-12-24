@@ -454,3 +454,35 @@ async def test_mcp_oauth_storage_invalidates_legacy_registration_before_token_re
     storage = broker._PersistentOAuthStorage("owner-1", "connector-1")
     assert await storage.get_tokens() is None
     clear.assert_awaited_once_with("owner-1", "connector-1")
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_callback_rejects_flow_after_disable_and_reenable(monkeypatch):
+    from datetime import UTC, datetime
+
+    from app.integrations import mcp as broker
+
+    monkeypatch.setattr(
+        broker,
+        "cache_pop",
+        AsyncMock(return_value={
+            "user_id": "owner-1",
+            "connector_id": "connector-1",
+            "flow_id": "old-flow",
+            "connector_updated_at": "2026-12-24T08:00:00+00:00",
+        }),
+    )
+    monkeypatch.setattr(
+        broker,
+        "get_mcp_connector",
+        AsyncMock(return_value={
+            "auth_mode": "oauth",
+            "updated_at": datetime(2026, 12, 24, 8, 1, tzinfo=UTC),
+        }),
+    )
+    callback_write = AsyncMock()
+    monkeypatch.setattr(broker, "cache_set", callback_write)
+
+    with pytest.raises(ValueError, match="connector state change"):
+        await broker.receive_oauth_callback("stale-code", "state-2", None, None)
+
+    callback_write.assert_not_awaited()
