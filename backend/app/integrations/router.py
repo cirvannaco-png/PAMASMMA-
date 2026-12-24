@@ -33,6 +33,7 @@ from app.integrations.mcp import (
     InvalidMcpToolArguments,
     _validate_public_mcp_url,
     begin_oauth_authorization,
+    cancel_mcp_oauth_flows,
     call_tool,
     disconnect_oauth,
     discover_tools,
@@ -381,6 +382,8 @@ async def mcp_set_enabled(
     )
     if not updated:
         raise HTTPException(404, "MCP connector not found.")
+    if not enabled:
+        await cancel_mcp_oauth_flows(current_user["user_id"], connector_id)
     return {"connector_id": connector_id, "enabled": enabled}
 
 
@@ -389,6 +392,7 @@ async def mcp_remove(
     connector_id: str,
     current_user: CurrentUser,
 ) -> dict:
+    await cancel_mcp_oauth_flows(current_user["user_id"], connector_id)
     removed = await delete_mcp_connector(current_user["user_id"], connector_id)
     if not removed:
         raise HTTPException(404, "MCP connector not found.")
