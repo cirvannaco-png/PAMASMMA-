@@ -422,3 +422,96 @@ async def test_mcp_connector_enable_disable_returns_not_found_for_other_owner(mo
         )
 
     assert exc.value.status_code == 404
+
+
+def test_media_provider_profiles_are_discoverable_and_gemini_stays_primary():
+    huggingface = get_mcp_connection_profile("huggingface")
+    comfy = get_mcp_connection_profile("comfy-cloud")
+
+    assert huggingface is not None
+    assert comfy is not None
+    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
+    assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
+    assert "quota" in str(huggingface["remote_endpoints"][0]["notes"]).lower()
+    assert "blocks generation" in str(comfy["remote_endpoints"][0]["notes"]).lower()
+    assert all(item["connection_state"] == "discoverable" for item in (huggingface, comfy))
+
+
+def test_media_provider_profiles_are_available_for_creator_role():
+    entries = recommended_mcp_connections(role="content-creation")
+    ids = {entry["id"] for entry in entries}
+    assert {"huggingface", "comfy-cloud"} <= ids
+
+
+def test_comfy_cloud_free_tool_allowlist_is_deny_by_default():
+    from app.integrations.mcp import _comfy_cloud_tool_is_free
+
+    assert _comfy_cloud_tool_is_free("search_models")
+    assert _comfy_cloud_tool_is_free("search_templates")
+    assert _comfy_cloud_tool_is_free("get_usage_report")
+    assert not _comfy_cloud_tool_is_free("generate_image")
+    assert not _comfy_cloud_tool_is_free("submit_workflow")
+    assert not _comfy_cloud_tool_is_free("run_workflow")
+
+
+@pytest.mark.asyncio
+async def test_runpod_mcp_tool_execution_is_blocked_before_network_call(monkeypatch):
+    import app.integrations.mcp as mcp_module
+
+    connector = {
+        "id": "runpod-connector",
+        "name": "RunPod",
+        "endpoint": "https://MCP.RUNPOD.IO.:443/",
+        "auth_mode": "oauth",
+        "oauth_tokens_enc": "encrypted-token-placeholder",
+    }
+    monkeypatch.setattr(mcp_module, "get_mcp_connector", AsyncMock(return_value=connector))
+    audit = AsyncMock(return_value="blocked-audit")
+    monkeypatch.setattr(mcp_module, "create_mcp_tool_audit", audit)
+    client = AsyncMock()
+    monkeypatch.setattr(mcp_module, "_client", client)
+
+    with pytest.raises(PermissionError, match="provider-specific"):
+        await mcp_module.call_tool(
+            "founder-test",
+            "runpod-connector",
+            "pod_create",
+            {"name": "must-not-run"},
+            confirmed=True,
+        )
+
+    client.assert_not_awaited()
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["status"] == "blocked"
+
+
+@pytest.mark.asyncio
+async def test_comfy_cloud_generation_is_blocked_server_side_even_when_confirmed(monkeypatch):
+    import app.integrations.mcp as mcp_module
+
+    connector = {
+        "id": "comfy-cloud-connector",
+        "name": "Comfy Cloud",
+        "endpoint": "https://cloud.comfy.org/mcp",
+        "auth_mode": "oauth",
+        "oauth_tokens_enc": "encrypted-token-placeholder",
+    }
+    monkeypatch.setattr(mcp_module, "get_mcp_connector", AsyncMock(return_value=connector))
+    audit = AsyncMock(return_value="blocked-audit")
+    monkeypatch.setattr(mcp_module, "create_mcp_tool_audit", audit)
+    client = AsyncMock()
+    monkeypatch.setattr(mcp_module, "_client", client)
+
+    with pytest.raises(PermissionError, match="no-paid-use policy"):
+        await mcp_module.call_tool(
+            "founder-test",
+            "comfy-cloud-connector",
+            "generate_image",
+            {"prompt": "A test image"},
+            confirmed=True,
+        )
+
+    client.assert_not_awaited()
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["status"] == "blocked"
+    assert audit.await_args.kwargs["confirmed"] is True
