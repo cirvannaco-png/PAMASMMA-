@@ -79,48 +79,17 @@ def upgrade() -> None:
     )
     op.create_index("ix_pamasmma_image_approvals_user_created", "pamasmma_image_approvals", ["user_id", "created_at"])
 
-    # Migration 016 hardens existing tables, but its RLS enablement is not
-    # inherited by tables created later. Apply the same boundary to every
-    # Image Studio table before the application starts using them.
-    table_names = (
+    # RLS is not inherited by tables created after migration 016.
+    # Enable it explicitly for every Image Studio table. The migration-016
+    # default-privilege policy continues to prevent browser API-role grants.
+    for table_name in (
         "pamasmma_image_assets",
         "pamasmma_brand_kits",
         "pamasmma_brand_kit_revisions",
         "pamasmma_image_approvals",
-    )
-    for table_name in table_names:
+    ):
         op.execute(f'ALTER TABLE public."{table_name}" ENABLE ROW LEVEL SECURITY')
 
-    op.execute(
-        """
-        DO $
-        DECLARE
-            table_name text;
-            has_api_roles boolean;
-        BEGIN
-            SELECT count(*) = 2
-              INTO has_api_roles
-              FROM pg_roles
-             WHERE rolname IN ('anon', 'authenticated');
-
-            IF has_api_roles THEN
-                FOREACH table_name IN ARRAY ARRAY[
-                    'pamasmma_image_assets',
-                    'pamasmma_brand_kits',
-                    'pamasmma_brand_kit_revisions',
-                    'pamasmma_image_approvals'
-                ]
-                LOOP
-                    EXECUTE format(
-                        'REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon, authenticated',
-                        table_name
-                    );
-                END LOOP;
-            END IF;
-        END
-        $;
-        """
-    )
 
 
 def downgrade() -> None:
