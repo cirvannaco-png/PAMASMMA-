@@ -197,9 +197,6 @@ async def upload_asset(
     user_id = current_user["user_id"]
     asset_id = uuid.uuid4()
     filename = (file.filename or "image").replace("\\", "/").split("/")[-1][:255]
-    stored_content, object_key = await _store_asset_data(
-        user_id=user_id, asset_id=asset_id, filename=filename, mime=mime, data=data
-    )
     async with _db() as session:
         await _ensure_storage_capacity(session, user_id, len(data))
         if parent_asset_id:
@@ -209,6 +206,9 @@ async def upload_asset(
             )
             if not parent.first():
                 raise HTTPException(404, "Parent image asset not found.")
+        stored_content, object_key = await _store_asset_data(
+            user_id=user_id, asset_id=asset_id, filename=filename, mime=mime, data=data
+        )
         result = await session.execute(
             text("""INSERT INTO pamasmma_image_assets
                 (id,user_id,filename,mime_type,size_bytes,content_hash,content,object_key,
