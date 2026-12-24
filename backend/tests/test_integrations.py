@@ -356,3 +356,46 @@ async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkey
     assert result["audit_id"] == "started-audit"
     assert result["audit_status"] == "recorded"
     assert finish_audit.await_args.kwargs["status"] == "succeeded"
+
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_callback_rejects_disabled_connector(monkeypatch):
+    from app.integrations import mcp as broker
+
+    monkeypatch.setattr(
+        broker,
+        "cache_pop",
+        AsyncMock(return_value={
+            "user_id": "owner-1",
+            "connector_id": "connector-1",
+            "flow_id": "flow-1",
+        }),
+    )
+    monkeypatch.setattr(broker, "get_mcp_connector", AsyncMock(return_value=None))
+    callback_write = AsyncMock()
+    monkeypatch.setattr(broker, "cache_set", callback_write)
+
+    with pytest.raises(ValueError, match="connector is disabled"):
+        await broker.receive_oauth_callback("authorization-code", "state-1", None, None)
+
+    callback_write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_disabling_connector_cancels_its_pending_oauth_task(monkeypatch):
+    import asyncio
+
+    from app.integrations import mcp as broker
+
+    task = asyncio.create_task(asyncio.sleep(60))
+    broker._oauth_tasks["flow-1"] = ("owner-1", "connector-1", task)
+    cache_write = AsyncMock()
+    monkeypatch.setattr(broker, "cache_set", cache_write)
+
+    await broker.cancel_mcp_oauth_flows("owner-1", "connector-1")
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert task.cancelled()
+    assert "flow-1" not in broker._oauth_tasks
+    cache_write.assert_awaited_once()
