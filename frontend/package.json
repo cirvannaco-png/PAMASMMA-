@@ -40,7 +40,8 @@
     "eslint-config-next": "16.5.2"
   },
   "overrides": {
-    "@typescript-eslint/visitor-keys": "8.71.0"
+    "@typescript-eslint/visitor-keys": "8.71.0",
+    "terser": "5.51.4"
   },
   "engines": {
     "node": ">=22.19.0"
