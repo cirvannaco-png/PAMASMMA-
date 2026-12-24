@@ -9,7 +9,7 @@ import asyncio
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import boto3
@@ -121,7 +121,7 @@ class R2ObjectStorage:
         )
         body = response["Body"]
         try:
-            return await asyncio.to_thread(body.read)
+            return cast(bytes, await asyncio.to_thread(body.read))
         finally:
             await asyncio.to_thread(body.close)
 
@@ -137,12 +137,12 @@ class R2ObjectStorage:
         if not 1 <= expires_seconds <= 900:
             raise ValueError("Download URL expiry must be between 1 and 900 seconds.")
         client = self._require_client()
-        return await asyncio.to_thread(
+        return cast(str, await asyncio.to_thread(
             client.generate_presigned_url,
             "get_object",
             Params={"Bucket": self.settings.r2_bucket_name, "Key": key},
             ExpiresIn=expires_seconds,
-        )
+        ))
 
     @staticmethod
     def _validate_key(key: str) -> None:
