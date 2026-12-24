@@ -51,7 +51,15 @@ class ContextAssembler:
             "",
         )
         intent = cls._intent(query)
-        sensitivity = cls._sensitivity(query)
+        # Classify every message that will be forwarded to a remote provider,
+        # not only the latest user turn. A harmless follow-up must not launder
+        # sensitive material already present in the conversation history.
+        provider_context = "\\n".join(
+            str(message.get("content", ""))
+            for message in messages[-8:]
+            if message.get("role") in {"user", "assistant"}
+        )
+        sensitivity = cls._sensitivity(provider_context)
         complexity = cls._complexity(query, intent)
 
         return CognitiveContext(
