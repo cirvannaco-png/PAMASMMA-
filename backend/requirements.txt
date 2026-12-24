@@ -44,7 +44,7 @@ pypdf==5.1.0
 python-docx==1.1.2
 python-multipart==0.0.20
 # Model Context Protocol
-mcp==2.0.0
+mcp==2.2.0
 # Pinned transport relies on the httpx2/httpcore2 network-backend contract.
 httpx2==2.18.1
 httpcore2==2.18.1
