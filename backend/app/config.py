@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     redis_session_ttl_seconds: int = 1800
     redis_cache_ttl_seconds: int = 300
 
+    # Cloudflare R2 S3-compatible object storage. Credentials remain server-side.
+    r2_account_id: str | None = None
+    r2_bucket_name: str | None = None
+    r2_access_key_id: SecretStr | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_endpoint_url: str | None = None
+
     model_provider: str = "kernel"
     model_name: str = "llama3.2:3b"
     model_max_tokens: int = 2048
@@ -195,6 +202,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security(self) -> "Settings":
+        r2_values = (self.r2_account_id, self.r2_bucket_name, self.r2_access_key_id, self.r2_secret_access_key)
+        if any(r2_values) and not all(r2_values):
+            raise ValueError("R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY must be configured together.")
         if self.persistence_mode not in {"postgres", "memory"}:
             raise ValueError("PERSISTENCE_MODE must be 'postgres' or 'memory'.")
         if not self.secret_key:
