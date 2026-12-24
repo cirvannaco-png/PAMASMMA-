@@ -54,7 +54,7 @@ class ContextAssembler:
         # Classify every message that will be forwarded to a remote provider,
         # not only the latest user turn. A harmless follow-up must not launder
         # sensitive material already present in the conversation history.
-        provider_context = "\\n".join(
+        provider_context = "\n".join(
             str(message.get("content", ""))
             for message in messages[-8:]
             if message.get("role") in {"user", "assistant"}
