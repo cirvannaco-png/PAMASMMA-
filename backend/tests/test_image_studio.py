@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -124,7 +125,7 @@ async def test_image_asset_storage_prefers_r2_when_configured(monkeypatch):
     monkeypatch.setattr(image_router, "R2ObjectStorage", lambda settings: FakeR2())
     content, object_key = await image_router._store_asset_data(
         user_id="user-123",
-        asset_id=__import__("uuid").uuid4(),
+        asset_id=uuid.uuid4(),
         filename="image.png",
         mime="image/png",
         data=b"image-bytes",
