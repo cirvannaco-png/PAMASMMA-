@@ -583,6 +583,7 @@ async def receive_oauth_callback(
 
 
 async def disconnect_oauth(user_id: str, connector_id: str) -> None:
+    await cancel_mcp_oauth_flows(user_id, connector_id)
     await clear_mcp_oauth_credentials(user_id, connector_id)
 
 
