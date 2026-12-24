@@ -1,6 +1,7 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
 import ipaddress
+import json
 import logging
 import socket
 import ssl
@@ -60,12 +61,34 @@ def requires_confirmation(
 class _PersistentOAuthStorage:
     """MCP SDK token-storage adapter backed by encrypted PAMASMMA persistence."""
 
+    CLIENT_REGISTRATION_VERSION = 2
+
     def __init__(self, user_id: str, connector_id: str) -> None:
         self.user_id = user_id
         self.connector_id = connector_id
 
+    async def _invalidate_legacy_client_registration(
+        self, connector: dict[str, Any] | None
+    ) -> bool:
+        encrypted = connector.get("oauth_client_info_enc") if connector else None
+        if not encrypted:
+            return False
+        payload = json.loads(decrypt_secret(encrypted))
+        if (
+            not isinstance(payload, dict)
+            or payload.get("_pamasmma_client_registration_version")
+            != self.CLIENT_REGISTRATION_VERSION
+        ):
+            # Registrations persisted by the vulnerable SDK generation are not
+            # reused for discovery, authorization-code exchange, or refresh.
+            await clear_mcp_oauth_credentials(self.user_id, self.connector_id)
+            return True
+        return False
+
     async def get_tokens(self) -> OAuthToken | None:
         connector = await get_mcp_connector(self.user_id, self.connector_id)
+        if await self._invalidate_legacy_client_registration(connector):
+            return None
         encrypted = connector.get("oauth_tokens_enc") if connector else None
         if not encrypted:
             return None
@@ -81,11 +104,14 @@ class _PersistentOAuthStorage:
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         connector = await get_mcp_connector(self.user_id, self.connector_id)
+        if await self._invalidate_legacy_client_registration(connector):
+            return None
         encrypted = connector.get("oauth_client_info_enc") if connector else None
         if not encrypted:
             return None
-        payload = decrypt_secret(encrypted)
-        return OAuthClientInformationFull.model_validate_json(payload)
+        payload = json.loads(decrypt_secret(encrypted))
+        payload.pop("_pamasmma_client_registration_version", None)
+        return OAuthClientInformationFull.model_validate(payload)
 
     async def set_client_info(
         self,
@@ -96,7 +122,6 @@ class _PersistentOAuthStorage:
             self.connector_id,
             client_info.model_dump(mode="json"),
         )
-
 
 def _oauth_client(
     connector: dict[str, Any],
