@@ -1,0 +1,39 @@
+name: Cloudflare Frontend Build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/cloudflare-frontend.yml"
+      - "docs/CLOUDFLARE_MIGRATION.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Install dependencies
+        run: npm install --include=dev
+      - name: Build OpenNext Worker
+        env:
+          NEXT_PUBLIC_API_URL: https://pamasmma-api-staging.onrender.com/api/v1
+        run: npm run cf:build
+      - name: Validate Wrangler deployment bundle
+        run: npx wrangler deploy --dry-run --env staging
