@@ -13,9 +13,11 @@ The authenticated Image Studio workspace is available at `/image-studio`. Its AP
 
 ## Storage
 
-Image bytes are stored in the existing PostgreSQL database, not Render's ephemeral filesystem. Each asset is capped at 8 MiB and 40 megapixels, and each user account has a 100 MiB total asset quota. Accepted formats are PNG, JPEG, GIF and WebP; uploads are signature-checked and decoded before storage. SVG and unknown formats are rejected.
+Private image bytes are stored in Cloudflare R2 when the R2 account, bucket, access-key ID and secret are configured. PostgreSQL stores ownership, object keys, hashes, dimensions metadata, prompts and lifecycle records; browser clients never receive bucket credentials or public object URLs. The R2 adapter scopes keys by environment and a one-way user hash. Local and CI environments without R2 credentials retain a PostgreSQL-byte fallback so tests and development remain self-contained.
 
-This is a bounded MVP, not a scalable media store. Move high-volume image/video content behind an approved object-storage adapter before raising limits. The Alembic migration is `016`, chained after `015`; production use requires applying it first.
+Each asset is capped at 8 MiB and 40 megapixels, and each user account has a 100 MiB quota. Accepted formats are PNG, JPEG, GIF and WebP; uploads are signature-checked and decoded before storage. SVG and unknown formats are rejected. R2 upload happens only after the per-user quota check. Asset reads and deletes resolve ownership in PostgreSQL before touching R2.
+
+Configure `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in the deployment secret store. Keep the bucket private. The Alembic migration is revision `017`, chained after main revision `016`; production use requires applying it first.
 
 ## Security and approvals
 
@@ -34,4 +36,4 @@ Google's current pricing documentation lists no free tier for the image model an
 - Buffer OAuth connection and image upload/draft/schedule/publish integration.
 - Canva (deferred by product direction).
 - Automatic thumbnails and richer asset organization.
-- External object storage, video assets and public asset URLs.
+- Video assets, automatic thumbnails and richer asset organization; public asset URLs remain intentionally disabled.
