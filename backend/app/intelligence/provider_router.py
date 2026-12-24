@@ -1,7 +1,9 @@
 """Task-aware model provider routing with explicit, provider-specific failure policy."""
+import ipaddress
 import logging
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlparse
 
 from app.config import get_settings
 from app.intelligence.contracts import Sensitivity, TaskComplexity
@@ -25,6 +27,22 @@ class ProviderSelection:
     provider: Provider
 
 
+def _is_loopback_ollama_endpoint(base_url: str | None) -> bool:
+    """Only trust loopback Ollama for sensitive requests when cloud use is disabled."""
+    if not base_url:
+        return False
+    parsed = urlparse(base_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    hostname = parsed.hostname.rstrip(".").lower()
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
 class ProviderRouter:
     def select(
         self,
@@ -34,10 +52,14 @@ class ProviderRouter:
         settings = get_settings()
         configured = settings.model_provider.lower()
 
+        local_provider = configured in {"kernel", "local"} or (
+            configured == "ollama"
+            and _is_loopback_ollama_endpoint(settings.model_api_base_url)
+        )
         if (
             sensitivity == Sensitivity.SENSITIVE
             and not settings.intelligence_cloud_for_sensitive
-            and configured not in {"kernel", "local", "ollama"}
+            and not local_provider
         ):
             return ProviderSelection("kernel", KernelProvider())
 
