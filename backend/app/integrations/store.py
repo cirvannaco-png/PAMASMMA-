@@ -319,6 +319,7 @@ async def _save_mcp_oauth_blob(
     connector_id: str,
     column: str,
     value: dict[str, Any],
+    expected_updated_at: datetime | None = None,
 ) -> None:
     columns = {
         "tokens": "oauth_tokens_enc",
@@ -330,21 +331,26 @@ async def _save_mcp_oauth_blob(
         value = {**value, "_pamasmma_client_registration_version": 2}
     encrypted = encrypt_secret(json.dumps(value))
     auth_status = ", auth_status='connected'" if column == "tokens" else ""
+    version_guard = " AND updated_at=:expected_updated_at" if expected_updated_at else ""
     statement = (
         f"UPDATE pamasmma_mcp_connectors SET {columns[column]}=:payload"
-        f"{auth_status}, updated_at=now() "
+        f"{auth_status} "
         "WHERE id=:id AND user_id=:user_id AND enabled=true AND auth_mode='oauth'"
+        f"{version_guard}"
     )
+    params: dict[str, Any] = {
+        "payload": encrypted,
+        "id": connector_id,
+        "user_id": user_id,
+    }
+    if expected_updated_at is not None:
+        params["expected_updated_at"] = expected_updated_at
     assert AsyncSessionLocal is not None
     async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            text(statement),
-            {"payload": encrypted, "id": connector_id, "user_id": user_id},
-        )
+        result = await session.execute(text(statement), params)
         await session.commit()
         if cast(CursorResult[Any], result).rowcount != 1:
-            raise ValueError("OAuth MCP connector not found or disabled.")
-
+            raise ValueError("OAuth MCP connector not found, disabled, or authorization flow invalidated.")
 
 async def save_mcp_oauth_tokens(
     user_id: str,
