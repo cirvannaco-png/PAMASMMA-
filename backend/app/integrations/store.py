@@ -326,6 +326,8 @@ async def _save_mcp_oauth_blob(
     }
     if column not in columns:
         raise ValueError("Unsupported OAuth credential type.")
+    if column == "client_info":
+        value = {**value, "_pamasmma_client_registration_version": 2}
     encrypted = encrypt_secret(json.dumps(value))
     auth_status = ", auth_status='connected'" if column == "tokens" else ""
     statement = (
@@ -361,14 +363,14 @@ async def save_mcp_oauth_client_info(
 
 
 async def clear_mcp_oauth_credentials(user_id: str, connector_id: str) -> None:
-    """Clear tokens while retaining OAuth client registration for safe reconnects."""
+    """Clear OAuth tokens and client registration so reconnects cannot reuse stale client metadata."""
     assert AsyncSessionLocal is not None
     async with AsyncSessionLocal() as session:
         result = await session.execute(
             text(
                 """
                 UPDATE pamasmma_mcp_connectors
-                SET oauth_tokens_enc=NULL, auth_status='disconnected', updated_at=now()
+                SET oauth_tokens_enc=NULL, oauth_client_info_enc=NULL, auth_status='disconnected', updated_at=now()
                 WHERE id=:id AND user_id=:user_id AND auth_mode='oauth'
                 """
             ),
