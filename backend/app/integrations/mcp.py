@@ -37,7 +37,7 @@ from app.security.crypto import decrypt_secret
 log = logging.getLogger(__name__)
 settings = get_settings()
 _OAUTH_KEY_PREFIX = "integration:mcp:oauth:"
-_oauth_tasks: dict[str, asyncio.Task[None]] = {}
+_oauth_tasks: dict[str, tuple[str, str, asyncio.Task[None]]] = {}
 
 
 class InvalidMcpToolArguments(ValueError):
@@ -525,7 +525,7 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
 
     flow_id = uuid4().hex
     task = asyncio.create_task(_run_oauth_flow(user_id, connector_id, flow_id))
-    _oauth_tasks[flow_id] = task
+    _oauth_tasks[flow_id] = (user_id, connector_id, task)
     task.add_done_callback(lambda _: _oauth_tasks.pop(flow_id, None))
 
     deadline = time.monotonic() + min(45, settings.mcp_oauth_flow_timeout_seconds)
@@ -544,6 +544,19 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
     raise TimeoutError("MCP server did not complete OAuth discovery in time.")
 
 
+async def cancel_mcp_oauth_flows(user_id: str, connector_id: str) -> None:
+    """Cancel in-process OAuth flows when their connector is disabled or deleted."""
+    for flow_id, (owner_id, owner_connector_id, task) in list(_oauth_tasks.items()):
+        if owner_id == user_id and owner_connector_id == connector_id:
+            task.cancel()
+            _oauth_tasks.pop(flow_id, None)
+            await cache_set(
+                f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
+                {"status": "failed", "message": "Connector disabled during authorization."},
+                ttl=600,
+            )
+
+
 async def receive_oauth_callback(
     code: str | None,
     state: str,
@@ -553,6 +566,13 @@ async def receive_oauth_callback(
     pending = await cache_pop(f"{_OAUTH_KEY_PREFIX}pending:{state}")
     if not pending:
         raise ValueError("MCP OAuth state is invalid, expired, or already used.")
+    # A callback can arrive after disable/revoke or on another worker. Recheck
+    # owner-scoped enabled state before forwarding the authorization code.
+    connector = await get_mcp_connector(
+        str(pending["user_id"]), str(pending["connector_id"])
+    )
+    if not connector or connector.get("auth_mode") != "oauth":
+        raise ValueError("MCP OAuth flow was invalidated because the connector is disabled.")
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
         callback["error"] = error or "missing_code"
