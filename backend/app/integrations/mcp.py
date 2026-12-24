@@ -211,6 +211,11 @@ def _oauth_client(
                 "user_id": user_id,
                 "connector_id": str(connector["id"]),
                 "flow_id": flow_id,
+                "connector_updated_at": (
+                    connector["updated_at"].isoformat()
+                    if hasattr(connector.get("updated_at"), "isoformat")
+                    else str(connector.get("updated_at") or "")
+                ),
             },
             ttl=settings.mcp_oauth_flow_timeout_seconds,
         )
@@ -730,6 +735,25 @@ async def receive_oauth_callback(
     cancelled = await cache_get(f"{_OAUTH_KEY_PREFIX}cancelled:{flow_id}")
     if cancelled:
         raise ValueError("MCP OAuth flow was cancelled; start a new authorization.")
+
+    # A connector may be disabled, deleted, or reconfigured while the user is
+    # approving the provider grant. Bind the callback to the exact connector
+    # revision that initiated authorization, not merely its reusable ID.
+    connector = await get_mcp_connector(
+        str(pending.get("user_id") or ""),
+        str(pending.get("connector_id") or ""),
+    )
+    if not connector:
+        raise ValueError("MCP OAuth connector is disabled or no longer exists.")
+    expected_updated_at = str(pending.get("connector_updated_at") or "")
+    current_updated_at = (
+        connector["updated_at"].isoformat()
+        if hasattr(connector.get("updated_at"), "isoformat")
+        else str(connector.get("updated_at") or "")
+    )
+    if expected_updated_at and current_updated_at != expected_updated_at:
+        raise ValueError("MCP OAuth connector state changed; start a new authorization.")
+
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
         callback["error"] = error or "missing_code"
