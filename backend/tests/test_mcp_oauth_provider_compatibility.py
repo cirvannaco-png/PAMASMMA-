@@ -1,4 +1,7 @@
 """Regression coverage for MCP OAuth registration compatibility and flow status."""
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock
+
 import pytest
 
 import app.integrations.mcp as mcp_module
@@ -44,7 +47,12 @@ async def test_oauth_callback_is_accepted_across_api_instances(monkeypatch):
     stored = {}
 
     async def cache_pop(_key):
-        return {"user_id": "owner-1", "connector_id": "connector-1", "flow_id": "flow-1"}
+        return {
+            "user_id": "owner-1",
+            "connector_id": "connector-1",
+            "flow_id": "flow-1",
+            "connector_updated_at": "2026-12-24T08:00:00+00:00",
+        }
 
     async def cache_get(_key):
         return None
@@ -54,6 +62,14 @@ async def test_oauth_callback_is_accepted_across_api_instances(monkeypatch):
 
     monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
     monkeypatch.setattr(mcp_module, "cache_get", cache_get)
+    monkeypatch.setattr(
+        mcp_module,
+        "get_mcp_connector",
+        AsyncMock(return_value={
+            "id": "connector-1",
+            "updated_at": datetime(2026, 12, 24, 8, 0, tzinfo=UTC),
+        }),
+    )
     monkeypatch.setattr(mcp_module, "cache_set", cache_set)
     monkeypatch.setattr(mcp_module, "_oauth_tasks", {})
     monkeypatch.setattr(mcp_module, "_oauth_task_connectors", {})
