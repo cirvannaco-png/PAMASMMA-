@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from app.intelligence.provider_router import ProviderGenerationError, ProviderRouter, ProviderSelection
+from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 
 
 class BrokenProvider:
