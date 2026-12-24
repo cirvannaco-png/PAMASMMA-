@@ -1,4 +1,4 @@
-"""Task-aware model provider routing with deterministic failover."""
+"""Task-aware model provider routing with explicit, provider-specific failure policy."""
 import logging
 from dataclasses import dataclass
 from typing import Protocol
@@ -39,10 +39,6 @@ class ProviderRouter:
             and not settings.intelligence_cloud_for_sensitive
             and configured not in {"kernel", "local", "ollama"}
         ):
-            log.info(
-                "Cloud provider skipped by sensitive-context policy",
-                extra={"provider": configured, "reason": "sensitive_context"},
-            )
             return ProviderSelection("kernel", KernelProvider())
 
         if configured == "hybrid":
@@ -67,12 +63,13 @@ class ProviderRouter:
                 )
             except Exception as exc:
                 log.error(
-                    "Configured intelligence provider could not initialize",
-                    extra={
-                        "provider": candidate,
-                        "error_type": type(exc).__name__,
-                    },
+                    "Configured model provider initialization failed",
+                    extra={"provider": candidate, "error_type": type(exc).__name__},
                 )
+                if candidate == configured == "gemini":
+                    raise RuntimeError(
+                        "Configured Gemini provider could not initialize; fallback is disabled."
+                    ) from exc
                 continue
 
         return ProviderSelection(
@@ -99,21 +96,29 @@ class ProviderRouter:
                 messages,
                 max_tokens,
             )
+            # Safe operational proof only: never log prompts, completions, or credentials.
+            log.info(
+                "Cognitive provider generation succeeded",
+                extra={"provider": selection.name},
+            )
             return selection, response
         except Exception as exc:
             if selection.name == "kernel":
                 raise
-            response = getattr(exc, "response", None)
-            status_code = getattr(response, "status_code", None)
-            # Never log exception text: provider errors can contain request data.
             log.error(
-                "Configured intelligence provider failed; using deterministic fallback",
+                "Configured model provider generation failed (%s); fallback policy is enforced",
+                type(exc).__name__,
                 extra={
                     "provider": selection.name,
                     "error_type": type(exc).__name__,
-                    "http_status": status_code,
+                    "http_status": getattr(getattr(exc, "response", None), "status_code", None),
+                    "fallback_provider": "kernel" if selection.name != "gemini" else None,
                 },
             )
+            if selection.name == "gemini":
+                raise RuntimeError(
+                    "Gemini generation failed; fallback is disabled for the configured Gemini provider."
+                ) from exc
             fallback = ProviderSelection(
                 "kernel",
                 KernelProvider(),

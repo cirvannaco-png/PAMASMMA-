@@ -499,8 +499,8 @@ export default function JarvisPage() {
             <h2 className="mt-1 text-sm font-semibold text-[#ECECF8]">{selected?.title ?? "JARVIS interface"}</h2>
           </div>
           <div className="text-right">
-            <p className="font-mono text-[9px] tracking-widest text-[#71CDA2]">CORE ONLINE</p>
-            <p className="mt-1 text-[9px] text-[#66668D]">{voiceConnected ? voiceStatus.toUpperCase() : "TEXT MODE · VOICE REQUIRES BACKEND API KEY"}</p>
+            <p className="font-mono text-[9px] tracking-widest text-[#71CDA2]">JARVIS READY</p>
+            <p className="mt-1 text-[9px] text-[#66668D]">{voiceConnected ? voiceStatus.toUpperCase() : cognition ? `TEXT MODE · ${cognition.provider?.toUpperCase() ?? "UNKNOWN"} RESPONSE` : "TEXT MODE · PROVIDER CHECKS ON FIRST MESSAGE"}</p>
           </div>
         </header>
 
