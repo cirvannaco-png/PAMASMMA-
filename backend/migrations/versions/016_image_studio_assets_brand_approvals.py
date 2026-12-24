@@ -18,7 +18,8 @@ def upgrade() -> None:
         sa.Column("mime_type", sa.String(32), nullable=False),
         sa.Column("size_bytes", sa.BigInteger(), nullable=False),
         sa.Column("content_hash", sa.String(64), nullable=False),
-        sa.Column("content", sa.LargeBinary(), nullable=False),
+        sa.Column("content", sa.LargeBinary(), nullable=True),
+        sa.Column("object_key", sa.String(512), nullable=True),
         sa.Column("provider", sa.String(32), nullable=False, server_default="upload"),
         sa.Column("model", sa.String(128), nullable=True),
         sa.Column("generation_metadata", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
@@ -27,6 +28,7 @@ def upgrade() -> None:
                   sa.ForeignKey("pamasmma_image_assets.id", ondelete="SET NULL"), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint("size_bytes > 0 AND size_bytes <= 8388608", name="ck_pamasmma_image_asset_size"),
+        sa.CheckConstraint("(content IS NOT NULL AND object_key IS NULL) OR (content IS NULL AND object_key IS NOT NULL)", name="ck_pamasmma_image_asset_storage_location"),
     )
     op.create_index("ix_pamasmma_image_assets_user_created", "pamasmma_image_assets", ["user_id", "created_at"])
     op.create_index("ix_pamasmma_image_assets_user_hash", "pamasmma_image_assets", ["user_id", "content_hash"])
