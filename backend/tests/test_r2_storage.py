@@ -66,6 +66,24 @@ async def test_upload_download_delete_round_trip() -> None:
 
 
 @pytest.mark.asyncio
+async def test_dot_only_filenames_are_normalized_to_usable_keys() -> None:
+    storage = R2ObjectStorage(settings=make_settings())
+    object_id = uuid4()
+    for filename in (".", ".."):
+        key = storage.object_key("founder-123", object_id, filename)
+        assert key.endswith("/asset")
+        storage._validate_key(key)
+
+
+@pytest.mark.asyncio
+async def test_empty_filename_is_normalized_to_usable_key() -> None:
+    storage = R2ObjectStorage(settings=make_settings())
+    key = storage.object_key("founder-123", uuid4(), "")
+    assert key.endswith("/asset")
+    storage._validate_key(key)
+
+
+@pytest.mark.asyncio
 async def test_environment_and_user_are_isolated() -> None:
     object_id = uuid4()
     staging = R2ObjectStorage(settings=make_settings(app_env="staging"))
