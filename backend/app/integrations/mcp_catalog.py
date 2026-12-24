@@ -256,6 +256,44 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "connection_state": "discoverable",
         "reason": "Broad web-data acquisition for market research, competitive intelligence and support workflows; keep behind strict policy controls.",
     },
+    {
+        "id": "huggingface",
+        "remote_endpoints": [{
+            "label": "Hugging Face Hub + ZeroGPU Spaces MCP",
+            "endpoint": "https://huggingface.co/mcp?login",
+            "auth_mode": "oauth",
+            "notes": "Official Hugging Face MCP. Enable only selected MCP-compatible Gradio Spaces. ZeroGPU is shared, quota-limited inference tied to the authenticated Hugging Face account; it is not a general-purpose GPU VM."
+        }],
+        "name": "Hugging Face",
+        "registry_server": "huggingface/hf-mcp-server",
+        "verified_source": "official Hugging Face MCP documentation",
+        "priority": "core",
+        "roles": ["content-creation", "research", "machine-learning"],
+        "capabilities": ["model-discovery", "space-discovery", "zerogpu-spaces", "image-generation", "inference-tools"],
+        "auth": ["oauth"],
+        "risk": "medium",
+        "connection_state": "discoverable",
+        "reason": "Hub discovery and owner-selected MCP-enabled Gradio Spaces, including eligible ZeroGPU Spaces subject to account quota and Space terms.",
+    },
+    {
+        "id": "comfy-cloud",
+        "remote_endpoints": [{
+            "label": "Comfy Cloud MCP",
+            "endpoint": "https://cloud.comfy.org/mcp",
+            "auth_mode": "oauth",
+            "notes": "Official hosted Comfy Cloud MCP. May consume paid credits. PAMASMMA blocks generation and workflow execution server-side; only free discovery and usage-inspection tools are allowed."
+        }],
+        "name": "ComfyUI / Comfy Cloud",
+        "registry_server": "comfy-org/comfy-mcp",
+        "verified_source": "official Comfy-Org documentation and repository",
+        "priority": "core",
+        "roles": ["content-creation", "media-generation"],
+        "capabilities": ["image-workflows", "video-workflows", "audio-workflows", "workflow-templates", "generation-jobs"],
+        "auth": ["oauth", "token"],
+        "risk": "high",
+        "connection_state": "discoverable",
+        "reason": "Discover hosted Comfy workflows without activating paid execution. Use local ComfyUI for zero-hosting-cost development.",
+    },
 )
 
 
