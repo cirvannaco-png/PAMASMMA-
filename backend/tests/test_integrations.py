@@ -456,3 +456,63 @@ async def test_mcp_oauth_callback_rejects_connector_revision_changed_during_cons
         await broker.receive_oauth_callback("stale-code", "state-1", None, None)
 
     callback_write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("endpoint", "tool_name", "message"),
+    [
+        (
+            "https://mcp.runpod.io/",
+            "create_pod",
+            "RunPod MCP tool execution is disabled",
+        ),
+        (
+            "https://cloud.comfy.org/mcp",
+            "generate_image",
+            "Comfy Cloud generation and workflow execution are disabled",
+        ),
+    ],
+)
+async def test_mcp_paid_infrastructure_tools_are_blocked_and_audited(
+    monkeypatch, endpoint, tool_name, message
+):
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "paid-provider",
+        "name": "Paid provider",
+        "endpoint": endpoint,
+        "auth_mode": "bearer",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(
+        broker, "get_mcp_connector", AsyncMock(return_value=connector)
+    )
+    audit = AsyncMock(return_value="blocked-audit")
+    monkeypatch.setattr(broker, "create_mcp_tool_audit", audit)
+    client = AsyncMock()
+    monkeypatch.setattr(broker, "_client", client)
+
+    with pytest.raises(PermissionError, match=message):
+        await broker.call_tool(
+            "owner-1",
+            "paid-provider",
+            tool_name,
+            {"prompt": "test"},
+            confirmed=True,
+        )
+
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["status"] == "blocked"
+    assert audit.await_args.kwargs["confirmed"] is True
+    client.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_comfy_cloud_usage_inspection_tools_are_not_spend_blocked(monkeypatch):
+    import app.integrations.mcp as broker
+
+    assert broker._comfy_cloud_tool_is_free("estimate_credits")
+    assert broker._comfy_cloud_tool_is_free("get_usage_report")
+    assert not broker._comfy_cloud_tool_is_free("run_workflow")
