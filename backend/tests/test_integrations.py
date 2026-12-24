@@ -516,3 +516,18 @@ async def test_comfy_cloud_usage_inspection_tools_are_not_spend_blocked(monkeypa
     assert broker._comfy_cloud_tool_is_free("estimate_credits")
     assert broker._comfy_cloud_tool_is_free("get_usage_report")
     assert not broker._comfy_cloud_tool_is_free("run_workflow")
+
+
+def test_media_provider_catalog_exposes_huggingface_and_comfy_with_cost_disclosure():
+    from app.integrations.mcp_catalog import get_mcp_connection_profile
+
+    huggingface = get_mcp_connection_profile("huggingface")
+    comfy = get_mcp_connection_profile("comfy-cloud")
+
+    assert huggingface is not None
+    assert comfy is not None
+    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
+    assert "quota" in huggingface["remote_endpoints"][0]["notes"].lower()
+    assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
+    assert "may incur usage charges" in comfy["remote_endpoints"][0]["notes"]
+    assert get_mcp_connection_profile("runpod") is None
