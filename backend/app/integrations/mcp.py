@@ -63,9 +63,10 @@ class _PersistentOAuthStorage:
 
     CLIENT_REGISTRATION_VERSION = 2
 
-    def __init__(self, user_id: str, connector_id: str) -> None:
+    def __init__(self, user_id: str, connector_id: str, expected_updated_at: Any = None) -> None:
         self.user_id = user_id
         self.connector_id = connector_id
+        self.expected_updated_at = expected_updated_at
 
     async def _invalidate_legacy_client_registration(
         self, connector: dict[str, Any] | None
@@ -100,6 +101,7 @@ class _PersistentOAuthStorage:
             self.user_id,
             self.connector_id,
             tokens.model_dump(mode="json"),
+            expected_updated_at=self.expected_updated_at,
         )
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
@@ -121,6 +123,7 @@ class _PersistentOAuthStorage:
             self.user_id,
             self.connector_id,
             client_info.model_dump(mode="json"),
+            expected_updated_at=self.expected_updated_at,
         )
 
 def _oauth_client(
@@ -148,6 +151,7 @@ def _oauth_client(
                 "user_id": user_id,
                 "connector_id": str(connector["id"]),
                 "flow_id": flow_id,
+                "connector_updated_at": (connector["updated_at"].isoformat() if hasattr(connector.get("updated_at"), "isoformat") else str(connector.get("updated_at") or "")),
             },
             ttl=settings.mcp_oauth_flow_timeout_seconds,
         )
@@ -185,7 +189,7 @@ def _oauth_client(
             client_name="PAMASMMA",
             redirect_uris=[AnyUrl(redirect_uri)],
         ),
-        storage=_PersistentOAuthStorage(user_id, str(connector["id"])),
+        storage=_PersistentOAuthStorage(user_id, str(connector["id"]), connector.get("updated_at")),
         redirect_handler=redirect_handler,
         callback_handler=callback_handler,
     )
@@ -598,6 +602,15 @@ async def receive_oauth_callback(
     )
     if not connector or connector.get("auth_mode") != "oauth":
         raise ValueError("MCP OAuth flow was invalidated because the connector is disabled.")
+    expected_updated_at = str(pending.get("connector_updated_at") or "")
+    actual_updated_at = connector.get("updated_at")
+    actual_version = (
+        actual_updated_at.isoformat()
+        if hasattr(actual_updated_at, "isoformat")
+        else str(actual_updated_at or "")
+    )
+    if expected_updated_at and actual_version != expected_updated_at:
+        raise ValueError("MCP OAuth flow was invalidated by a connector state change.")
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
         callback["error"] = error or "missing_code"
