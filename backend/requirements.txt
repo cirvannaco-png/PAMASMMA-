@@ -44,6 +44,7 @@ httpx==0.28.0
 pypdf==5.1.0
 python-docx==1.1.2
 python-multipart==0.0.20
+Pillow==12.1.0
 # Model Context Protocol
 mcp==2.2.0
 # DNS-pinned MCP transport; versions aligned with the reviewed MCP transport implementation.

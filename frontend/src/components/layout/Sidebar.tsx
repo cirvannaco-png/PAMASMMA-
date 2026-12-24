@@ -77,6 +77,12 @@ export function Sidebar({ onLogout, onSystemSelect }: SidebarProps) {
       </div>
 
       <div style={{ padding: "8px 14px", borderBottom: "1px solid #111128" }}>\n        <button type="button" onClick={() => router.push("/integrations")} style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #2B2450", background: "#141128", color: "#BBAEFF", textAlign: "left", cursor: "pointer", fontSize: 10, fontWeight: 700, letterSpacing: 1 }}>\n          GOOGLE + MCP INTEGRATIONS →\n        </button>\n      </div>\n\n      <div style={{ padding: "8px 14px", borderBottom: "1px solid #111128" }}>
+        <button type="button" onClick={() => router.push("/image-studio")} style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #66502A", background: "#211B12", color: "#E7C56B", textAlign: "left", cursor: "pointer", fontSize: 10, fontWeight: 800, letterSpacing: 1 }}>
+          IMAGE STUDIO →
+        </button>
+      </div>
+
+      <div style={{ padding: "8px 14px", borderBottom: "1px solid #111128" }}>
         <button
           type="button"
           onClick={() => router.push("/jarvis")}
