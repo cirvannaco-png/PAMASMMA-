@@ -422,3 +422,37 @@ async def test_mcp_connector_enable_disable_returns_not_found_for_other_owner(mo
         )
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_callback_rejects_connector_revision_changed_during_consent(monkeypatch):
+    from datetime import UTC, datetime
+
+    import app.integrations.mcp as broker
+
+    monkeypatch.setattr(
+        broker,
+        "cache_pop",
+        AsyncMock(return_value={
+            "user_id": "owner-1",
+            "connector_id": "connector-1",
+            "flow_id": "flow-1",
+            "connector_updated_at": "2026-12-24T08:00:00+00:00",
+        }),
+    )
+    monkeypatch.setattr(broker, "cache_get", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        broker,
+        "get_mcp_connector",
+        AsyncMock(return_value={
+            "id": "connector-1",
+            "updated_at": datetime(2026, 12, 24, 8, 1, tzinfo=UTC),
+        }),
+    )
+    callback_write = AsyncMock()
+    monkeypatch.setattr(broker, "cache_set", callback_write)
+
+    with pytest.raises(ValueError, match="connector state changed"):
+        await broker.receive_oauth_callback("stale-code", "state-1", None, None)
+
+    callback_write.assert_not_awaited()
