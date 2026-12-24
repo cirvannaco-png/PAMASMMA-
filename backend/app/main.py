@@ -18,9 +18,11 @@ from app.events.handlers import (
     handle_override_queue,
     handle_scheduler_event,
 )
+from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
+from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.redis_client import close_redis
@@ -87,6 +89,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
     )
 
+    app.add_middleware(ImageUploadLimitMiddleware, max_bytes=8 * 1024 * 1024 + 64 * 1024)
     app.add_middleware(LoggingMiddleware)
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(
@@ -123,6 +126,7 @@ def create_app() -> FastAPI:
     app.include_router(cognitive_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
+    app.include_router(image_studio_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(jarvis_router, prefix="/api/v1")
