@@ -62,14 +62,18 @@ async def test_oauth_callback_is_accepted_across_api_instances(monkeypatch):
 
     monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
     monkeypatch.setattr(mcp_module, "cache_get", cache_get)
-    monkeypatch.setattr(
-        mcp_module,
+    connector_lookup = AsyncMock(return_value={
+        "id": "connector-1",
+        "updated_at": datetime(2026, 12, 24, 8, 0, tzinfo=UTC),
+    })
+    # Patch the function's actual global lookup as well as the module attribute;
+    # this keeps the test independent of import/re-export aliasing.
+    monkeypatch.setitem(
+        mcp_module.receive_oauth_callback.__globals__,
         "get_mcp_connector",
-        AsyncMock(return_value={
-            "id": "connector-1",
-            "updated_at": datetime(2026, 12, 24, 8, 0, tzinfo=UTC),
-        }),
+        connector_lookup,
     )
+    monkeypatch.setattr(mcp_module, "get_mcp_connector", connector_lookup)
     monkeypatch.setattr(mcp_module, "cache_set", cache_set)
     monkeypatch.setattr(mcp_module, "_oauth_tasks", {})
     monkeypatch.setattr(mcp_module, "_oauth_task_connectors", {})
