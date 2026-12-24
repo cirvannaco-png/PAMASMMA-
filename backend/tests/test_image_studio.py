@@ -12,6 +12,7 @@ from PIL import Image
 from pydantic import SecretStr
 
 from app.image_studio.gemini_provider import GeminiImageProvider
+import app.image_studio.router as image_router
 from app.image_studio.router import MAX_ASSET_BYTES, _image_mime, _validate_image_payload
 
 
@@ -106,3 +107,46 @@ async def test_gemini_image_provider_sends_source_image_for_edit(monkeypatch):
             "Remove the background.", source_image=b"source", source_mime="image/png"
         )
     assert result.data == b"output"
+
+
+@pytest.mark.asyncio
+async def test_image_asset_storage_prefers_r2_when_configured(monkeypatch):
+    class FakeR2:
+        enabled = True
+
+        async def upload(self, **kwargs):
+            assert kwargs["user_id"] == "user-123"
+            assert kwargs["filename"] == "image.png"
+            assert kwargs["data"] == b"image-bytes"
+            assert kwargs["content_type"] == "image/png"
+            return SimpleNamespace(key="pamasmma/test/users/hash/asset/image.png")
+
+    monkeypatch.setattr(image_router, "R2ObjectStorage", lambda settings: FakeR2())
+    content, object_key = await image_router._store_asset_data(
+        user_id="user-123",
+        asset_id=__import__("uuid").uuid4(),
+        filename="image.png",
+        mime="image/png",
+        data=b"image-bytes",
+    )
+
+    assert content is None
+    assert object_key == "pamasmma/test/users/hash/asset/image.png"
+
+
+@pytest.mark.asyncio
+async def test_image_asset_storage_falls_back_to_database_without_r2(monkeypatch):
+    class FakeR2:
+        enabled = False
+
+    monkeypatch.setattr(image_router, "R2ObjectStorage", lambda settings: FakeR2())
+    content, object_key = await image_router._store_asset_data(
+        user_id="user-123",
+        asset_id=__import__("uuid").uuid4(),
+        filename="image.png",
+        mime="image/png",
+        data=b"image-bytes",
+    )
+
+    assert content == b"image-bytes"
+    assert object_key is None
