@@ -356,17 +356,22 @@ async def save_mcp_oauth_tokens(
     user_id: str,
     connector_id: str,
     value: dict[str, Any],
+    expected_updated_at: datetime | None = None,
 ) -> None:
-    await _save_mcp_oauth_blob(user_id, connector_id, "tokens", value)
+    await _save_mcp_oauth_blob(
+        user_id, connector_id, "tokens", value, expected_updated_at
+    )
 
 
 async def save_mcp_oauth_client_info(
     user_id: str,
     connector_id: str,
     value: dict[str, Any],
+    expected_updated_at: datetime | None = None,
 ) -> None:
-    await _save_mcp_oauth_blob(user_id, connector_id, "client_info", value)
-
+    await _save_mcp_oauth_blob(
+        user_id, connector_id, "client_info", value, expected_updated_at
+    )
 
 async def clear_mcp_oauth_credentials(user_id: str, connector_id: str) -> None:
     """Clear OAuth tokens and client registration so reconnects cannot reuse stale client metadata."""
