@@ -6,6 +6,11 @@ on:
       - fix/frontend-lockfile-terser-audit-20261224
     paths:
       - frontend/package.json
+  pull_request:
+    branches:
+      - main
+    paths:
+      - frontend/package.json
 
 permissions:
   contents: write
