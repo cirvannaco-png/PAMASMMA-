@@ -399,3 +399,58 @@ async def test_disabling_connector_cancels_its_pending_oauth_task(monkeypatch):
     assert task.cancelled()
     assert "flow-1" not in broker._oauth_tasks
     cache_write.assert_awaited_once()
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_storage_invalidates_legacy_client_registration(monkeypatch):
+    import json
+
+    from app.integrations import mcp as broker
+
+    connector = {
+        "oauth_client_info_enc": "legacy-encrypted",
+        "oauth_tokens_enc": "legacy-token",
+    }
+    monkeypatch.setattr(
+        broker,
+        "get_mcp_connector",
+        AsyncMock(return_value=connector),
+    )
+    monkeypatch.setattr(
+        broker,
+        "decrypt_secret",
+        lambda _value: json.dumps({"client_id": "legacy-client"}),
+    )
+    clear = AsyncMock()
+    monkeypatch.setattr(broker, "clear_mcp_oauth_credentials", clear)
+
+    storage = broker._PersistentOAuthStorage("owner-1", "connector-1")
+    assert await storage.get_client_info() is None
+    clear.assert_awaited_once_with("owner-1", "connector-1")
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_storage_invalidates_legacy_registration_before_token_reuse(monkeypatch):
+    import json
+
+    from app.integrations import mcp as broker
+
+    connector = {
+        "oauth_client_info_enc": "legacy-encrypted",
+        "oauth_tokens_enc": "legacy-token",
+    }
+    monkeypatch.setattr(
+        broker,
+        "get_mcp_connector",
+        AsyncMock(return_value=connector),
+    )
+    monkeypatch.setattr(
+        broker,
+        "decrypt_secret",
+        lambda _value: json.dumps({"client_id": "legacy-client"}),
+    )
+    clear = AsyncMock()
+    monkeypatch.setattr(broker, "clear_mcp_oauth_credentials", clear)
+
+    storage = broker._PersistentOAuthStorage("owner-1", "connector-1")
+    assert await storage.get_tokens() is None
+    clear.assert_awaited_once_with("owner-1", "connector-1")
