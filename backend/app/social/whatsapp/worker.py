@@ -336,8 +336,7 @@ async def _send_customer_reply(row: dict) -> None:
 
 async def process_whatsapp_inbox(limit: int = MAX_BATCH) -> int:
     """Process a bounded batch. Expired sends are not replayed to avoid duplicate replies."""
-    settings = get_settings()
-    if not settings.is_persistent or AsyncSessionLocal is None:
+    if not get_settings().is_persistent or AsyncSessionLocal is None:
         raise RuntimeError("WhatsApp inbox worker requires PostgreSQL.")
     processed = 0
     for _ in range(min(max(limit, 1), MAX_BATCH)):
