@@ -5,7 +5,7 @@ import logging
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,6 +50,7 @@ async def verify_whatsapp_webhook(
 @router.post("")
 async def receive_whatsapp_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     db: DbSession,
     signature: Annotated[str | None, Header(alias="X-Hub-Signature-256")] = None,
 ) -> dict:
@@ -104,6 +105,15 @@ async def receive_whatsapp_webhook(
             detail="Webhook event belongs to an unconfigured WhatsApp business number.",
         )
     received, inserted = await persist_inbound_messages(db, messages)
+    if inserted:
+        # The durable inbox is committed first; this best-effort fast path starts
+        # the reply immediately after Meta receives its webhook acknowledgement.
+        from app.social.whatsapp.worker import process_whatsapp_inbox
+
+        background_tasks.add_task(
+            process_whatsapp_inbox,
+            limit=min(inserted, 10),
+        )
 
     log.info(
         "WhatsApp webhook accepted",
