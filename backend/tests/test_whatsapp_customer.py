@@ -27,3 +27,15 @@ def test_customer_persona_has_no_privileged_actions_or_founder_context() -> None
 def test_customer_service_window_rejects_invalid_timestamp() -> None:
     assert not _inside_customer_service_window("not-a-timestamp")
     assert not _inside_customer_service_window("")
+
+from datetime import UTC, datetime
+
+
+def test_customer_service_window_accepts_recent_timestamp() -> None:
+    recent = str(int(datetime.now(UTC).timestamp()) - 60)
+    assert _inside_customer_service_window(recent)
+
+
+def test_customer_service_window_rejects_timestamp_older_than_24_hours() -> None:
+    old = str(int(datetime.now(UTC).timestamp()) - 25 * 60 * 60)
+    assert not _inside_customer_service_window(old)
