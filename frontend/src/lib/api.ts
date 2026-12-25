@@ -39,10 +39,10 @@ async function waitForApiReady(): Promise<void> {
           headers: { Accept: "application/json" },
           signal: controller.signal,
         });
-        const data = await response.json().catch(() => ({})) as {
-          status?: string;
-        };
-        if (response.ok && data.status === "alive") {
+        // This exact endpoint is a liveness-only probe. A successful HTTP
+        // response is the readiness signal; do not wait for or parse its JSON
+        // body, which can leave the UI stuck even after the server returned 200.
+        if (response.ok) {
           _apiReadyUntil = Date.now() + API_READY_CACHE_MS;
           return;
         }
