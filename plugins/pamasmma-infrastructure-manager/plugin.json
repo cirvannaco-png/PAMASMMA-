@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pamasmma-infrastructure-manager",
+  "version": "0.1.0",
+  "description": "Govern PAMASMMA infrastructure operations across Cloudflare and Render with strict free-tier and production-safety controls.",
+  "author": {
+    "name": "Cirvanna"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "PAMASMMA Infrastructure Manager",
+        "shortDescription": "PAMASMMA infra operations",
+        "longDescription": "A governed operations workflow for PAMASMMA staging, Cloudflare Workers and R2, Render Free services, deployment verification, and release safety. Uses the connected Cloudflare and Render apps; it does not contain credentials or deploy a backend of its own.",
+        "developerName": "Cirvanna",
+        "category": "Productivity",
+        "capabilities": [
+          "Interactive"
+        ],
+        "defaultPrompt": [
+          "Audit PAMASMMA staging infrastructure without touching production.",
+          "Verify Cloudflare Workers, R2 and Render Free service health.",
+          "Plan a safe PAMASMMA staging deployment and report release blockers."
+        ]
+      }
+    }
+  }
+}
