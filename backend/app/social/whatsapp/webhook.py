@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.social.whatsapp.inbox import persist_inbound_messages
 from app.social.whatsapp.security import (
+    MAX_WEBHOOK_BYTES,
     extract_inbound_messages,
     parse_webhook_json,
     verify_meta_signature,
@@ -70,7 +71,7 @@ async def receive_whatsapp_webhook(
     body_size = 0
     async for chunk in request.stream():
         body_size += len(chunk)
-        if body_size > 1_048_576:
+        if body_size > MAX_WEBHOOK_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail="Webhook payload is too large.",
