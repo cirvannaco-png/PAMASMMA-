@@ -30,6 +30,7 @@ async def persist_inbound_messages(
                     :message_type, :provider_timestamp, CAST(:message_payload AS jsonb)
                 )
                 ON CONFLICT (provider_message_id) DO NOTHING
+                RETURNING id
                 """
             ),
             {
@@ -47,7 +48,7 @@ async def persist_inbound_messages(
                 "message_payload": json.dumps(item["message_payload"]),
             },
         )
-        inserted += max(result.rowcount or 0, 0)
+        inserted += 1 if result.scalar_one_or_none() is not None else 0
 
     await db.commit()
     return len(messages), inserted
