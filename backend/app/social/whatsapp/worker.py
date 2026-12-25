@@ -12,13 +12,13 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
-from app.models.jarvis import JarvisMessage
 from app.jarvis.service import (
     begin_turn,
     create_conversation,
     finish_turn,
     list_conversations,
 )
+from app.models.jarvis import JarvisMessage
 from app.social.contracts import PublishCommand
 from app.social.providers.messaging import WhatsAppProvider
 from app.social.whatsapp.customer import WhatsAppCustomerSystem
