@@ -268,10 +268,10 @@ The current migration chain is linear:
   ↓
 017_image_studio_assets_brand_approvals
   ↓
-018_whatsapp_inbox
+019_whatsapp_inbox
 ```
 
-The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that explicitly remains pending until trusted provider usage data is captured. Migration 015 adds PostgreSQL-backed runtime state, rate limits, and delivery idempotency. Migration 016 hardens public-schema access. Migration 017 adds durable Image Studio assets, brand kits, and approvals. Migration 018 adds an idempotent PostgreSQL inbox for verified WhatsApp inbound messages.
+The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that explicitly remains pending until trusted provider usage data is captured. Migration 015 adds PostgreSQL-backed runtime state, rate limits, and delivery idempotency. Migration 016 hardens public-schema access. Migration 017 adds durable Image Studio assets, brand kits, and approvals. Migration 019 adds an idempotent PostgreSQL inbox for verified WhatsApp inbound messages.
 
 ## Environment variables
 
