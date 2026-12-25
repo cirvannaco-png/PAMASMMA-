@@ -19,7 +19,6 @@ def upgrade() -> None:
         sa.Column("message_type", sa.String(32), nullable=False, server_default="unknown"),
         sa.Column("provider_timestamp", sa.String(32), nullable=False, server_default=""),
         sa.Column("message_payload", postgresql.JSONB(), nullable=False),
-        sa.Column("event_payload", postgresql.JSONB(), nullable=False),
         sa.Column("status", sa.String(20), nullable=False, server_default="queued"),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("last_error", sa.Text(), nullable=True),
