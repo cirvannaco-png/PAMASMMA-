@@ -10,8 +10,8 @@ const API_BASE =
 
 // One bounded request accommodates a sleeping Render Free instance without
 // adding a second readiness wait in front of credential exchange.
-const AUTH_REQUEST_TIMEOUT_MS = 60_000;
-const API_WAKE_TIMEOUT_MS = 120_000;
+const AUTH_REQUEST_TIMEOUT_MS = 30_000;
+const API_WAKE_TIMEOUT_MS = 90_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
 let _apiReadyUntil = 0;
@@ -31,7 +31,7 @@ async function waitForApiReady(): Promise<void> {
 
     while (Date.now() < deadline) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+      const timeoutId = setTimeout(() => controller.abort(), 5_000);
       try {
         const response = await fetch(readinessUrl, {
           method: "GET",
@@ -99,7 +99,7 @@ async function fetchAuthJson<T>(
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(
-        "PAMASMMA authentication did not respond within 60 seconds. Check your connection or try again.",
+        "PAMASMMA authentication did not respond within 30 seconds after the API became ready. Please retry.",
       );
     }
     if (error instanceof Error) throw error;
