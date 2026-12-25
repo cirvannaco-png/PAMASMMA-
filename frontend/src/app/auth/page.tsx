@@ -16,6 +16,8 @@ export default function AuthPage() {
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
+  const [apiStatus, setApiStatus] = useState<"waking" | "ready" | "failed">("waking");
+  const [wakeAttempt, setWakeAttempt] = useState(0);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState("");
 
@@ -27,10 +29,21 @@ export default function AuthPage() {
   // deliberately non-blocking and uses /health/live, not DB/cache probes.
   // Enrollment status is fetched only if the founder opens recovery.
   useEffect(() => {
-    void auth.warmup().catch(() => undefined);
-  }, []);
+    let cancelled = false;
+    setApiStatus("waking");
+    void auth.warmup().then(() => {
+      if (!cancelled) setApiStatus("ready");
+    }).catch(() => {
+      if (!cancelled) setApiStatus("failed");
+    });
+    return () => { cancelled = true; };
+  }, [wakeAttempt]);
 
   const handleLogin = async () => {
+    if (apiStatus !== "ready") {
+      toast.error("PAMASMMA is not ready yet. Wake the API before signing in.");
+      return;
+    }
     if (!token.trim()) {
       toast.error("Enter your founder bootstrap token.");
       return;
@@ -70,7 +83,7 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. PAMASMMA warms the API in the background and verifies your credential as soon as the service responds.
+            PAMASMMA starts the API as soon as this page opens. Your founder credential is submitted only after the API reports ready.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
             For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the staging Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
@@ -142,15 +155,29 @@ export default function AuthPage() {
             />
             <button
               type="submit"
-              disabled={loading || !token.trim()}
+              disabled={loading || apiStatus !== "ready" || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? "Verifying founder access…" : "Enter PAMASMMA →"}
+              {loading ? "Verifying founder access…" : apiStatus === "waking" ? "Waking up PAMASMMA…" : apiStatus === "failed" ? "API unavailable — retry wake-up" : "Enter PAMASMMA →"}
             </button>
           </form>
+          {apiStatus !== "ready" && (
+            <div className="mt-3 text-center" aria-live="polite">
+              <p role="status" className="text-[11px] leading-5 text-[#9999B8]">
+                {apiStatus === "waking"
+                  ? "Starting the free API. This can take up to 90 seconds after inactivity; your token has not been submitted."
+                  : "The API did not become ready. Your token has not been submitted."}
+              </p>
+              {apiStatus === "failed" && (
+                <button type="button" onClick={() => setWakeAttempt((attempt) => attempt + 1)} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
+                  Retry API wake-up
+                </button>
+              )}
+            </div>
+          )}
           {loading && (
             <p role="status" aria-live="polite" className="mt-3 text-center text-[11px] leading-5 text-[#9999B8]">
-              Checking your founder credential and opening a secure session…
+              API is ready. Verifying your founder credential…
             </p>
           )}
           <p className="mt-5 text-center text-[10px] leading-5 text-[#555575]">
