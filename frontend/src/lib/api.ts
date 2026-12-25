@@ -26,7 +26,7 @@ async function waitForApiReady(): Promise<void> {
 
   _apiWarmupPromise = (async () => {
     const deadline = Date.now() + API_WAKE_TIMEOUT_MS;
-    const readinessUrl = API_BASE.replace(/\/api\/v1\/?$/, "") + "/health/ready";
+    const readinessUrl = API_BASE.replace(/\/api\/v1\/?$/, "") + "/health/live";
     let lastError: Error | null = null;
 
     while (Date.now() < deadline) {
@@ -42,14 +42,14 @@ async function waitForApiReady(): Promise<void> {
         const data = await response.json().catch(() => ({})) as {
           status?: string;
         };
-        if (response.ok && data.status === "ready") {
+        if (response.ok && data.status === "alive") {
           _apiReadyUntil = Date.now() + API_READY_CACHE_MS;
           return;
         }
         lastError = new Error(
           response.status === 503
-            ? "PAMASMMA is waking up its database and cache. Please wait."
-            : "PAMASMMA API readiness check failed. Please try again.",
+            ? "PAMASMMA is starting. Please wait."
+            : "PAMASMMA API warm-up failed. Please try again.",
         );
       } catch {
         lastError = new Error("PAMASMMA API is still waking up. Please wait.");
@@ -62,7 +62,7 @@ async function waitForApiReady(): Promise<void> {
 
     throw new Error(
       lastError?.message ??
-        "PAMASMMA API did not become ready within 60 seconds. Please try again.",
+        "PAMASMMA API did not respond during warm-up. Please try again.",
     );
   })().finally(() => {
     _apiWarmupPromise = null;
@@ -284,7 +284,7 @@ export const auth = {
         method: "POST",
         body: JSON.stringify({ token }),
       },
-      true,
+      false,
       AUTH_REQUEST_TIMEOUT_MS,
     ),
 
