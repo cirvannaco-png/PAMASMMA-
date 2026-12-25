@@ -68,9 +68,17 @@ async def receive_whatsapp_webhook(
             detail="WhatsApp webhook ingestion requires durable PostgreSQL.",
         )
 
-    raw_body = await request.body()
-    if len(raw_body) > 1_048_576:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Webhook payload is too large.")
+    body_chunks: list[bytes] = []
+    body_size = 0
+    async for chunk in request.stream():
+        body_size += len(chunk)
+        if body_size > 1_048_576:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Webhook payload is too large.",
+            )
+        body_chunks.append(chunk)
+    raw_body = b"".join(body_chunks)
     if not verify_meta_signature(raw_body, signature, app_secret.get_secret_value()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature.")
 
@@ -110,6 +118,10 @@ async def receive_whatsapp_webhook(
             },
         )
         inserted += max(result.rowcount or 0, 0)
+
+    # Commit the durable inbox before acknowledging Meta. A successful HTTP
+    # response must never race ahead of the PostgreSQL transaction.
+    await db.commit()
 
     log.info(
         "WhatsApp webhook accepted",
