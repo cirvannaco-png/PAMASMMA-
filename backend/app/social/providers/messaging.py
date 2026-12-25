@@ -3,7 +3,7 @@ from typing import Any
 
 from app.social.contracts import Capability, Platform, PublishCommand
 from app.social.providers.base import SocialProvider
-from app.social.providers.common import _env
+from app.config import get_settings
 from app.social.providers.common import provider_error as _provider_error
 from app.social.providers.http import HttpProvider
 
@@ -91,7 +91,7 @@ class WhatsAppProvider(SocialProvider, HttpProvider):
         command: PublishCommand,
         external_account_id: str,
     ) -> dict[str, Any]:
-        version = _env("SOCIAL_META_GRAPH_VERSION")
+        version = get_settings().social_meta_graph_version
         if not version:
             raise _provider_error(
                 self.platform,
