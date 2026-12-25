@@ -16,8 +16,6 @@ export default function AuthPage() {
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loginStage, setLoginStage] = useState<"idle" | "waking" | "authenticating">("idle");
-  const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState("");
 
@@ -25,19 +23,11 @@ export default function AuthPage() {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, isRestoring, router]);
 
-  // Wake the free API while the founder enters their credential.
-  // Readiness checks only durable DB/cache dependencies, never Gemini.
+  // Wake the free API while the founder enters their credential. This is
+  // deliberately non-blocking and uses /health/live, not DB/cache probes.
+  // Enrollment status is fetched only if the founder opens recovery.
   useEffect(() => {
-    let active = true;
-    void auth.warmup()
-      .then(() => auth.status(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna"))
-      .then((status) => {
-        if (active) setSetupRequired(status.setup_required);
-      })
-      .catch(() => {
-        if (active) setSetupRequired(null);
-      });
-    return () => { active = false; };
+    void auth.warmup().catch(() => undefined);
   }, []);
 
   const handleLogin = async () => {
@@ -46,12 +36,9 @@ export default function AuthPage() {
       return;
     }
     setLoading(true);
-    setLoginStage("waking");
     try {
-      // Reuse the shared bounded readiness request; do not submit credentials
-      // until the sleeping free API and durable session dependencies are ready.
-      await auth.warmup();
-      setLoginStage("authenticating");
+      // The API is warmed concurrently as the founder enters the token.
+      // Submit credentials immediately; never serialize login behind polling.
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -61,7 +48,6 @@ export default function AuthPage() {
       toast.error(error instanceof Error ? error.message : "Founder authentication failed");
     } finally {
       setLoading(false);
-      setLoginStage("idle");
     }
   };
 
@@ -84,16 +70,27 @@ export default function AuthPage() {
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            Enter your existing founder bootstrap token to open your console. PAMASMMA first waits for the API and its durable session services to become ready, then verifies your credential once.
+            Enter your existing founder bootstrap token to open your console. PAMASMMA warms the API in the background and verifies your credential as soon as the service responds.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the staging Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
-          {setupRequired === true && (
+          {(
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
               <button
                 type="button"
-                onClick={() => setShowEnrollment((current) => !current)}
+                onClick={() => {
+                  if (showEnrollment) {
+                    setShowEnrollment(false);
+                    return;
+                  }
+                  void auth.status(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna")
+                    .then((status) => {
+                      if (status.setup_required) setShowEnrollment(true);
+                      else toast.error("Initial founder setup is already complete.");
+                    })
+                    .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to check enrollment status."));
+                }}
                 className="text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]"
               >
                 {showEnrollment ? "Use existing founder token" : "Use one-time enrollment recovery"}
@@ -148,18 +145,12 @@ export default function AuthPage() {
               disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading
-                ? loginStage === "waking"
-                  ? "Waking PAMASMMA API…"
-                  : "Verifying founder access…"
-                : "Enter PAMASMMA →"}
+              {loading ? "Verifying founder access…" : "Enter PAMASMMA →"}
             </button>
           </form>
           {loading && (
             <p role="status" aria-live="polite" className="mt-3 text-center text-[11px] leading-5 text-[#9999B8]">
-              {loginStage === "waking"
-                ? "The free API may need up to 60 seconds to wake. Your credential has not been submitted yet."
-                : "The API is ready. Checking your founder credential and opening a secure session…"}
+              Checking your founder credential and opening a secure session…
             </p>
           )}
           <p className="mt-5 text-center text-[10px] leading-5 text-[#555575]">

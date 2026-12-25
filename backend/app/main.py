@@ -1,6 +1,7 @@
 """
 PAMASMMA v4.2 — FastAPI application.
 """
+import asyncio
 import time
 from contextlib import asynccontextmanager
 
@@ -35,6 +36,28 @@ from app.social.router import router as social_router
 
 settings = get_settings()
 
+
+async def _connect_event_bus_with_retry() -> None:
+    """Connect the optional PostgreSQL event listener outside API startup."""
+    delay_seconds = 1
+    while True:
+        try:
+            await pg_event_bus.connect()
+            await pg_event_bus.start_listening()
+            log.info("PostgreSQL event bus listening")
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("PostgreSQL event bus unavailable; retrying in background")
+            try:
+                await pg_event_bus.disconnect()
+            except Exception:
+                log.exception("PostgreSQL event bus cleanup failed")
+            await asyncio.sleep(delay_seconds)
+            delay_seconds = min(delay_seconds * 2, 30)
+
+
 structlog.configure(
     processors=[
         structlog.contextvars.merge_contextvars,
@@ -57,8 +80,10 @@ async def lifespan(app: FastAPI):
         intelligence=settings.model_provider,
     )
 
+    # The database is required for authentication and is verified before the
+    # API accepts traffic. The event listener is optional for login, so connect
+    # it asynchronously and retry without holding up application startup.
     await init_db()
-    await pg_event_bus.connect()
 
     pg_event_bus.subscribe("cognitive_invocation", handle_cognitive_invocation)
     pg_event_bus.subscribe("cognitive_outcome", handle_cognitive_outcome)
@@ -67,12 +92,14 @@ async def lifespan(app: FastAPI):
 
     for channel in ("cognitive_invocation", "cognitive_outcome", "override_queue", "scheduler_event"):
         pg_event_bus.subscribe(channel, broadcast)
-    await pg_event_bus.start_listening()
+    event_bus_task = asyncio.create_task(_connect_event_bus_with_retry())
 
     log.info("Recurring jobs are owned by the dedicated worker process")
 
     yield
 
+    event_bus_task.cancel()
+    await asyncio.gather(event_bus_task, return_exceptions=True)
     await pg_event_bus.disconnect()
     await close_redis()
     await close_db()

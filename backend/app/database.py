@@ -63,6 +63,8 @@ if settings.is_persistent:
         max_overflow=settings.database_max_overflow,
         pool_timeout=settings.database_pool_timeout,
         pool_pre_ping=True,
+        pool_use_lifo=True,
+        pool_recycle=1800,
         echo=settings.debug,
     )
     AsyncSessionLocal = async_sessionmaker(
