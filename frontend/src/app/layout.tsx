@@ -29,7 +29,8 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#07071A" />
-        <link rel="apple-touch-icon" href="/icons/pamasmma-192.svg" />
+        <link rel="icon" type="image/svg+xml" href="/brand/pamasmma-symbol.svg" />
+        <link rel="apple-touch-icon" href="/brand/pamasmma-symbol.svg" />
       </head>
       <body className="min-h-screen overflow-x-hidden bg-[#04040D]">
         <PwaRuntime />
