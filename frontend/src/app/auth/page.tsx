@@ -74,9 +74,9 @@ export default function AuthPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#04040D] px-6 py-10 text-[#D0D0EC]">
+    <main className="pamasmma-page min-h-screen bg-[#04040D] px-6 py-10 text-[#D0D0EC]">
       <div className="mx-auto flex min-h-[80vh] max-w-md items-center">
-        <div className="w-full rounded-3xl border border-[#222243] bg-[#07071A] p-7 shadow-[0_30px_90px_rgba(0,0,0,.35)] sm:p-8">
+        <div className="pamasmma-auth-card w-full rounded-3xl border border-[#222243] bg-[#07071A] p-7 shadow-[0_30px_90px_rgba(0,0,0,.35)] sm:p-8">
           <Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#51517A] hover:text-[#8585AD]">← PAMASMMA</Link>
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
