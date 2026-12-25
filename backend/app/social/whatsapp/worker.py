@@ -33,7 +33,7 @@ def _customer_principal(phone_number_id: str, sender_wa_id: str) -> str:
     key = (get_settings().secret_key or "").encode("utf-8")
     digest = hmac.new(
         key,
-        f"{phone_number_id}:{sender_wa_id}".encode("utf-8"),
+        f"{phone_number_id}:{sender_wa_id}".encode(),
         hashlib.sha256,
     ).hexdigest()
     return f"whatsapp-customer:{digest}"
