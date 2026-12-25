@@ -1,5 +1,6 @@
 """Customer WhatsApp isolation and privilege boundary tests."""
 from datetime import UTC, datetime
+
 from app.social.whatsapp.customer import WhatsAppCustomerSystem
 from app.social.whatsapp.worker import _customer_principal, _inside_customer_service_window
 
