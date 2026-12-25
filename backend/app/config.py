@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     gemini_image_model: str = "gemini-3.1-flash-lite-image"
     gemini_image_timeout_seconds: int = 180
 
+    # Optional external public-web search provider; never exposed to clients.
+    tavily_api_key: SecretStr | None = None
+
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
     anthropic_max_tokens: int = 2048
