@@ -33,7 +33,7 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
   return (
     <>
       {/* Messages */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "24px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="pamasmma-chat-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "clamp(16px,3vw,34px)", display: "flex", flexDirection: "column", gap: 18 }}>
 
         {messages.length === 0 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, textAlign: "center", paddingTop: 80, opacity: 0.65 }}>
@@ -51,21 +51,21 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
         {messages.map((msg, i) => (
           <div key={i} style={{
             display: "flex", alignItems: "flex-end", gap: 10,
-            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",\n            width: "100%",
           }}>
             {msg.role === "assistant" && (
               <Avatar id={sys.id} color={sys.color} />
             )}
             <div style={{
               padding: "12px 16px",
-              maxWidth: "70%",
+              maxWidth: "min(760px, 82%)",
               fontSize: 13,
               lineHeight: 1.7,
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
-              background: msg.role === "user" ? "#6B3FFB" : "#0C0C22",
+              background: msg.role === "user" ? "linear-gradient(135deg,#7458dc,#5e46b8)" : "linear-gradient(145deg,#151827,#10121c)",
               borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-              border: msg.role === "assistant" ? `1px solid ${sys.color}30` : "none",
+              border: msg.role === "assistant" ? "1px solid rgba(174,164,219,.16)" : "1px solid rgba(255,255,255,.08)",\n              boxShadow: msg.role === "assistant" ? "0 12px 36px rgba(0,0,0,.14)" : "0 8px 24px rgba(0,0,0,.16)",
               color: msg.role === "user" ? "#E8E8FA" : "#D0D0EC",
             }}>
               {msg.content}
@@ -77,7 +77,7 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
         {loading && (
           <div style={{ display: "flex", alignItems: "flex-end", gap: 10 }}>
             <Avatar id={sys.id} color={sys.color} />
-            <div style={{ padding: "16px 18px", background: "#0C0C22", border: `1px solid ${sys.color}30`, borderRadius: "16px 16px 16px 4px", display: "flex", gap: 5, alignItems: "center" }}>
+            <div style={{ padding: "16px 18px", background: "#10121c", border: `1px solid ${sys.color}30`, borderRadius: "16px 16px 16px 4px", display: "flex", gap: 5, alignItems: "center" }}>
               <Dot delay={0} />
               <Dot delay={0.18} />
               <Dot delay={0.36} />
@@ -91,7 +91,7 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
       </div>
 
       {/* Input */}
-      <div style={{ padding: "14px 20px 16px", borderTop: "1px solid #161630", background: "#07071A", flexShrink: 0 }}>
+      <div className="pamasmma-chat-composer" style={{ padding: "14px clamp(12px,3vw,28px) max(16px, env(safe-area-inset-bottom))", borderTop: "1px solid rgba(174,164,219,.14)", background: "rgba(15,17,27,.94)", flexShrink: 0, backdropFilter: "blur(18px)" }}>
         <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
           <textarea
             rows={1}
@@ -101,8 +101,8 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
             placeholder={`Address ${sys.name}…`}
             style={{
               flex: 1, background: "#0C0C22",
-              border: `1px solid ${input ? "#3A3AFB" : "#1E1E40"}`,
-              borderRadius: 12, padding: "12px 16px",
+              border: `1px solid ${input ? "rgba(152,120,255,.62)" : "rgba(174,164,219,.18)"}`,
+              borderRadius: 15, padding: "14px 16px",
               color: "#DDE0F0", fontSize: 13,
               fontFamily: "inherit", outline: "none",
               resize: "none", lineHeight: 1.5,
@@ -113,9 +113,9 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
             onClick={handleSend}
             disabled={loading || !input.trim()}
             style={{
-              width: 46, height: 46, borderRadius: 12, border: "none",
-              background: input.trim() && !loading ? sys.color : "#1A1A3A",
-              color: "#E8E8FA", fontSize: 18, fontWeight: 700,
+              width: 48, height: 48, borderRadius: 15, border: "1px solid rgba(216,183,106,.22)",
+              background: input.trim() && !loading ? "linear-gradient(135deg,#d8b76a,#ad8c45)" : "#242333",
+              color: "#17130b", fontSize: 18, fontWeight: 800,
               cursor: input.trim() && !loading ? "pointer" : "not-allowed",
               flexShrink: 0,
               opacity: !input.trim() || loading ? 0.4 : 1,
@@ -124,7 +124,7 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
           >↑</button>
         </div>
         <div style={{ fontSize: 9, color: "#22224A", letterSpacing: 1.5, fontFamily: "monospace" }}>
-          PAMASMMA · {sys.id} · MALI v7 · {messages.length} exchanges · Enter to send · Shift+Enter for newline
+          PAMASMMA · {sys.id} · MALI v7 · {messages.length} messages · Enter to send · Shift+Enter for newline
         </div>
       </div>
     </>
