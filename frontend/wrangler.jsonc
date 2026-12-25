@@ -16,7 +16,7 @@
   },
   "env": {
     "staging": {
-      "name": "pamasmma-web-staging"
+      "name": "pamasmma"
     },
     "production": {
       "name": "pamasmma-web"
