@@ -25,3 +25,10 @@ input,textarea,select{max-width:100%}button:disabled{cursor:not-allowed!importan
 .pamasmma-jarvis-sidebar{background:linear-gradient(180deg,#11131e,#0b0d15)!important;border-color:var(--pm-border)!important}
 @media(max-width:767px){.pamasmma-jarvis-sidebar{width:min(42vw,180px)!important}.pamasmma-jarvis>section>header{padding-left:14px!important;padding-right:14px!important}.pamasmma-jarvis textarea{font-size:16px!important}}
 @media(max-width:560px){.pamasmma-page{padding-left:14px!important;padding-right:14px!important}.pamasmma-page section{padding:16px!important}}
+
+.pamasmma-auth-card{background:linear-gradient(155deg,rgba(21,23,38,.98),rgba(10,12,20,.98))!important;border-color:rgba(216,183,106,.18)!important;box-shadow:0 28px 100px rgba(0,0,0,.42),0 0 70px rgba(152,120,255,.07)!important}
+.pamasmma-auth-card h1{color:#f3f0f8!important}
+.pamasmma-auth-card button[type=submit]{background:linear-gradient(110deg,#d8b76a,#b18c43)!important;color:#17130b!important;border:1px solid rgba(255,235,190,.18)!important}
+.pamasmma-auth-card button[type=submit]:disabled{background:#282536!important;color:#8b849d!important}
+.pamasmma-auth-card input{background:#0c0e17!important;border-color:rgba(174,164,219,.18)!important}
+@media(max-width:560px){.pamasmma-auth-card{padding:22px!important;border-radius:22px!important}}
