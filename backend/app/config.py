@@ -187,6 +187,8 @@ class Settings(BaseSettings):
     social_telegram_bot_token: str | None = None
     social_whatsapp_access_token: str | None = None
     social_whatsapp_phone_number_id: str | None = None
+    social_whatsapp_founder_wa_id: str | None = None
+    social_whatsapp_authorized_users: dict[str, str] = Field(default_factory=dict)
     social_whatsapp_app_secret: SecretStr | None = None
     social_whatsapp_webhook_verify_token: SecretStr | None = None
     social_autopilot_enabled: bool = False
