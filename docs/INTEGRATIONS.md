@@ -139,3 +139,19 @@ Each tool execution creates a durable audit record before a tool capable of side
 Tool calls are fail-closed for authorization: PAMASMMA requires explicit confirmation for every remote MCP invocation and never uses remote annotations or tool names to waive it. Tool arguments are validated against the latest discovered JSON Schema before execution. External MCP tool output is returned with `source="mcp_external"` and `trusted=false` so downstream cognitive systems can handle it as untrusted evidence.
 
 The audit row is persisted in `pamasmma_mcp_tool_audit` before an external call. If the provider action succeeds but final audit update fails, the tool result is still returned with `audit_status="completion_pending_reconciliation"` to avoid prompting unsafe duplicate retries; the stale `started` row remains available for operator reconciliation.
+
+
+## Render Infrastructure Manager
+
+PAMASMMA exposes Render as an explicit, user-configured MCP connector using Render's official hosted endpoint:
+
+- Endpoint: `https://mcp.render.com/mcp`
+- Authentication: Render API key supplied by the owner; PAMASMMA stores it only through the existing encrypted MCP credential path.
+- Discovery profile: `render-infrastructure` at `GET /api/v1/integrations/mcp/recommended` and `GET /api/v1/integrations/mcp/catalog/render-infrastructure`.
+- Connection lifecycle: create the connector with `POST /api/v1/integrations/mcp`, then use the existing health-check, tool-discovery, enable/disable, audit and invocation endpoints.
+
+The Render API key must be created by the owner in Render Account Settings. Prefer a key scoped to the `PAMASMMA_FREE` workspace where the provider supports that restriction. Do not paste the key into prompts, source control, frontend storage, logs or screenshots. PAMASMMA's MCP connector stores the bearer credential encrypted at rest and does not return it from list endpoints.
+
+**Production safety boundary:** connecting the Render MCP server does not authorize an operation. Every remote tool invocation continues to require explicit confirmation and is audited. The operator must select the `PAMASMMA_FREE` workspace and verify the target service before any write. Do not update environment variables, trigger deploys, change plans, create paid resources, or alter production traffic without a separate explicit approval. The current API service is Free; this integration must not upgrade it.
+
+The official Render MCP server supports workspace/service discovery, service details, environment-variable updates, deploys, logs, metrics and selected datastore actions. Its exact tool set is controlled by Render and may evolve; PAMASMMA discovers tools live rather than hardcoding provider tool names.
