@@ -1,9 +1,8 @@
 """Pure security and normalization helpers for Meta WhatsApp webhooks."""
-from typing import Any
-
 import hashlib
 import hmac
 import json
+from typing import Any
 
 
 MAX_WEBHOOK_BYTES = 1_048_576
