@@ -81,3 +81,21 @@ def test_only_explicitly_allowlisted_senders_get_internal_identity() -> None:
     assert (authorized.principal_id, authorized.kind) == ("authorized-user", "authorized")
     assert guest.kind == "customer"
     assert guest.principal_id.startswith("whatsapp-customer:")
+
+
+def test_customer_persona_uses_only_explicit_approved_business_context() -> None:
+    system = WhatsAppCustomerSystem(
+        memory_scope_id="customer-scope-1",
+        approved_business_context="Business hours: Monday-Friday, 9:00-17:00 EAT.",
+    )
+    assert "Business hours: Monday-Friday, 9:00-17:00 EAT." in system.directive
+    assert "only source of business-specific facts" in system.directive
+    assert "no account privileges" in system.directive.lower()
+
+
+def test_customer_business_context_is_bounded() -> None:
+    system = WhatsAppCustomerSystem(
+        memory_scope_id="customer-scope-1",
+        approved_business_context="x" * 15000,
+    )
+    assert len(system.approved_business_context) == 12000
