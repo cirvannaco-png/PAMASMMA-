@@ -51,7 +51,8 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
         {messages.map((msg, i) => (
           <div key={i} style={{
             display: "flex", alignItems: "flex-end", gap: 10,
-            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",\n            width: "100%",
+            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+            width: "100%",
           }}>
             {msg.role === "assistant" && (
               <Avatar id={sys.id} color={sys.color} />
@@ -65,7 +66,8 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
               wordBreak: "break-word",
               background: msg.role === "user" ? "linear-gradient(135deg,#7458dc,#5e46b8)" : "linear-gradient(145deg,#151827,#10121c)",
               borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-              border: msg.role === "assistant" ? "1px solid rgba(174,164,219,.16)" : "1px solid rgba(255,255,255,.08)",\n              boxShadow: msg.role === "assistant" ? "0 12px 36px rgba(0,0,0,.14)" : "0 8px 24px rgba(0,0,0,.16)",
+              border: msg.role === "assistant" ? "1px solid rgba(174,164,219,.16)" : "1px solid rgba(255,255,255,.08)",
+              boxShadow: msg.role === "assistant" ? "0 12px 36px rgba(0,0,0,.14)" : "0 8px 24px rgba(0,0,0,.16)",
               color: msg.role === "user" ? "#E8E8FA" : "#D0D0EC",
             }}>
               {msg.content}
