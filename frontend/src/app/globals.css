@@ -11,3 +11,17 @@ input,textarea,select{max-width:100%}button:disabled{cursor:not-allowed!importan
 @media(max-width:560px){.pamasmma-header{padding-left:12px!important;padding-right:12px!important;gap:8px!important}.pamasmma-header-actions{gap:8px!important}.pamasmma-header-tabs{gap:8px!important}.pamasmma-header-tabs button{font-size:8px!important;letter-spacing:1px!important}}
 @media(max-height:560px) and (orientation:landscape){.pamasmma-header{min-height:54px;padding-top:8px!important;padding-bottom:8px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* Shared treatment for specialist workspaces */
+.pamasmma-page{background:radial-gradient(ellipse at 50% -18%,rgba(152,120,255,.10),transparent 45%),var(--pm-bg)!important;color:var(--pm-text)!important}
+.pamasmma-page section{border-color:var(--pm-border)!important;border-radius:20px!important;background:linear-gradient(145deg,rgba(19,21,34,.96),rgba(13,15,24,.96))!important;box-shadow:0 14px 42px rgba(0,0,0,.13)}
+.pamasmma-page input:not([type=file]),.pamasmma-page textarea,.pamasmma-page select{background:#0c0e17!important;border-color:rgba(174,164,219,.18)!important;color:var(--pm-text)!important;border-radius:12px!important}
+.pamasmma-page input::placeholder,.pamasmma-page textarea::placeholder{color:#77728c!important}
+.pamasmma-page h1{letter-spacing:-.035em}
+.pamasmma-page h2{color:#e9e5f2}
+.pamasmma-page button{transition:background-color .16s,border-color .16s,color .16s,transform .16s}
+.pamasmma-page button:active{transform:translateY(1px)}
+.pamasmma-page pre{border:1px solid var(--pm-border);border-radius:12px}
+.pamasmma-jarvis{background:radial-gradient(ellipse at 60% -20%,rgba(152,120,255,.12),transparent 45%),var(--pm-bg)!important}
+.pamasmma-jarvis-sidebar{background:linear-gradient(180deg,#11131e,#0b0d15)!important;border-color:var(--pm-border)!important}
+@media(max-width:767px){.pamasmma-jarvis-sidebar{width:min(42vw,180px)!important}.pamasmma-jarvis>section>header{padding-left:14px!important;padding-right:14px!important}.pamasmma-jarvis textarea{font-size:16px!important}}
+@media(max-width:560px){.pamasmma-page{padding-left:14px!important;padding-right:14px!important}.pamasmma-page section{padding:16px!important}}
