@@ -87,6 +87,9 @@ async def receive_whatsapp_webhook(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    if payload.get("object") != "whatsapp_business_account":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unexpected webhook object.")
+
     messages = extract_inbound_messages(payload)
     inserted = 0
     for item in messages:
@@ -96,13 +99,13 @@ async def receive_whatsapp_webhook(
                 INSERT INTO pamasmma_whatsapp_inbox
                 (
                     id, provider_message_id, phone_number_id, sender_wa_id,
-                    message_type, provider_timestamp, message_payload, event_payload
+                    message_type, provider_timestamp, message_payload
                 )
                 VALUES
                 (
                     :id, :provider_message_id, :phone_number_id, :sender_wa_id,
                     :message_type, :provider_timestamp,
-                    CAST(:message_payload AS jsonb), CAST(:event_payload AS jsonb)
+                    CAST(:message_payload AS jsonb)
                 )
                 ON CONFLICT (provider_message_id) DO NOTHING
                 """
@@ -114,7 +117,6 @@ async def receive_whatsapp_webhook(
                     "message_type", "provider_timestamp",
                 )},
                 "message_payload": json.dumps(item["message_payload"]),
-                "event_payload": json.dumps(payload),
             },
         )
         inserted += max(result.rowcount or 0, 0)
