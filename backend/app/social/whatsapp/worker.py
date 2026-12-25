@@ -194,7 +194,8 @@ async def _generate_customer_reply(row: dict) -> str:
         existing_user = await session.scalar(
             select(JarvisMessage).where(
                 JarvisMessage.user_id == customer_id,
-                JarvisMessage.metadata_["idempotency_key"].as_string() == row["provider_message_id"],
+                JarvisMessage.metadata_["idempotency_key"].as_string()
+                == row["provider_message_id"],
                 JarvisMessage.role == "user",
             ).limit(1)
         )
