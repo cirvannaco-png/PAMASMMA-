@@ -3,7 +3,7 @@
 ## Deployment boundary
 
 - **Next.js frontend:** Cloudflare Workers using the OpenNext adapter.
-- **FastAPI API:** remains on the existing Render Free service during this phase.
+- **FastAPI API:** remains on the existing Render Free staging service at `pamasmma-api-staging-free.onrender.com` during this phase.
 - **Relational state:** existing Neon PostgreSQL remains unchanged.
 - **Image/object storage:** private Cloudflare R2 buckets remain accessed by FastAPI through the S3-compatible R2 adapter and environment-specific credentials.
 - **Rollback:** retain existing Render services until Cloudflare frontend acceptance is complete.
@@ -14,13 +14,17 @@ This PR intentionally does not deploy FastAPI to Python Workers. PAMASMMA's API 
 
 The frontend uses the OpenNext Cloudflare adapter with the Node.js compatibility runtime. OpenNext supports Next.js 16 and the App Router.
 
+The active staging API is the existing Render Free service `pamasmma-api-staging-free`. Its API base URL is:
+
+`https://pamasmma-api-staging-free.onrender.com/api/v1`
+
 From `frontend/`:
 
 ```sh
 npm install --include=dev
-NEXT_PUBLIC_API_URL=https://pamasmma-api-staging.onrender.com/api/v1 npm run cf:build
+NEXT_PUBLIC_API_URL=https://pamasmma-api-staging-free.onrender.com/api/v1 npm run cf:build
 npm run cf:preview
-NEXT_PUBLIC_API_URL=https://pamasmma-api-staging.onrender.com/api/v1 npm run cf:deploy:staging
+NEXT_PUBLIC_API_URL=https://pamasmma-api-staging-free.onrender.com/api/v1 npm run cf:deploy:staging
 ```
 
 For production, rebuild with the production API URL before deploying:
@@ -30,7 +34,7 @@ NEXT_PUBLIC_API_URL=https://<production-api-host>/api/v1 npm run cf:build
 npm run cf:deploy:production
 ```
 
-The API URL is a Next.js public build-time value. Build staging and production separately; never reuse a staging artifact for production.
+The API URL is a Next.js public build-time value. Build staging and production separately; never reuse a staging artifact for production. Keep the Cloudflare staging deployment workflow and its CI build validation pinned to the same active staging API hostname.
 
 Set the Workers Builds project root to `frontend/`, use Node.js `22.19.0` or later, install dependencies with `npm install --include=dev`, and run `npm run cf:build`. Do not run Wrangler from the monorepo root.
 

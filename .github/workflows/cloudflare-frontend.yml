@@ -33,7 +33,7 @@ jobs:
         run: npm install --include=dev
       - name: Build OpenNext Worker
         env:
-          NEXT_PUBLIC_API_URL: https://pamasmma-api-staging.onrender.com/api/v1
+          NEXT_PUBLIC_API_URL: https://pamasmma-api-staging-free.onrender.com/api/v1
         run: npm run cf:build
       - name: Validate Wrangler deployment bundle
         run: npx wrangler deploy --dry-run --env staging
