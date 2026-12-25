@@ -103,8 +103,8 @@ async def _claim_one() -> dict | None:
                         AND attempts < :max_attempts
                     )
                     ORDER BY received_at
-                    FOR UPDATE SKIP LOCKED
                     LIMIT 1
+                    FOR UPDATE SKIP LOCKED
                 )
                 UPDATE pamasmma_whatsapp_inbox AS inbox
                 SET status = CASE
