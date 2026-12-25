@@ -16,7 +16,6 @@ export default function AuthPage() {
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
-  const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState("");
 
@@ -87,7 +86,6 @@ export default function AuthPage() {
                   }
                   void auth.status(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna")
                     .then((status) => {
-                      setSetupRequired(status.setup_required);
                       if (status.setup_required) setShowEnrollment(true);
                       else toast.error("Initial founder setup is already complete.");
                     })
