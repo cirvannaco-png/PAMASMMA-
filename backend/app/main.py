@@ -33,6 +33,7 @@ from app.routers.events import router as events_router
 from app.routers.health import router as health_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
+from app.social.whatsapp.webhook import router as whatsapp_webhook_router
 
 settings = get_settings()
 
@@ -155,6 +156,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(image_studio_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
+    app.include_router(whatsapp_webhook_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(jarvis_router, prefix="/api/v1")
     return app

@@ -132,7 +132,7 @@ Required:
 `DATABASE_URL=<isolated PAMASMMA PostgreSQL>`
 `REDIS_URL=<isolated PAMASMMA Key Value / Redis-compatible instance>`
 
-The current schema head is migration `009`.
+The current schema head is migration `019`. Apply `alembic upgrade head` before admitting traffic.
 
 Run:
 
