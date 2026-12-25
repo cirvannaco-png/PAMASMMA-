@@ -57,6 +57,16 @@ async def _claim_one() -> dict | None:
     if AsyncSessionLocal is None:
         raise RuntimeError("WhatsApp processing requires durable PostgreSQL.")
     async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                """
+                UPDATE pamasmma_whatsapp_inbox
+                SET status = 'failed', lease_expires_at = NULL,
+                    last_error = 'Outbound send lease expired; delivery outcome is ambiguous and was not replayed.'
+                WHERE status = 'sending' AND lease_expires_at < now()
+                """
+            )
+        )
         result = await session.execute(
             text(
                 """
@@ -134,7 +144,6 @@ async def _generate_customer_reply(row: dict) -> str:
         raise ValueError("Inbound message belongs to an unconfigured WhatsApp number.")
 
     payload = row["message_payload"] or {}
-    user_text = _text_from_payload(row["message_type"], payload)
     if not _inside_customer_service_window(row["provider_timestamp"]):
         if AsyncSessionLocal is not None:
             async with AsyncSessionLocal() as session:
@@ -152,12 +161,36 @@ async def _generate_customer_reply(row: dict) -> str:
                 await session.commit()
         return ""
 
+    if row["message_type"] != "text":
+        return _text_from_payload(row["message_type"], payload)
+    user_text = _text_from_payload(row["message_type"], payload)
+
     customer_id = _customer_principal(row["phone_number_id"], row["sender_wa_id"])
     memory_scope = jarvis_memory_scope(customer_id)
     if AsyncSessionLocal is None:
         raise RuntimeError("WhatsApp processing requires durable PostgreSQL.")
 
     async with AsyncSessionLocal() as session:
+        existing_user = await session.scalar(
+            select(JarvisMessage).where(
+                JarvisMessage.user_id == customer_id,
+                JarvisMessage.metadata_["idempotency_key"].as_string() == row["provider_message_id"],
+                JarvisMessage.role == "user",
+            ).limit(1)
+        )
+        if existing_user is not None:
+            existing_turn_id = (existing_user.metadata_ or {}).get("turn_id")
+            if existing_turn_id:
+                existing_assistant = await session.scalar(
+                    select(JarvisMessage).where(
+                        JarvisMessage.user_id == customer_id,
+                        JarvisMessage.conversation_id == existing_user.conversation_id,
+                        JarvisMessage.metadata_["turn_id"].as_string() == existing_turn_id,
+                        JarvisMessage.role == "assistant",
+                    ).limit(1)
+                )
+                if existing_assistant is not None:
+                    return existing_assistant.content
         conversations = await list_conversations(session, customer_id, 1)
         conversation = (
             conversations[0]
@@ -174,6 +207,7 @@ async def _generate_customer_reply(row: dict) -> str:
             conversation.id,
             user_text,
             modality="text",
+            idempotency_key=row["provider_message_id"],
         )
 
         system = WhatsAppCustomerSystem(memory_scope_id=memory_scope)
