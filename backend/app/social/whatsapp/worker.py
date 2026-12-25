@@ -5,13 +5,13 @@ import hashlib
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
-from app.jarvis.service import (
+from app.models.jarvis import JarvisMessage\nfrom app.jarvis.service import (
     begin_turn,
     create_conversation,
     finish_turn,
