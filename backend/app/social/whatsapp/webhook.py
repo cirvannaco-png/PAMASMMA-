@@ -1,19 +1,17 @@
 """Unauthenticated Meta webhook boundary with signature verification and durable inbox."""
 from __future__ import annotations
 
-import json
 import logging
 import secrets
-import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
+from app.social.whatsapp.inbox import persist_inbound_messages
 from app.social.whatsapp.security import (
     extract_inbound_messages,
     parse_webhook_json,
@@ -91,47 +89,15 @@ async def receive_whatsapp_webhook(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unexpected webhook object.")
 
     messages = extract_inbound_messages(payload)
-    inserted = 0
-    for item in messages:
-        result = await db.execute(
-            text(
-                """
-                INSERT INTO pamasmma_whatsapp_inbox
-                (
-                    id, provider_message_id, phone_number_id, sender_wa_id,
-                    message_type, provider_timestamp, message_payload
-                )
-                VALUES
-                (
-                    :id, :provider_message_id, :phone_number_id, :sender_wa_id,
-                    :message_type, :provider_timestamp,
-                    CAST(:message_payload AS jsonb)
-                )
-                ON CONFLICT (provider_message_id) DO NOTHING
-                """
-            ),
-            {
-                "id": uuid.uuid4(),
-                **{key: item[key] for key in (
-                    "provider_message_id", "phone_number_id", "sender_wa_id",
-                    "message_type", "provider_timestamp",
-                )},
-                "message_payload": json.dumps(item["message_payload"]),
-            },
-        )
-        inserted += max(result.rowcount or 0, 0)
-
-    # Commit the durable inbox before acknowledging Meta. A successful HTTP
-    # response must never race ahead of the PostgreSQL transaction.
-    await db.commit()
+    received, inserted = await persist_inbound_messages(db, messages)
 
     log.info(
         "WhatsApp webhook accepted",
-        extra={"message_count": len(messages), "inserted_count": inserted},
+        extra={"message_count": received, "inserted_count": inserted},
     )
     return {
         "status": "accepted",
-        "received_messages": len(messages),
+        "received_messages": received,
         "new_messages": inserted,
-        "duplicates": len(messages) - inserted,
+        "duplicates": received - inserted,
     }
