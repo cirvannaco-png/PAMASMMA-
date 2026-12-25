@@ -25,7 +25,6 @@ export function PwaRuntime() {
 
 export function InstallPwaButton() {
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
     const onPrompt = (event: Event) => {
@@ -33,21 +32,15 @@ export function InstallPwaButton() {
       setInstallEvent(event as InstallPromptEvent);
     };
     const onInstalled = () => {
-      setInstalled(true);
       setInstallEvent(null);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-    if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
-
-  if (installed) {
-    return <span className="text-xs text-[#63DFAA]" role="status">PAMASMMA is installed</span>;
-  }
 
   if (!installEvent) {
     return (
