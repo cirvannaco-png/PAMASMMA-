@@ -35,6 +35,7 @@ def upgrade() -> None:
         "pamasmma_whatsapp_inbox",
         ["status", "received_at"],
     )
+    op.execute('ALTER TABLE public."pamasmma_whatsapp_inbox" ENABLE ROW LEVEL SECURITY')
     op.create_index(
         "ix_pamasmma_whatsapp_inbox_sender",
         "pamasmma_whatsapp_inbox",
