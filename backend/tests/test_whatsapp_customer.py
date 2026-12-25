@@ -2,14 +2,25 @@
 from datetime import UTC, datetime
 
 from app.social.whatsapp.customer import WhatsAppCustomerSystem
-from app.social.whatsapp.worker import _customer_principal, _inside_customer_service_window
+from app.social.whatsapp.identity import resolve_whatsapp_identity
+from app.social.whatsapp.worker import _inside_customer_service_window
 
 
 def test_customer_identity_is_opaque_and_tenant_scoped() -> None:
-    first = _customer_principal("business-number-a", "254700000001")
-    same = _customer_principal("business-number-a", "254700000001")
-    other_customer = _customer_principal("business-number-a", "254700000002")
-    other_business = _customer_principal("business-number-b", "254700000001")
+    def resolve(number_id: str, sender: str):
+        return resolve_whatsapp_identity(
+            phone_number_id=number_id,
+            sender_wa_id=sender,
+            founder_wa_id="254700000099",
+            founder_user_id="founder-user",
+            authorized_users={"254700000098": "authorized-user"},
+            secret_key="test-secret",
+        )
+
+    first = resolve("business-number-a", "254700000001").principal_id
+    same = resolve("business-number-a", "254700000001").principal_id
+    other_customer = resolve("business-number-a", "254700000002").principal_id
+    other_business = resolve("business-number-b", "254700000001").principal_id
     assert first == same
     assert first != other_customer
     assert first != other_business
@@ -39,3 +50,34 @@ def test_customer_service_window_accepts_recent_timestamp() -> None:
 def test_customer_service_window_rejects_timestamp_older_than_24_hours() -> None:
     old = str(int(datetime.now(UTC).timestamp()) - 25 * 60 * 60)
     assert not _inside_customer_service_window(old)
+
+
+def test_only_explicitly_allowlisted_senders_get_internal_identity() -> None:
+    founder = resolve_whatsapp_identity(
+        phone_number_id="business-number-a",
+        sender_wa_id="254700000099",
+        founder_wa_id="254700000099",
+        founder_user_id="founder-user",
+        authorized_users={"254700000098": "authorized-user"},
+        secret_key="test-secret",
+    )
+    authorized = resolve_whatsapp_identity(
+        phone_number_id="business-number-a",
+        sender_wa_id="254700000098",
+        founder_wa_id="254700000099",
+        founder_user_id="founder-user",
+        authorized_users={"254700000098": "authorized-user"},
+        secret_key="test-secret",
+    )
+    guest = resolve_whatsapp_identity(
+        phone_number_id="business-number-a",
+        sender_wa_id="254700000097",
+        founder_wa_id="254700000099",
+        founder_user_id="founder-user",
+        authorized_users={"254700000098": "authorized-user"},
+        secret_key="test-secret",
+    )
+    assert (founder.principal_id, founder.kind) == ("founder-user", "founder")
+    assert (authorized.principal_id, authorized.kind) == ("authorized-user", "authorized")
+    assert guest.kind == "customer"
+    assert guest.principal_id.startswith("whatsapp-customer:")
