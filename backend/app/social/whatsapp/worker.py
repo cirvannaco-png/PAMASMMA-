@@ -1,8 +1,6 @@
 """Durable, permissionless customer conversation processing for WhatsApp."""
 from __future__ import annotations
 
-import hashlib
-import hmac
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -12,6 +10,7 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
+from app.jarvis.system import JarvisSystem
 from app.jarvis.service import (
     begin_turn,
     create_conversation,
@@ -22,21 +21,11 @@ from app.models.jarvis import JarvisMessage
 from app.social.contracts import PublishCommand
 from app.social.providers.messaging import WhatsAppProvider
 from app.social.whatsapp.customer import WhatsAppCustomerSystem
+from app.social.whatsapp.identity import resolve_whatsapp_identity
 
 log = logging.getLogger(__name__)
 MAX_BATCH = 10
 MAX_ATTEMPTS = 5
-
-
-def _customer_principal(phone_number_id: str, sender_wa_id: str) -> str:
-    """Opaque per-business-number/per-customer namespace; never an app account."""
-    key = (get_settings().secret_key or "").encode("utf-8")
-    digest = hmac.new(
-        key,
-        f"{phone_number_id}:{sender_wa_id}".encode(),
-        hashlib.sha256,
-    ).hexdigest()
-    return f"whatsapp-customer:{digest}"
 
 
 def _text_from_payload(message_type: str, payload: dict) -> str:
@@ -185,15 +174,23 @@ async def _generate_customer_reply(row: dict) -> str:
         return _text_from_payload(row["message_type"], payload)
     user_text = _text_from_payload(row["message_type"], payload)
 
-    customer_id = _customer_principal(row["phone_number_id"], row["sender_wa_id"])
-    memory_scope = jarvis_memory_scope(customer_id)
+    identity = resolve_whatsapp_identity(
+        phone_number_id=row["phone_number_id"],
+        sender_wa_id=row["sender_wa_id"],
+        founder_wa_id=settings.social_whatsapp_founder_wa_id,
+        founder_user_id=settings.founder_user_id,
+        authorized_users=settings.social_whatsapp_authorized_users,
+        secret_key=settings.secret_key or "",
+    )
+    principal_id = identity.principal_id
+    memory_scope = jarvis_memory_scope(principal_id)
     if AsyncSessionLocal is None:
         raise RuntimeError("WhatsApp processing requires durable PostgreSQL.")
 
     async with AsyncSessionLocal() as session:
         existing_user = await session.scalar(
             select(JarvisMessage).where(
-                JarvisMessage.user_id == customer_id,
+                JarvisMessage.user_id == principal_id,
                 JarvisMessage.metadata_["idempotency_key"].as_string()
                 == row["provider_message_id"],
                 JarvisMessage.role == "user",
@@ -212,13 +209,13 @@ async def _generate_customer_reply(row: dict) -> str:
                 )
                 if existing_assistant is not None:
                     return existing_assistant.content
-        conversations = await list_conversations(session, customer_id, 1)
+        conversations = await list_conversations(session, principal_id, 1)
         conversation = (
             conversations[0]
             if conversations
             else await create_conversation(
                 session,
-                customer_id,
+                principal_id,
                 "WhatsApp customer conversation",
             )
         )
@@ -231,7 +228,11 @@ async def _generate_customer_reply(row: dict) -> str:
             idempotency_key=row["provider_message_id"],
         )
 
-        system = WhatsAppCustomerSystem(memory_scope_id=memory_scope)
+        system = (
+            WhatsAppCustomerSystem(memory_scope_id=memory_scope)
+            if identity.kind == "customer"
+            else JarvisSystem(memory_scope_id=memory_scope)
+        )
         started = datetime.now(UTC)
         result = await CognitiveEngine().run(
             system,
@@ -242,7 +243,7 @@ async def _generate_customer_reply(row: dict) -> str:
         latency_ms = (datetime.now(UTC) - started).total_seconds() * 1000
         trace = result.trace.model_dump(mode="json")
         await system._post_invoke(
-            user_id=customer_id,
+            user_id=principal_id,
             query=user_text,
             response=result.response,
             latency_ms=latency_ms,
