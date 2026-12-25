@@ -111,7 +111,7 @@ export default function MediaStudioPage() {
   };
 
   return (
-    <main style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 24 }}>
+    <main className="pamasmma-page" style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 24 }}>
       <div style={{ maxWidth: 1040, margin: "0 auto" }}>
         <button onClick={() => router.push("/dashboard")} style={{ border: 0, background: "none", color: "#9A8BE8", cursor: "pointer", marginBottom: 18 }}>← Dashboard</button>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 16, flexWrap: "wrap" }}>

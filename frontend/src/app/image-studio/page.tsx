@@ -118,7 +118,7 @@ export default function ImageStudioPage() {
   };
 
   if (isRestoring || !isAuthenticated) {
-    return <main className="min-h-screen bg-[#08090c] p-8 text-sm text-zinc-400">Restoring secure session…</main>;
+    return <main className="pamasmma-page min-h-screen bg-[#08090c] p-8 text-sm text-zinc-400">Restoring secure session…</main>;
   }
 
   return (

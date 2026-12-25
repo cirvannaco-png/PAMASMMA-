@@ -444,7 +444,7 @@ export function SocialCommandCenter() {
   };
 
   return (
-    <main
+    <main className="pamasmma-page pamasmma-social"
       style={{
         minHeight: "100vh",
         background: "#04040D",

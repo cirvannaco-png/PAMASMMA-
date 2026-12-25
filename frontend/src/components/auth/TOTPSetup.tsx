@@ -70,8 +70,6 @@ export function TOTPSetup({ userId, username, enrollmentToken, onComplete }: TOT
     borderRadius: 10,
     padding: "12px 16px",
     color: "#DDE0F0",
-    fontSize: 13,
-    fontFamily: "inherit",
     outline: "none",
     width: "100%",
   };

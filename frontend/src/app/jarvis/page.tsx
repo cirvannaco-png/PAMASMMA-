@@ -445,8 +445,8 @@ export default function JarvisPage() {
   }
 
   return (
-    <main className="flex h-screen overflow-hidden bg-[#04040D] text-[#D0D0EC]">
-      <aside className="flex w-[290px] shrink-0 flex-col border-r border-[#1A1A3A] bg-[#07071A] max-md:w-[108px]">
+    <main className="pamasmma-page pamasmma-jarvis flex h-[100dvh] min-h-[100dvh] overflow-hidden text-[#D0D0EC]">
+      <aside className="pamasmma-jarvis-sidebar flex w-[290px] shrink-0 flex-col border-r border-[#1A1A3A] bg-[#07071A] max-md:w-[108px]">
         <div className="border-b border-[#1A1A3A] px-5 py-6 max-md:px-3">
           <div className="font-mono text-[10px] tracking-[0.28em] text-[#D4AF37]">PAMASMMA</div>
           <h1 className="mt-2 text-xl font-semibold tracking-[0.12em] text-[#F0F0F8] max-md:text-sm">JARVIS</h1>
