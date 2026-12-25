@@ -36,14 +36,31 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
       <div className="pamasmma-chat-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "clamp(16px,3vw,34px)", display: "flex", flexDirection: "column", gap: 18 }}>
 
         {messages.length === 0 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, textAlign: "center", paddingTop: 80, opacity: 0.65 }}>
-            <div style={{ fontSize: 46, color: sys.color, marginBottom: 12 }} className="animate-float">⬡</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: "#C0C0E0" }}>{sys.name}</div>
-            <div style={{ fontSize: 11, color: "#3A3A6A", maxWidth: 320, lineHeight: 1.6, marginTop: 6 }}>
-              Address this cognitive system to engage its intelligence
+          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center py-8 sm:py-12">
+            <div className="relative overflow-hidden rounded-[28px] border border-white/[.09] bg-[radial-gradient(ellipse_at_top,rgba(113,88,220,.16),transparent_58%),linear-gradient(145deg,rgba(21,24,39,.96),rgba(9,11,20,.98))] px-5 py-8 text-center shadow-[0_24px_80px_rgba(0,0,0,.24)] sm:px-10 sm:py-11">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#9878ff]/[.07] blur-3xl" />
+              <img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA" className="relative mx-auto mb-5 h-20 w-20 rounded-[24px] shadow-[0_0_42px_rgba(112,105,255,.2)] sm:h-24 sm:w-24" />
+              <div className="relative font-mono text-[9px] font-bold tracking-[.28em] text-[#b7a5ff]">YOUR PERSONAL AI COMPANION</div>
+              <h1 className="relative mt-3 text-2xl font-semibold tracking-tight text-[#f3f0f8] sm:text-3xl">{sys.name}</h1>
+              <p className="relative mx-auto mt-3 max-w-xl text-sm leading-7 text-[#a6a1b8]">
+                Your ideas, decisions and work — brought into one intelligent workspace. Start with a question or choose a prompt below.
+              </p>
+              <div className="relative mt-5 inline-flex items-center gap-2 rounded-full border border-[#70d6ad]/20 bg-[#70d6ad]/[.06] px-3 py-1.5 font-mono text-[9px] tracking-[.12em] text-[#82dcb7]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#70d6ad] shadow-[0_0_10px_#70d6ad]" /> {systemId} · MALI CORE READY
+              </div>
             </div>
-            <div style={{ fontSize: 9, color: "#2A2A5A", letterSpacing: 1.5, marginTop: 10, fontFamily: "monospace" }}>
-              {systemId} · MALI v7 · READY
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              {[
+                { title: "Think clearly", prompt: "Help me analyse an important decision and identify the strongest next move.", detail: "Structure a difficult decision" },
+                { title: "Create something", prompt: "Help me turn an idea into a clear, practical execution plan.", detail: "Turn an idea into a plan" },
+                { title: "Move work forward", prompt: "Review my priorities and help me decide what deserves attention first.", detail: "Find the highest-leverage task" },
+              ].map((item) => (
+                <button key={item.title} type="button" onClick={() => setInput(item.prompt)} className="group rounded-2xl border border-white/[.08] bg-white/[.025] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#9878ff]/35 hover:bg-[#9878ff]/[.06]">
+                  <span className="block text-xs font-semibold text-[#e8e4f2]">{item.title}</span>
+                  <span className="mt-2 block text-[11px] leading-5 text-[#858096]">{item.detail}</span>
+                  <span className="mt-3 block text-[10px] font-semibold text-[#b7a5ff] transition group-hover:translate-x-1">Use prompt →</span>
+                </button>
+              ))}
             </div>
           </div>
         )}
