@@ -14,7 +14,7 @@ can run without vendor model credentials by using the Intelligence Kernel and lo
 The founder sign-in screen accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN` directly and exchanges it for a normal server-side session. The token is checked by the API, rate-limited, and is never stored by the browser. Do not replace or regenerate that Render secret unless you intend to rotate founder access. If the
 existing value is unavailable to the application, issue a short-lived fallback
 credential from a trusted operator machine after confirming that the deployed
-database has applied Alembic migrations through revision `015`. Use the production
+database has applied Alembic migrations through the current repository head. Use the production Use the production
 `DATABASE_URL` and `SECRET_KEY` in that machine's environment; never commit them
 or paste them into chat. Replace the placeholders below in your local shell.
 
