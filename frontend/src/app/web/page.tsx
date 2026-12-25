@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -16,7 +16,7 @@ export default function WebIntelligencePage() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"search" | "open">("search");
 
-  if (!isRestoring && !isAuthenticated) router.replace("/auth");
+  useEffect(() => { if (!isRestoring && !isAuthenticated) router.replace("/auth"); }, [isRestoring, isAuthenticated, router]);
 
   async function search() {
     if (!query.trim() || busy) return;
