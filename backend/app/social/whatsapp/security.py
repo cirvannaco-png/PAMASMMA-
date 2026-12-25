@@ -4,7 +4,6 @@ import hmac
 import json
 from typing import Any
 
-
 MAX_WEBHOOK_BYTES = 1_048_576
 
 
