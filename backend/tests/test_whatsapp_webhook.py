@@ -1,7 +1,6 @@
 """Security and normalization tests for WhatsApp webhook ingress."""
 import hashlib
 import hmac
-import json
 
 import pytest
 
