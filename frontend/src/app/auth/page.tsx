@@ -76,7 +76,7 @@ export default function AuthPage() {
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
             For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the staging Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
-          {setupRequired === true && (
+          {(
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
               <button
                 type="button"
@@ -147,11 +147,7 @@ export default function AuthPage() {
               disabled={loading || !token.trim()}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading
-                ? loginStage === "waking"
-                  ? "Waking PAMASMMA API…"
-                  : "Verifying founder access…"
-                : "Enter PAMASMMA →"}
+              {loading ? "Verifying founder access…" : "Enter PAMASMMA →"}
             </button>
           </form>
           {loading && (
