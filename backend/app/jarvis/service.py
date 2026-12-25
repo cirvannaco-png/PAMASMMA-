@@ -119,6 +119,7 @@ async def begin_turn(
     content: str,
     modality: str = "text",
     delegation_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> tuple[uuid.UUID, list[dict], dict]:
     """Acquire a database-backed conversation lease and persist the user turn."""
     result = await db.execute(
@@ -158,6 +159,15 @@ async def begin_turn(
             ).order_by(JarvisMessage.sequence.asc()).limit(1).with_for_update()
         )
         user_message = existing_message_result.scalar_one_or_none()
+    elif idempotency_key is not None:
+        existing_message_result = await db.execute(
+            select(JarvisMessage).where(
+                JarvisMessage.conversation_id == conversation_id,
+                JarvisMessage.user_id == user_id,
+                JarvisMessage.metadata_["idempotency_key"].as_string() == idempotency_key,
+            ).order_by(JarvisMessage.sequence.asc()).limit(1).with_for_update()
+        )
+        user_message = existing_message_result.scalar_one_or_none()
     if user_message is not None:
         user_message.metadata_ = {**(user_message.metadata_ or {}), "turn_id": str(turn_id)}
     else:
@@ -176,6 +186,7 @@ async def begin_turn(
             metadata_={
                 "turn_id": str(turn_id),
                 "delegation_id": delegation_id,
+                "idempotency_key": idempotency_key,
             },
         )
         db.add(user_message)
