@@ -12,7 +12,8 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
-from app.models.jarvis import JarvisMessage\nfrom app.jarvis.service import (
+from app.models.jarvis import JarvisMessage
+from app.jarvis.service import (
     begin_turn,
     create_conversation,
     finish_turn,
@@ -157,8 +158,8 @@ async def _set_retry(row_id, attempts: int, error: str) -> None:
 async def _generate_customer_reply(row: dict) -> str:
     settings = get_settings()
     if (
-        settings.social_whatsapp_phone_number_id
-        and row["phone_number_id"] != settings.social_whatsapp_phone_number_id
+        not settings.social_whatsapp_phone_number_id
+        or row["phone_number_id"] != settings.social_whatsapp_phone_number_id
     ):
         raise ValueError("Inbound message belongs to an unconfigured WhatsApp number.")
 
