@@ -32,7 +32,9 @@ npm run cf:deploy:production
 
 The API URL is a Next.js public build-time value. Build staging and production separately; never reuse a staging artifact for production.
 
-Set the Workers Builds project root to `frontend/`, use Node.js `22.19.0` or later, install dependencies with `npm install --include=dev`, and run `npm run cf:build`. Do not run Wrangler from the monorepo root.
+The connected Cloudflare Workers Builds integration is registered against the staging script name `pamasmma`. The Wrangler `staging` environment must therefore deploy `pamasmma` to avoid the integration overriding the configured name. The separate production environment remains `pamasmma-web`. The staging deployment is tagged `cf:environment=staging`; do not treat the shared base script name as permission to deploy production.
+
+Set the Workers Builds project root to `frontend/`, use Node.js `22.19.0` or later, install dependencies with `npm install --include=dev`, and run `npm run cf:build`. The connected staging build deploy command is `npx wrangler deploy --env staging`. Do not run Wrangler from the monorepo root.
 
 ## R2 and Neon
 
