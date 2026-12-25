@@ -768,7 +768,11 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
                 "authorization_url": ready["authorization_url"],
             }
         result = await cache_get(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
-        if isinstance(result, dict) and result:
+        # The initial "pending" record only means the flow was queued. Returning
+        # it here races the background discovery task and prevents the browser
+        # from ever receiving the provider authorization URL. Only return a
+        # terminal result; the redirect handler publishes the URL via "ready".
+        if isinstance(result, dict) and result.get("status") in {"connected", "failed"}:
             return cast(dict[str, Any], result)
         await asyncio.sleep(0.2)
     raise TimeoutError("MCP server did not complete OAuth discovery in time.")

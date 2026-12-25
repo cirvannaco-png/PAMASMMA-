@@ -198,3 +198,57 @@ def test_oauth_failure_details_extract_status_from_sdk_error_text():
     assert category == "registration_endpoint_unavailable"
     assert "client ID" in safe_message
     assert status == 404
+
+
+@pytest.mark.asyncio
+async def test_oauth_start_waits_for_authorization_url_not_initial_pending(monkeypatch):
+    """The queued pending record must not short-circuit discovery before redirect."""
+    cache = {}
+    ready_polls = 0
+
+    async def cache_set(key, value, ttl=None):
+        cache[key] = value
+
+    async def cache_get(key):
+        return cache.get(key)
+
+    async def cache_pop(key):
+        nonlocal ready_polls
+        if key.endswith(":ready:flow-race"):
+            ready_polls += 1
+        return cache.pop(key, None)
+
+    async def run_flow(_user_id, _connector_id, flow_id):
+        await cache_set(
+            f"integration:mcp:oauth:ready:{flow_id}",
+            {
+                "authorization_url": "https://provider.example/authorize?state=opaque",
+                "state": "opaque",
+            },
+        )
+
+    monkeypatch.setattr(
+        mcp_module,
+        "get_mcp_connector",
+        AsyncMock(return_value={
+            "id": "connector-1",
+            "auth_mode": "oauth",
+            "endpoint": "https://mcp.example.com/mcp",
+            "enabled": True,
+        }),
+    )
+    monkeypatch.setattr(mcp_module, "validate_mcp_endpoint", lambda _endpoint: None)
+    monkeypatch.setattr(mcp_module, "cache_set", cache_set)
+    monkeypatch.setattr(mcp_module, "cache_get", cache_get)
+    monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
+    monkeypatch.setattr(mcp_module, "_run_oauth_flow", run_flow)
+    monkeypatch.setattr(mcp_module, "uuid4", lambda: type("FlowId", (), {"hex": "flow-race"})())
+    monkeypatch.setattr(mcp_module, "_oauth_tasks", {})
+    monkeypatch.setattr(mcp_module, "_oauth_task_connectors", {})
+
+    result = await mcp_module.begin_oauth_authorization("owner-1", "connector-1")
+
+    assert result["status"] == "authorization_required"
+    assert result["flow_id"] == "flow-race"
+    assert result["authorization_url"].startswith("https://provider.example/authorize")
+    assert ready_polls >= 2
