@@ -49,6 +49,17 @@ def downgrade() -> None:
         "pamasmma_whatsapp_inbox",
         type_="check",
     )
+    op.execute(
+        """
+        UPDATE pamasmma_whatsapp_inbox
+        SET status = CASE
+            WHEN status = 'reply_ready' THEN 'queued'
+            WHEN status = 'sending' THEN 'failed'
+            ELSE status
+        END
+        WHERE status IN ('reply_ready', 'sending')
+        """
+    )
     op.create_check_constraint(
         "ck_pamasmma_whatsapp_inbox_status",
         "pamasmma_whatsapp_inbox",
