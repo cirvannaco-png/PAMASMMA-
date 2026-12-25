@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function OfflinePage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#04040D] px-6 text-[#D0D0EC]">
@@ -8,9 +10,9 @@ export default function OfflinePage() {
           Your connection is unavailable. Reconnect to continue securely. For your protection,
           PAMASMMA does not cache private conversations, authentication pages, or API responses.
         </p>
-        <a href="/" className="mt-7 inline-flex rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-5 py-3 text-sm font-semibold text-white">
+        <Link href="/" className="mt-7 inline-flex rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-5 py-3 text-sm font-semibold text-white">
           Try again
-        </a>
+        </Link>
       </section>
     </main>
   );
