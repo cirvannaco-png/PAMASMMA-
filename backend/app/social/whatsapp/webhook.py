@@ -61,6 +61,11 @@ async def receive_whatsapp_webhook(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="WhatsApp webhook signature verification is not configured.",
         )
+    if not settings.social_whatsapp_phone_number_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="WhatsApp business phone number ID is not configured.",
+        )
     if db is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -90,6 +95,14 @@ async def receive_whatsapp_webhook(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unexpected webhook object.")
 
     messages = extract_inbound_messages(payload)
+    if any(
+        item["phone_number_id"] != settings.social_whatsapp_phone_number_id
+        for item in messages
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook event belongs to an unconfigured WhatsApp business number.",
+        )
     received, inserted = await persist_inbound_messages(db, messages)
 
     log.info(
