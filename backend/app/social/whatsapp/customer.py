@@ -1,9 +1,29 @@
 """Restricted customer-facing persona for inbound WhatsApp conversations."""
-from app.jarvis.system import JarvisSystem
+from app.systems.base import CognitiveSystem
 
 
-class WhatsAppCustomerSystem(JarvisSystem):
-    """Uses the shared CognitiveEngine with no founder identity or action authority."""
+class WhatsAppCustomerSystem(CognitiveSystem):
+    """Independent guest persona; deliberately does not inherit founder JARVIS."""
+
+    def __init__(self, memory_scope_id: str) -> None:
+        self.memory_scope_id = memory_scope_id
+
+    async def _post_invoke(
+        self,
+        user_id: str,
+        query: str,
+        response: str,
+        latency_ms: float,
+        trace: dict | None = None,
+    ) -> None:
+        # The CognitiveSystem base persists only within this guest's opaque scope.
+        await super()._post_invoke(
+            user_id=self.memory_scope_id,
+            query=query,
+            response=response,
+            latency_ms=latency_ms,
+            trace=trace,
+        )
 
     @property
     def system_id(self) -> str:
