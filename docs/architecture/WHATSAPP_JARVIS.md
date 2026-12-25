@@ -45,7 +45,7 @@ No secret belongs in frontend environment variables, source control, webhook res
 
 ## Customer access model and processing
 
-WhatsApp customers are **conversation-only guests**. Their identity is an opaque hash of the configured business phone-number ID and their WhatsApp sender ID. It is not a PAMASMMA login, founder identity, employee account, or role grant. There is no customer enrollment flow and no customer-facing admin command surface.
+WhatsApp customers are **conversation-only guests**. Their identity is an opaque hash of the configured business phone-number ID and their WhatsApp sender ID. It is not a PAMASMMA login, founder identity, employee account, or role grant. There is no customer enrollment flow and no customer-facing admin command surface. Founder access is enabled only by explicitly setting `SOCIAL_WHATSAPP_FOUNDER_WA_ID`; additional internal users must be explicitly mapped from WhatsApp sender IDs to existing PAMASMMA user IDs in `SOCIAL_WHATSAPP_AUTHORIZED_USERS`. Unknown senders always fall back to the guest customer persona. Internal allowlisting provides the existing JARVIS conversation identity only; it does not grant MCP or external action execution.
 
 Customer messages use the existing CognitiveEngine with a dedicated `WHATSAPP_CUSTOMER` persona and a per-customer memory namespace. The persona has no action tools, MCP access, founder memories, or business-system permissions. It must not invent prices, stock, policies, order status, refunds, or delivery commitments. Only approved customer-facing knowledge may be added to this persona in a later, separately governed increment.
 
