@@ -242,7 +242,7 @@ async def test_oauth_start_waits_for_authorization_url_not_initial_pending(monke
     monkeypatch.setattr(mcp_module, "cache_get", cache_get)
     monkeypatch.setattr(mcp_module, "cache_pop", cache_pop)
     monkeypatch.setattr(mcp_module, "_run_oauth_flow", run_flow)
-    monkeypatch.setattr(mcp_module.uuid4, "hex", "flow-race", raising=False)
+    monkeypatch.setattr(mcp_module, "uuid4", lambda: type("FlowId", (), {"hex": "flow-race"})())
     monkeypatch.setattr(mcp_module, "_oauth_tasks", {})
     monkeypatch.setattr(mcp_module, "_oauth_task_connectors", {})
 
