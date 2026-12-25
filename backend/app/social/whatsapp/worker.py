@@ -10,13 +10,13 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
-from app.jarvis.system import JarvisSystem
 from app.jarvis.service import (
     begin_turn,
     create_conversation,
     finish_turn,
     list_conversations,
 )
+from app.jarvis.system import JarvisSystem
 from app.models.jarvis import JarvisMessage
 from app.social.contracts import PublishCommand
 from app.social.providers.messaging import WhatsAppProvider
@@ -201,7 +201,7 @@ async def _generate_customer_reply(row: dict) -> str:
             if existing_turn_id:
                 existing_assistant = await session.scalar(
                     select(JarvisMessage).where(
-                        JarvisMessage.user_id == customer_id,
+                        JarvisMessage.user_id == principal_id,
                         JarvisMessage.conversation_id == existing_user.conversation_id,
                         JarvisMessage.metadata_["turn_id"].as_string() == existing_turn_id,
                         JarvisMessage.role == "assistant",
@@ -221,7 +221,7 @@ async def _generate_customer_reply(row: dict) -> str:
         )
         turn_id, history, _user_message = await begin_turn(
             session,
-            customer_id,
+            principal_id,
             conversation.id,
             user_text,
             modality="text",
@@ -237,7 +237,7 @@ async def _generate_customer_reply(row: dict) -> str:
         result = await CognitiveEngine().run(
             system,
             history,
-            customer_id,
+            principal_id,
             memory_scope_id=memory_scope,
         )
         latency_ms = (datetime.now(UTC) - started).total_seconds() * 1000
@@ -251,7 +251,7 @@ async def _generate_customer_reply(row: dict) -> str:
         )
         assistant_message = await finish_turn(
             session,
-            customer_id,
+            principal_id,
             conversation.id,
             turn_id,
             result.response,
