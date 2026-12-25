@@ -186,6 +186,8 @@ class Settings(BaseSettings):
     social_reddit_scopes: str = "identity,submit,read,comment"
     social_telegram_bot_token: str | None = None
     social_whatsapp_access_token: str | None = None
+    social_whatsapp_app_secret: SecretStr | None = None
+    social_whatsapp_webhook_verify_token: SecretStr | None = None
     social_autopilot_enabled: bool = False
     social_ads_autonomous_enabled: bool = False
     social_sync_batch_size: int = 100
