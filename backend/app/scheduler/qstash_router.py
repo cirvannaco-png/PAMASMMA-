@@ -23,6 +23,7 @@ from app.scheduler.jobs import (
     job_session_cleanup,
     job_social_due_posts,
     job_social_engagement_sync,
+    job_whatsapp_inbox,
 )
 
 log = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
     "J6": (714206, job_health_report),
     "J7": (714207, job_social_due_posts),
     "J8": (714208, job_social_engagement_sync),
+    "J9": (714209, job_whatsapp_inbox),
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
