@@ -1,5 +1,5 @@
 /**
- * PAMASMMA — Console top bar.
+ * PAMASMMA — refined command-centre header.
  */
 "use client";
 
@@ -16,70 +16,34 @@ interface TopBarProps {
 
 export function TopBar({ activeSystemId, activeTab, onTabChange, onToggleSidebar }: TopBarProps) {
   const sys = SYSTEM_MAP[activeSystemId];
-
   return (
-    <div
-      className="pamasmma-header"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "14px 20px",
-        borderBottom: "1px solid #161630",
-        background: "#07071A",
-        flexShrink: 0,
-        gap: 12,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-        <button
-          type="button"
-          aria-label="Toggle navigation"
-          onClick={onToggleSidebar}
-          style={{ background: "none", border: "none", color: "#404080", cursor: "pointer", fontSize: 16, lineHeight: 1, flexShrink: 0 }}
-        >
+    <header className="pamasmma-header flex items-center justify-between gap-3 shrink-0">
+      <div className="flex min-w-0 items-center gap-3">
+        <button type="button" aria-label="Toggle navigation" onClick={onToggleSidebar}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.035] text-lg text-[#bcb4d8] transition hover:border-[#9878ff]/50 hover:bg-[#9878ff]/10">
           ☰
         </button>
-        <span style={{ width: 9, height: 9, borderRadius: "50%", background: sys.color, display: "inline-block", flexShrink: 0 }} aria-hidden="true" />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#E8E8FA", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sys.name}</div>
-          <div style={{ fontSize: 10, color: "#3A3A6A", marginTop: 2 }}>{activeSystemId} · Cognitive System</div>
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full shadow-[0_0_14px_currentColor]" style={{ background: sys.color, color: sys.color }} aria-hidden="true" />
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold tracking-wide text-[#f1eff8]">{sys.name}</div>
+          <div className="mt-1 truncate font-mono text-[9px] tracking-[.16em] text-[#77728c]">{activeSystemId} <span className="text-[#4c4760]">/</span> COGNITIVE WORKSPACE</div>
         </div>
       </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
-        <div className="pamasmma-header-tabs" style={{ display: "flex", alignItems: "center", gap: 18 }}>
+      <div className="flex shrink-0 items-center gap-4">
+        <nav aria-label="Workspace views" className="pamasmma-header-tabs flex items-center gap-4">
           {(["chat", "log", "override"] as const).map((tab) => (
-            <button
-              type="button"
-              key={tab}
-              aria-pressed={activeTab === tab}
-              onClick={() => onTabChange(tab)}
-              style={{
-                fontSize: 9,
-                letterSpacing: 2,
-                fontWeight: 700,
-                textTransform: "uppercase",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                color: activeTab === tab ? sys.color : "#3A3A6A",
-                borderBottom: activeTab === tab ? `1px solid ${sys.color}` : "1px solid transparent",
-                paddingBottom: 2,
-                transition: "color 0.15s",
-              }}
-            >
-              {tab}
+            <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => onTabChange(tab)}
+              className={`border-b pb-2 pt-2 text-[9px] font-bold uppercase tracking-[.17em] transition ${activeTab === tab ? "border-[#d8b76a] text-[#e6ca8a]" : "border-transparent text-[#77728c] hover:text-[#d2cde1]"}`}>
+              {tab === "chat" ? "Workspace" : tab === "log" ? "Activity" : "Approvals"}
             </button>
           ))}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 9, color: "#00D4FF", letterSpacing: 2, fontFamily: "monospace", fontWeight: 700 }}>
-          <StatusDot color="#00D4FF" />
-          <span className="pamasmma-status-label">{activeSystemId} · ONLINE</span>
+        </nav>
+        <div className="flex items-center gap-2 rounded-full border border-[#70d6ad]/20 bg-[#70d6ad]/[.06] px-3 py-2 font-mono text-[9px] font-semibold tracking-[.12em] text-[#82dcb7]">
+          <StatusDot color="#70D6AD" />
+          <span className="pamasmma-status-label">{activeSystemId} · READY</span>
           <span className="pamasmma-status-short">{activeSystemId}</span>
         </div>
       </div>
-    </div>
+    </header>
   );
 }

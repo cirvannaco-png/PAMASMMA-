@@ -32,7 +32,7 @@ export default function DashboardPage() {
     appendToLastMessage,
   } = useCognitiveStore();
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ConsoleTab>("chat");
   const [cognitionBySystem, setCognitionBySystem] = useState<
     Partial<Record<SystemId, CognitiveMetadataEvent>>
@@ -179,7 +179,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#04040D]" style={{ color: "#D0D0EC" }}>
+    <div className="flex h-[100dvh] min-h-[100dvh] overflow-hidden bg-[#08090F]" style={{ color: "#D0D0EC" }}>
       {sidebarOpen && (
         <button
           type="button"
