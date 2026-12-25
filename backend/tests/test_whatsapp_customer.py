@@ -1,4 +1,5 @@
 """Customer WhatsApp isolation and privilege boundary tests."""
+from datetime import UTC, datetime
 from app.social.whatsapp.customer import WhatsAppCustomerSystem
 from app.social.whatsapp.worker import _customer_principal, _inside_customer_service_window
 
@@ -27,8 +28,6 @@ def test_customer_persona_has_no_privileged_actions_or_founder_context() -> None
 def test_customer_service_window_rejects_invalid_timestamp() -> None:
     assert not _inside_customer_service_window("not-a-timestamp")
     assert not _inside_customer_service_window("")
-
-from datetime import UTC, datetime
 
 
 def test_customer_service_window_accepts_recent_timestamp() -> None:
