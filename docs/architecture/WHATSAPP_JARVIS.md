@@ -41,3 +41,12 @@ No secret belongs in frontend environment variables, source control, webhook res
 - Alembic revision: `018`, following repository head `017`.
 - Apply migration in staging before enabling the webhook subscription.
 - Do not deploy this branch to production until identity enrollment, inbox processing, outbound response handling, replay/idempotency tests, and staging verification are complete.
+
+
+## Customer access model and processing
+
+WhatsApp customers are **conversation-only guests**. Their identity is an opaque hash of the configured business phone-number ID and their WhatsApp sender ID. It is not a PAMASMMA login, founder identity, employee account, or role grant. There is no customer enrollment flow and no customer-facing admin command surface.
+
+Customer messages use the existing CognitiveEngine with a dedicated `WHATSAPP_CUSTOMER` persona and a per-customer memory namespace. The persona has no action tools, MCP access, founder memories, or business-system permissions. It must not invent prices, stock, policies, order status, refunds, or delivery commitments. Only approved customer-facing knowledge may be added to this persona in a later, separately governed increment.
+
+The inbox processor is a bounded J9 scheduled job. It uses PostgreSQL row locks and leases, retries generation failures with backoff, persists the reply before sending, and does not automatically replay an outbound send with an ambiguous result. Free-form replies are restricted to Meta's 24-hour customer-service window; outside it, an approved message template is required. Configure `SOCIAL_WHATSAPP_ACCESS_TOKEN`, `SOCIAL_WHATSAPP_PHONE_NUMBER_ID`, `SOCIAL_WHATSAPP_APP_SECRET`, and `SOCIAL_WHATSAPP_WEBHOOK_VERIFY_TOKEN`. J9 must be scheduled through the existing signed QStash scheduler in deployments that do not run the in-process scheduler.
