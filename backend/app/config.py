@@ -47,8 +47,10 @@ class Settings(BaseSettings):
 
     persistence_mode: str = "postgres"
     database_url: str | None = None
-    database_pool_size: int = 5
-    database_max_overflow: int = 5
+    # Keep the free-tier connection footprint small while reusing pooled
+    # connections across requests; tune through env vars when concurrency grows.
+    database_pool_size: int = 3
+    database_max_overflow: int = 2
     database_pool_timeout: int = 30
     redis_url: str | None = None
     redis_session_ttl_seconds: int = 1800
