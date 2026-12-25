@@ -1,9 +1,9 @@
 """Telegram and WhatsApp messaging adapters."""
 from typing import Any
 
+from app.config import get_settings
 from app.social.contracts import Capability, Platform, PublishCommand
 from app.social.providers.base import SocialProvider
-from app.config import get_settings
 from app.social.providers.common import provider_error as _provider_error
 from app.social.providers.http import HttpProvider
 
