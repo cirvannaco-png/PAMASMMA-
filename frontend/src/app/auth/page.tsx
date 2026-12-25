@@ -30,7 +30,6 @@ export default function AuthPage() {
   // Enrollment status is fetched only if the founder opens recovery.
   useEffect(() => {
     let cancelled = false;
-    setApiStatus("waking");
     void auth.warmup().then(() => {
       if (!cancelled) setApiStatus("ready");
     }).catch(() => {
@@ -50,8 +49,7 @@ export default function AuthPage() {
     }
     setLoading(true);
     try {
-      // The API is warmed concurrently as the founder enters the token.
-      // Submit credentials immediately; never serialize login behind polling.
+      // Credentials are submitted only after the API readiness probe succeeds.
       const session = await auth.bootstrapLogin(token.trim());
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
@@ -169,7 +167,7 @@ export default function AuthPage() {
                   : "The API did not become ready. Your token has not been submitted."}
               </p>
               {apiStatus === "failed" && (
-                <button type="button" onClick={() => setWakeAttempt((attempt) => attempt + 1)} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
+                <button type="button" onClick={() => { setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
                   Retry API wake-up
                 </button>
               )}
