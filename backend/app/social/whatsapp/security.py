@@ -1,6 +1,4 @@
 """Pure security and normalization helpers for Meta WhatsApp webhooks."""
-from __future__ import annotations
-
 import hashlib
 import hmac
 import json
