@@ -74,6 +74,17 @@ async def _claim_one() -> dict | None:
                 """
             )
         )
+        await session.execute(
+            text(
+                """
+                UPDATE pamasmma_whatsapp_inbox
+                SET status = 'failed', lease_expires_at = NULL,
+                    last_error = 'Outbound delivery reached the retry limit; manual inspection required.'
+                WHERE status = 'reply_ready' AND attempts >= :max_attempts
+                """
+            ),
+            {"max_attempts": MAX_ATTEMPTS},
+        )
         result = await session.execute(
             text(
                 """
@@ -85,6 +96,7 @@ async def _claim_one() -> dict | None:
                         AND COALESCE(next_attempt_at, received_at) <= now()
                     ) OR (
                         status = 'reply_ready'
+                        AND attempts < :max_attempts
                         AND COALESCE(next_attempt_at, received_at) <= now()
                     ) OR (
                         status = 'processing'
@@ -229,7 +241,10 @@ async def _generate_customer_reply(row: dict) -> str:
         )
 
         system = (
-            WhatsAppCustomerSystem(memory_scope_id=memory_scope)
+            WhatsAppCustomerSystem(
+                memory_scope_id=memory_scope,
+                approved_business_context=settings.social_whatsapp_customer_context,
+            )
             if identity.kind == "customer"
             else JarvisSystem(memory_scope_id=memory_scope)
         )
