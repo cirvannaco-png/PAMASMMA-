@@ -220,7 +220,7 @@ export default function IntegrationsPage() {
   };
 
   return (
-    <main style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 28 }}>
+    <main className="pamasmma-page" style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 28 }}>
       <div style={{ maxWidth: 980, margin: "0 auto" }}>
         <button onClick={() => router.push("/dashboard")} style={{ background: "none", border: 0, color: "#8E80D8", cursor: "pointer", marginBottom: 18 }}>← Dashboard</button>
         <h1 style={{ fontSize: 24, marginBottom: 8 }}>Integrations</h1>
