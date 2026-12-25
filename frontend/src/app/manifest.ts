@@ -14,7 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#07071A",
     categories: ["productivity", "utilities"],
     icons: [
-      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }
+      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" }
     ]
   };
 }
