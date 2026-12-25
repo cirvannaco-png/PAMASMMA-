@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -28,8 +29,11 @@ MAX_ATTEMPTS = 5
 
 def _customer_principal(phone_number_id: str, sender_wa_id: str) -> str:
     """Opaque per-business-number/per-customer namespace; never an app account."""
-    digest = hashlib.sha256(
-        f"{phone_number_id}:{sender_wa_id}".encode("utf-8")
+    key = (get_settings().secret_key or "").encode("utf-8")
+    digest = hmac.new(
+        key,
+        f"{phone_number_id}:{sender_wa_id}".encode("utf-8"),
+        hashlib.sha256,
     ).hexdigest()
     return f"whatsapp-customer:{digest}"
 
@@ -50,13 +54,26 @@ def _inside_customer_service_window(timestamp: str) -> bool:
         received = datetime.fromtimestamp(int(timestamp), tz=UTC)
     except (TypeError, ValueError, OverflowError):
         return False
-    return datetime.now(UTC) - received <= timedelta(hours=24)
+    age = datetime.now(UTC) - received
+    return timedelta(0) <= age <= timedelta(hours=24)
 
 
 async def _claim_one() -> dict | None:
     if AsyncSessionLocal is None:
         raise RuntimeError("WhatsApp processing requires durable PostgreSQL.")
     async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                """
+                UPDATE pamasmma_whatsapp_inbox
+                SET status = 'failed', lease_expires_at = NULL,
+                    last_error = 'Processing lease expired too many times; manual inspection required.'
+                WHERE status = 'processing' AND lease_expires_at < now()
+                  AND attempts >= :max_attempts
+                """
+            ),
+            {"max_attempts": MAX_ATTEMPTS},
+        )
         await session.execute(
             text(
                 """
@@ -82,6 +99,7 @@ async def _claim_one() -> dict | None:
                     ) OR (
                         status = 'processing'
                         AND lease_expires_at < now()
+                        AND attempts < :max_attempts
                     )
                     ORDER BY received_at
                     FOR UPDATE SKIP LOCKED
@@ -99,7 +117,8 @@ async def _claim_one() -> dict | None:
                 WHERE inbox.id = candidate.id
                 RETURNING inbox.*
                 """
-            )
+            ),
+            {"max_attempts": MAX_ATTEMPTS},
         )
         row = result.mappings().first()
         await session.commit()
