@@ -68,3 +68,10 @@ def test_parse_webhook_json_requires_object() -> None:
         parse_webhook_json(b"[]")
     with pytest.raises(ValueError):
         parse_webhook_json(b"{broken")
+
+
+def test_parse_webhook_json_rejects_oversized_payload() -> None:
+    from app.social.whatsapp.security import MAX_WEBHOOK_BYTES
+
+    with pytest.raises(ValueError, match="1 MiB"):
+        parse_webhook_json(b" " * (MAX_WEBHOOK_BYTES + 1))
