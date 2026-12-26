@@ -108,6 +108,7 @@ async def create_project(body: ProjectCreate, user: CurrentUser, db: Database) -
     row = Project(user_id=user["user_id"], **body.model_dump())
     db.add(row)
     await db.flush()
+    await db.refresh(row)
     return {"project": _project_out(row)}
 
 
@@ -149,6 +150,7 @@ async def create_task(project_id: uuid.UUID, body: TaskCreate, user: CurrentUser
     row = ProjectTask(project_id=project_id, user_id=user["user_id"], **body.model_dump())
     db.add(row)
     await db.flush()
+    await db.refresh(row)
     return {"task": _task_out(row)}
 
 
@@ -163,6 +165,7 @@ async def update_task(project_id: uuid.UUID, task_id: uuid.UUID, body: TaskUpdat
     for key, value in body.model_dump(exclude_unset=True).items():
         setattr(row, key, value)
     await db.flush()
+    await db.refresh(row)
     return {"task": _task_out(row)}
 
 
