@@ -1,12 +1,16 @@
 """Google Gemini API adapter using the provider-neutral PAMASMMA contract."""
 from collections.abc import AsyncGenerator
 
-import httpx\nimport logging
+import httpx
+import logging
 
 from app.config import get_settings
 
 
-log = logging.getLogger(__name__)\n\n\nclass GeminiProvider:
+log = logging.getLogger(__name__)
+
+
+class GeminiProvider:
     """Gemini generateContent adapter; API keys are sent only in a header."""
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
@@ -61,7 +65,19 @@ log = logging.getLogger(__name__)\n\n\nclass GeminiProvider:
                 response.raise_for_status()
                 data = response.json()
 
-        usage = data.get("usageMetadata")\n        if isinstance(usage, dict):\n            log.info(\n                "Gemini provider usage",\n                extra={\n                    "prompt_token_count": usage.get("promptTokenCount"),\n                    "candidates_token_count": usage.get("candidatesTokenCount"),\n                    "total_token_count": usage.get("totalTokenCount"),\n                    "cached_content_token_count": usage.get("cachedContentTokenCount"),\n                },\n            )\n\n        candidates = data.get("candidates") or []
+        usage = data.get("usageMetadata")
+        if isinstance(usage, dict):
+            log.info(
+                "Gemini provider usage",
+                extra={
+                    "prompt_token_count": usage.get("promptTokenCount"),
+                    "candidates_token_count": usage.get("candidatesTokenCount"),
+                    "total_token_count": usage.get("totalTokenCount"),
+                    "cached_content_token_count": usage.get("cachedContentTokenCount"),
+                },
+            )
+
+        candidates = data.get("candidates") or []
         if not candidates:
             raise RuntimeError("Gemini returned no candidate response.")
         parts = (candidates[0].get("content") or {}).get("parts") or []

@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import socket
-import hashlib
 import time
 from collections import OrderedDict
 from copy import deepcopy
@@ -124,7 +124,9 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
             "snippet": str(item.get("content", ""))[:1200],
             "score": item.get("score"),
         })
-    result = {"query": cleaned, "provider": "tavily", "results": results}\n    _public_cache_set(cache_key, result)\n    return result
+    result = {"query": cleaned, "provider": "tavily", "results": results}
+    _public_cache_set(cache_key, result)
+    return result
 
 
 
