@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<title>PAMASMMA</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<title id="title">PAMASMMA multicolour intelligence mark</title>
 <defs>
- <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17e2d5"/><stop offset=".48" stop-color="#259cf4"/><stop offset="1" stop-color="#7652ef"/></linearGradient>
- <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7048ed"/><stop offset=".52" stop-color="#ed328c"/><stop offset="1" stop-color="#ff9d20"/></linearGradient>
- <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff9d20"/><stop offset=".5" stop-color="#ef3c89"/><stop offset="1" stop-color="#168fe9"/></linearGradient>
- <linearGradient id="r" x1=".08" y1=".1" x2=".92" y2=".9"><stop stop-color="#fa4385"/><stop offset=".34" stop-color="#a34be9"/><stop offset=".63" stop-color="#19d9dc"/><stop offset="1" stop-color="#ff9d22"/></linearGradient>
+ <linearGradient id="orbitA" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17e2d5"/><stop offset=".48" stop-color="#259cf4"/><stop offset="1" stop-color="#7652ef"/></linearGradient>
+ <linearGradient id="orbitB" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7048ed"/><stop offset=".52" stop-color="#ed328c"/><stop offset="1" stop-color="#ff9d20"/></linearGradient>
+ <linearGradient id="orbitC" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff9d20"/><stop offset=".5" stop-color="#ef3c89"/><stop offset="1" stop-color="#168fe9"/></linearGradient>
+ <linearGradient id="ribbon" x1=".08" y1=".1" x2=".92" y2=".9"><stop stop-color="#fa4385"/><stop offset=".34" stop-color="#a34be9"/><stop offset=".63" stop-color="#19d9dc"/><stop offset="1" stop-color="#ff9d22"/></linearGradient>
 </defs>
 <rect width="512" height="512" rx="104" fill="#090b20"/>
 <g fill="none" stroke-linecap="round" stroke-width="27">
-<path d="M256 55 C315 55 348 130 390 190 C429 246 477 270 452 314 C428 357 351 330 290 365 C233 399 220 475 176 451 C132 428 168 350 137 288 C106 226 39 190 65 151 C92 111 172 160 224 117 C244 101 246 55 256 55Z" stroke="url(#a)"/>
-<path d="M456 256 C456 315 381 348 321 390 C265 429 241 477 197 452 C154 428 181 351 147 290 C113 233 37 220 60 176 C83 132 161 168 222 137 C284 106 320 39 365 65 C408 91 363 169 397 229 C413 257 456 246 456 256Z" stroke="url(#b)"/>
-<path d="M256 456 C197 456 164 381 122 321 C83 265 35 241 60 197 C84 154 161 181 222 147 C279 113 292 37 336 60 C380 83 344 161 375 222 C406 284 473 320 447 365 C421 408 343 363 283 397 C255 413 266 456 256 456Z" stroke="url(#c)"/>
+ <path d="M256 55 C315 55 348 130 390 190 C429 246 477 270 452 314 C428 357 351 330 290 365 C233 399 220 475 176 451 C132 428 168 350 137 288 C106 226 39 190 65 151 C92 111 172 160 224 117 C244 101 246 55 256 55Z" stroke="url(#orbitA)"/>
+ <path d="M456 256 C456 315 381 348 321 390 C265 429 241 477 197 452 C154 428 181 351 147 290 C113 233 37 220 60 176 C83 132 161 168 222 137 C284 106 320 39 365 65 C408 91 363 169 397 229 C413 257 456 246 456 256Z" stroke="url(#orbitB)"/>
+ <path d="M256 456 C197 456 164 381 122 321 C83 265 35 241 60 197 C84 154 161 181 222 147 C279 113 292 37 336 60 C380 83 344 161 375 222 C406 284 473 320 447 365 C421 408 343 363 283 397 C255 413 266 456 256 456Z" stroke="url(#orbitC)"/>
 </g>
-<path d="M143 154 C174 183 211 187 270 187 C332 187 372 221 372 272 C372 326 329 359 271 359 L232 359 C198 359 177 377 164 409 L164 300 C164 253 195 225 241 225 L272 225 C293 225 307 236 307 255 C307 276 291 290 268 290 L229 290 C190 290 164 312 143 350 Z" fill="url(#r)"/>
+<path d="M143 154 C174 183 211 187 270 187 C332 187 372 221 372 272 C372 326 329 359 271 359 L232 359 C198 359 177 377 164 409 L164 300 C164 253 195 225 241 225 L272 225 C293 225 307 236 307 255 C307 276 291 290 268 290 L229 290 C190 290 164 312 143 350 Z" fill="url(#ribbon)"/>
 <path d="M143 154 C174 183 211 187 270 187 C332 187 372 221 372 272" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="5"/>
 </svg>
