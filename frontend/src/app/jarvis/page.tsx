@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import toast from "react-hot-toast";
 
 import { jarvis } from "@/lib/api";
@@ -46,7 +47,9 @@ export default function JarvisPage() {
   const [voiceStarting, setVoiceStarting] = useState(false);
   const [voiceConnected, setVoiceConnected] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("Voice off");
-  const [cognition, setCognition] = useState<{provider?:string;confidence?:number;evidence_status?:string}|null>(null);
+  const [cognition, setCognition] = useState<{provider?:string;confidence?:number;evidence_status?:string;memory_count?:number;routed_systems?:string[];intent?:string;complexity?:string}|null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLayers, setShowLayers] = useState(false);
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -445,138 +448,69 @@ export default function JarvisPage() {
   }
 
   return (
-    <main className="pamasmma-page pamasmma-jarvis flex h-[100dvh] min-h-[100dvh] overflow-hidden text-[#D0D0EC]">
-      <aside className="pamasmma-jarvis-sidebar flex w-[290px] shrink-0 flex-col border-r border-[#1A1A3A] bg-[#07071A] max-md:w-[108px]">
-        <div className="border-b border-[#1A1A3A] px-5 py-6 max-md:px-3">
-          <div className="font-mono text-[10px] tracking-[0.28em] text-[#D4AF37]">PAMASMMA</div>
-          <h1 className="mt-2 text-xl font-semibold tracking-[0.12em] text-[#F0F0F8] max-md:text-sm">JARVIS</h1>
-          <p className="mt-1 text-[10px] text-[#6F6F99] max-md:hidden">Executive companion</p>
+    <main className="pamasmma-page pamasmma-jarvis flex h-[100dvh] min-h-[100dvh] overflow-hidden text-[#F5F0E8]">
+      {mobileNavOpen && <button aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm md:hidden" />}
+      <aside className={`pamasmma-jarvis-sidebar fixed inset-y-0 left-0 z-40 flex w-[278px] shrink-0 flex-col border-r border-white/[.08] bg-[#0D0C13] shadow-2xl transition-transform md:relative md:inset-auto md:z-auto md:translate-x-0 md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
+        <div className="flex items-center gap-3 border-b border-white/[.07] px-5 py-5"><img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA logo" className="h-11 w-11 rounded-2xl shadow-[0_0_28px_rgba(161,138,255,.2)]" /><div className="min-w-0"><div className="text-[13px] font-extrabold tracking-[.24em] text-[#F5F0E8]">PAMASMMA</div><div className="mt-1 font-mono text-[8px] tracking-[.2em] text-[#A58A53]">PRIME · INTELLIGENCE OS</div></div><button onClick={() => setMobileNavOpen(false)} aria-label="Close menu" className="ml-auto rounded-lg p-2 text-[#AAA2B5] hover:bg-white/5 md:hidden">✕</button></div>
+        <div className="border-b border-white/[.06] p-3"><button type="button" onClick={() => void newConversation()} disabled={sending || voiceConnected || voiceStarting} className="w-full rounded-xl border border-[#D8B76A]/30 bg-gradient-to-r from-[#2B2418] to-[#1A1621] px-4 py-3 text-left text-xs font-semibold tracking-wide text-[#E8D19B] shadow-[0_8px_28px_rgba(0,0,0,.2)] transition hover:border-[#D8B76A]/60 disabled:opacity-40">＋ NEW CONVERSATION</button></div>
+        <nav aria-label="Prime navigation" className="border-b border-white/[.06] px-3 py-3">
+          <p className="px-2 pb-2 font-mono text-[8px] tracking-[.22em] text-[#82798D]">COMMAND</p>
+          <Link href="/jarvis" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/[.10] px-3 py-3 text-xs font-semibold text-[#D9CCFF]"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/15 text-base">✳</span> Prime Command Centre <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D8B76A]" /></Link>
+          <Link href="/projects" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">▦</span> Projects & Workspaces</Link>
+          <Link href="/memory" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8B76A]/10 text-[#E8D19B]">⌘</span> Memory & Knowledge</Link>
+          <Link href="/memory" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8B76A]/10 text-[#E8D19B]">⌘</span> Memory & Knowledge</Link>
+          <Link href="/web" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/10 text-[#C4B5FD]">◎</span> Web Intelligence</Link>
+          <Link href="/integrations" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8B76A]/10 text-[#E8D19B]">⌘</span> Integrations & MCP</Link>
+          <Link href="/image-studio" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/10 text-[#C4B5FD]">✧</span> Image Studio</Link>
+          <Link href="/social" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">↗</span> Social workspace</Link>
+          <Link href="/settings" onClick={() => setMobileNavOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">⚙</span> Settings & Governance</Link>
+        <Link href="/settings" onClick={() => setMobileNavOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">⚙</span> Settings & Governance</Link>
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4"><div className="mb-3 flex items-center justify-between px-1"><p className="font-mono text-[8px] tracking-[.22em] text-[#82798D]">RECENT CONVERSATIONS</p><span className="font-mono text-[8px] text-[#655D70]">{conversations.length}</span></div>
+          {loading && conversations.length === 0 ? <p className="px-2 py-3 text-xs text-[#81798C]">Loading history…</p> : conversations.length === 0 ? <p className="px-2 py-3 text-xs leading-5 text-[#81798C]">Your conversations will appear here.</p> : conversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => { void openConversation(conversation.id); setMobileNavOpen(false); }} disabled={sending || voiceConnected || voiceStarting} aria-current={selectedId === conversation.id ? "page" : undefined} title={conversation.title} className={`mb-1 w-full rounded-lg border px-3 py-3 text-left text-xs transition disabled:opacity-50 ${selectedId === conversation.id ? "border-[#D8B76A]/25 bg-[#D8B76A]/[.08] text-[#E8D19B]" : "border-transparent text-[#AAA2B5] hover:border-white/[.06] hover:bg-white/[.035]"}`}><span className="block truncate">{conversation.title}</span><span className="mt-1 block font-mono text-[8px] text-[#655D70]">{conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleDateString() : "NEW"}</span></button>)}
         </div>
-        <div className="p-3">
-          <button
-            type="button"
-            onClick={() => void newConversation()}
-            disabled={sending || voiceConnected || voiceStarting}
-            className="w-full rounded-lg border border-[#66502A] bg-[#211B12] px-3 py-3 text-left text-xs font-semibold tracking-wide text-[#E7C56B] transition hover:bg-[#302515] disabled:opacity-40"
-          >
-            <span className="max-md:hidden">＋ NEW CONVERSATION</span>
-            <span className="hidden max-md:inline">＋ NEW</span>
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          <p className="px-3 py-2 font-mono text-[9px] tracking-[0.18em] text-[#55557C] max-md:hidden">RECENT CONVERSATIONS</p>
-          {loading && conversations.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-[#66668D]">Loading…</p>
-          ) : conversations.length === 0 ? (
-            <p className="px-3 py-3 text-xs leading-5 text-[#66668D] max-md:hidden">Your conversations will appear here.</p>
-          ) : conversations.map((conversation) => (
-            <button
-              key={conversation.id}
-              type="button"
-              onClick={() => void openConversation(conversation.id)}
-              disabled={sending || voiceConnected || voiceStarting}
-              aria-current={selectedId === conversation.id ? "page" : undefined}
-              title={conversation.title}
-              className={`mb-1 w-full rounded-lg px-3 py-3 text-left text-xs transition disabled:opacity-50 ${selectedId === conversation.id ? "border border-[#57452A] bg-[#19150F] text-[#E9D49B]" : "border border-transparent text-[#9696B8] hover:bg-[#101027]"}`}
-            >
-              <span className="block truncate">{conversation.title}</span>
-              <span className="mt-1 block font-mono text-[9px] text-[#55557C] max-md:hidden">
-                {conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleString() : "NEW"}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="border-t border-[#1A1A3A] p-3">
-          <button type="button" onClick={() => router.push("/dashboard")} className="mb-2 w-full rounded-lg px-3 py-2 text-left text-xs text-[#8888AD] hover:bg-[#111130]">← PAMASMMA</button>
-          <button type="button" onClick={() => void logout()} className="w-full px-3 py-2 text-left font-mono text-[9px] tracking-widest text-[#55557C] hover:text-[#D0D0EC]">LOG OUT</button>
-        </div>
+        <div className="border-t border-white/[.07] p-4"><div className="mb-3 flex items-center gap-2 rounded-lg bg-[#75D7B0]/[.06] px-3 py-2 font-mono text-[8px] tracking-[.12em] text-[#75D7B0]"><span className="h-1.5 w-1.5 rounded-full bg-[#75D7B0]" /> FOUNDER SESSION AUTHENTICATED</div><button type="button" onClick={() => void logout()} className="w-full rounded-lg px-3 py-2 text-left font-mono text-[9px] tracking-widest text-[#81798C] transition hover:bg-white/[.04] hover:text-[#F5F0E8]">LOG OUT ↗</button></div>
       </aside>
-
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-[#1A1A3A] bg-[#07071A] px-6 py-4 max-sm:px-4">
-          <div>
-            <p className="font-mono text-[9px] tracking-[0.2em] text-[#77779A]">PERSONAL AI COMPANION</p>
-            <h2 className="mt-1 text-sm font-semibold text-[#ECECF8]">{selected?.title ?? "JARVIS interface"}</h2>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-[9px] tracking-widest text-[#71CDA2]">JARVIS READY</p>
-            <p className="mt-1 text-[9px] text-[#66668D]">{voiceConnected ? voiceStatus.toUpperCase() : cognition ? `TEXT MODE · ${cognition.provider?.toUpperCase() ?? "UNKNOWN"} RESPONSE` : "TEXT MODE · PROVIDER CHECKS ON FIRST MESSAGE"}</p>
-          </div>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 max-sm:px-3">
-          {messages.length === 0 && !loading ? (
-            <div className="mx-auto mt-20 max-w-xl text-center">
-              <div className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-[#78613A] bg-[#19150F] text-3xl text-[#D4AF37] shadow-[0_0_60px_rgba(212,175,55,0.12)]">⬡</div>
-              <p className="mt-6 font-mono text-[10px] tracking-[0.3em] text-[#D4AF37]">JARVIS · PAMASMMA</p>
-              <h3 className="mt-3 text-2xl font-light text-[#F0F0F8]">At your service.</h3>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[#8585A8]">I can help you reason, plan, analyze and coordinate your PAMASMMA work. Speak naturally or type; substantive voice requests are delegated to PAMASMMA&apos;s CognitiveEngine.</p>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[.07] bg-[#0D0C13]/90 px-5 py-4 backdrop-blur-xl max-sm:px-3"><div className="flex min-w-0 items-center gap-3"><button type="button" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[.035] text-[#D8B76A] md:hidden">☰</button><div className="min-w-0"><p className="font-mono text-[8px] tracking-[.22em] text-[#A58A53]">UNIFIED INTELLIGENCE COMMAND</p><h2 className="mt-1 truncate text-sm font-semibold text-[#F5F0E8]">{selected?.title ?? "What shall we work on?"}</h2></div></div><div className="flex shrink-0 items-center gap-2"><span className="hidden rounded-full border border-[#75D7B0]/20 bg-[#75D7B0]/[.06] px-3 py-2 font-mono text-[8px] tracking-wider text-[#75D7B0] sm:inline-flex">● FOUNDER SECURE</span><button type="button" onClick={() => setShowLayers((value) => !value)} aria-expanded={showLayers} className="rounded-lg border border-[#A78BFA]/25 bg-[#A78BFA]/[.08] px-3 py-2 font-mono text-[8px] tracking-wider text-[#C4B5FD] hover:bg-[#A78BFA]/[.14]">LAYERS {showLayers ? "−" : "+"}</button><span className="rounded-full border border-[#D8B76A]/20 bg-[#D8B76A]/[.06] px-3 py-2 font-mono text-[8px] tracking-wider text-[#E8D19B]">PRIME</span></div></header>
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 max-sm:px-3">
+              {messages.length === 0 && !loading ? <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center py-8">
+                <div className="relative overflow-hidden rounded-[28px] border border-[#D8B76A]/15 bg-[radial-gradient(ellipse_at_top,rgba(167,139,250,.13),transparent_55%),linear-gradient(145deg,#17151F,#0D0C13)] px-6 py-9 shadow-[0_24px_90px_rgba(0,0,0,.32)] sm:px-10"><div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#A78BFA]/[.08] blur-3xl" /><div className="relative flex flex-col items-center text-center"><img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA" className="mb-5 h-20 w-20 rounded-[24px] shadow-[0_0_48px_rgba(167,139,250,.18)]" /><p className="font-mono text-[9px] tracking-[.3em] text-[#D8B76A]">PAMASMMA PRIME · CORE ONLINE</p><h3 className="mt-4 text-3xl font-light tracking-tight text-[#F5F0E8] sm:text-4xl">One command. Every intelligence.</h3><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#A9A1B2]">Ask a question, research the live web, explore a decision or move a project forward. PAMASMMA identifies the task and coordinates the available intelligence layers.</p></div>
+                  <div className="relative mt-7 grid gap-3 sm:grid-cols-3">{[{title:"Research the world",detail:"Current web search and cited source extraction",prompt:"Research the latest developments in AI and cite your sources."},{title:"Think strategically",detail:"Memory, reasoning and specialist collaboration",prompt:"Help me analyse a strategic decision, challenge my assumptions and recommend the strongest next step."},{title:"Move a project forward",detail:"Context-aware planning and review",prompt:"Help me review my active projects and identify the highest-leverage next action."}].map((item) => <button key={item.title} type="button" onClick={() => setDraft(item.prompt)} className="rounded-2xl border border-white/[.08] bg-black/20 p-4 text-left transition hover:-translate-y-0.5 hover:border-[#A78BFA]/35 hover:bg-[#A78BFA]/[.06]"><span className="block text-xs font-semibold text-[#F5F0E8]">{item.title}</span><span className="mt-2 block text-[11px] leading-5 text-[#91899D]">{item.detail}</span><span className="mt-3 block text-[9px] font-semibold text-[#C4B5FD]">USE PROMPT →</span></button>)}</div>
+                </div><div className="mt-5 flex flex-wrap items-center justify-center gap-2">{["Live web research","Gemini reasoning","Long-term memory","Specialist routing","Governed MCP"].map((item) => <span key={item} className="rounded-full border border-white/[.07] bg-white/[.025] px-3 py-1.5 font-mono text-[8px] tracking-wide text-[#91899D]">{item}</span>)}</div>
+              </div> : <div className="mx-auto flex max-w-4xl flex-col gap-5">{messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-7 ${message.role === "user" ? "rounded-br-sm bg-gradient-to-br from-[#7256C8] to-[#4D3A88] text-white shadow-[0_10px_32px_rgba(77,58,136,.2)]" : "rounded-bl-sm border border-white/[.08] bg-[#17151F] text-[#E5DFEA]"}`}>{message.content}{message.modality === "voice" && <span className="ml-2 font-mono text-[8px] text-[#A78BFA]">VOICE</span>}</div></div>)}{sending && <div className="flex items-center gap-2 text-xs text-[#B6A9CC]"><span className="h-2 w-2 animate-pulse rounded-full bg-[#D8B76A]" /> PAMASMMA is coordinating intelligence layers…</div>}</div>}
             </div>
-          ) : (
-            <div className="mx-auto flex max-w-4xl flex-col gap-5">
-              {messages.map((message) => (
-                <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap ${message.role === "user" ? "rounded-br-sm bg-[#292044] text-[#F0EAFE]" : "rounded-bl-sm border border-[#29243A] bg-[#0B0B20] text-[#D0D0EC]"}`}>
-                    {message.content}
-                    {message.modality === "voice" && <span className="ml-2 font-mono text-[8px] text-[#77779A]">VOICE</span>}
-                  </div>
-                </div>
-              ))}
-              {sending && (
-                <div className="flex items-center gap-2 text-xs text-[#8585A8]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#D4AF37]" />
-                  JARVIS is thinking…
-                </div>
-              )}
-            </div>
-          )}
+            {cognition && <div className="border-t border-white/[.06] bg-[#100F17] px-5 py-2 font-mono text-[8px] tracking-wide text-[#8C8297] max-sm:px-3">ENGINE {cognition.provider ?? "—"} · INTENT {cognition.intent ?? "—"} · CONFIDENCE {typeof cognition.confidence === "number" ? Math.round(cognition.confidence * 100) + "%" : "—"} · MEMORY {cognition.memory_count ?? 0} · EVIDENCE {cognition.evidence_status ?? "—"}</div>}
+            <form onSubmit={submit} className="shrink-0 border-t border-white/[.07] bg-[#0D0C13]/95 p-4 backdrop-blur-xl sm:p-5"><div className="mx-auto max-w-4xl"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[8px] tracking-[.18em] text-[#A58A53]">PRIME COMMAND BAR</span><span className="font-mono text-[8px] text-[#71697D]">WEB-AWARE · CONTEXT-OPTIMISED · GOVERNED</span></div>
+              <div className="flex items-end gap-2 rounded-2xl border border-[#D8B76A]/25 bg-[#17151F] p-2 shadow-[0_12px_44px_rgba(0,0,0,.25)] focus-within:border-[#D8B76A]/55"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} rows={2} maxLength={12000} placeholder={voiceConnected ? "Voice conversation active…" : "Search the web, ask PAMASMMA, or give it a task…"} aria-label="PAMASMMA Prime command bar" disabled={sending || voiceConnected || voiceStarting} className="min-h-[52px] max-h-40 min-w-0 flex-1 resize-y bg-transparent px-3 py-3 text-sm leading-6 text-[#F5F0E8] outline-none placeholder:text-[#766D81] disabled:opacity-50" />
+                <button type="button" onClick={() => voiceConnected ? stopVoice() : void startVoice()} disabled={voiceStarting || sending} title={voiceConnected ? "Close voice session" : "Start a voice conversation"} aria-label={voiceConnected ? "Stop voice conversation" : "Start voice conversation"} className={`grid h-[48px] min-w-[48px] shrink-0 place-items-center rounded-xl border px-3 text-xs transition disabled:opacity-40 ${voiceConnected ? "border-rose-400/30 bg-rose-400/10 text-rose-200" : "border-white/10 bg-white/[.04] text-[#D8B76A] hover:bg-white/[.08]"}`}>{voiceStarting ? "…" : voiceConnected ? "■" : "◉"}</button>
+                <button type="submit" disabled={sending || !draft.trim() || voiceConnected || voiceStarting} className="h-[48px] shrink-0 rounded-xl bg-gradient-to-r from-[#D8B76A] to-[#B99450] px-5 text-xs font-bold tracking-wide text-[#17120A] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{sending ? "…" : "SEND ↗"}</button></div>
+              <p className="mt-2 px-1 font-mono text-[8px] tracking-wide text-[#71697D]">{voiceConnected ? voiceStatus.toUpperCase() : "ENTER TO SEND · SHIFT + ENTER FOR NEW LINE · LIVE WEB RESEARCH ROUTES AUTOMATICALLY WHEN NEEDED"}</p></div>
+            </form>
+          </div>
+          <aside className={`${showLayers ? "flex" : "hidden"} w-[258px] shrink-0 flex-col border-l border-white/[.07] bg-[#100F17] p-4 xl:flex`}>
+            <div className="mb-4 flex items-center justify-between"><p className="font-mono text-[8px] tracking-[.22em] text-[#A58A53]">INTELLIGENCE FABRIC</p><span className="text-[8px] text-[#81798C]">LAST TRACE</span></div>
+            <div className="mb-4 rounded-xl border border-[#D8B76A]/15 bg-[#D8B76A]/[.04] p-3"><p className="text-xs font-semibold text-[#E8D19B]">Orchestration</p><p className="mt-1 text-[10px] leading-5 text-[#91899D]">{sending ? "Routing request and coordinating available layers." : cognition ? "Last request trace is available below." : "Waiting for a request. Layers activate according to task intent."}</p></div>
+            <p className="mb-2 font-mono text-[8px] tracking-[.18em] text-[#81798C]">MODEL & REASONING</p>
+            <LayerRow name="Configured model" state={cognition ? (cognition.provider ?? "used") : "idle"} active={!!cognition} detail={cognition?.provider ? `Last response · ${cognition.provider}` : "Activated when a request is submitted"} />
+            <LayerRow name="Specialist systems" state={cognition?.routed_systems?.length ? "active" : "idle"} active={!!cognition?.routed_systems?.length} detail={cognition?.routed_systems?.join(" · ") || "Selected dynamically by the planner"} />
+            <LayerRow name="Memory retrieval" state={cognition?.memory_count ? "active" : "idle"} active={!!cognition?.memory_count} detail={cognition ? `${cognition.memory_count ?? 0} memories used in last turn` : "Scoped memory is retrieved when relevant"} />
+            <div className="mb-2 mt-5 font-mono text-[8px] tracking-[.18em] text-[#81798C]">CONNECTED CAPABILITIES</div>
+            <LayerRow name="Web research" state={cognition?.evidence_status === "requires_external_evidence" ? "not used" : cognition ? "trace" : "awaiting trace"} active={!!cognition && cognition.evidence_status !== "requires_external_evidence"} detail={cognition?.evidence_status ?? "Tavily search is invoked for current-information requests"} />
+            <LayerRow name="MCP integrations" state="separate" active={false} detail="Separate integration workspace; JARVIS has no direct action tools" />
+            <LayerRow name="Image Studio" state="available" active={false} detail="Creative workspace available from navigation" />
+            <div className="mt-auto rounded-xl border border-white/[.07] bg-black/20 p-3"><p className="font-mono text-[8px] tracking-[.15em] text-[#81798C]">GOVERNANCE</p><p className="mt-2 text-[10px] leading-5 text-[#A9A1B2]">JARVIS is read-only. External writes, destructive actions and account operations are not exposed through this command surface.</p></div>
+          </aside>
         </div>
-
-        {cognition && (
-          <div className="border-t border-[#17172F] bg-[#07071A] px-6 py-2 font-mono text-[9px] text-[#66668D]">
-            PROVIDER {cognition.provider ?? "—"} · CONFIDENCE {typeof cognition.confidence === "number" ? Math.round(cognition.confidence * 100) + "%" : "—"} · EVIDENCE {cognition.evidence_status ?? "—"}
-          </div>
-        )}
-
-        <form onSubmit={submit} className="border-t border-[#1A1A3A] bg-[#07071A] p-4 sm:p-5">
-          <div className="mx-auto flex max-w-4xl items-end gap-3">
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-              rows={2}
-              maxLength={12000}
-              placeholder={voiceConnected ? "Voice conversation active…" : "Talk to JARVIS about PAMASMMA…"}
-              aria-label="Message JARVIS"
-              disabled={sending || voiceConnected || voiceStarting}
-              className="min-h-[54px] flex-1 resize-y rounded-xl border border-[#292943] bg-[#0C0C22] px-4 py-3 text-sm leading-6 text-[#E0E0F0] outline-none placeholder:text-[#55557C] focus:border-[#8C7040] disabled:opacity-50"
-            />
-            <button
-              type="button"
-              onClick={() => voiceConnected ? stopVoice() : void startVoice()}
-              disabled={voiceStarting || sending}
-              title={voiceConnected ? "Close voice session" : "Start a voice conversation"}
-              aria-label={voiceConnected ? "Stop voice conversation" : "Start voice conversation"}
-              className={`grid h-[54px] min-w-[72px] shrink-0 place-items-center rounded-xl border px-3 text-[10px] font-semibold tracking-wider transition disabled:opacity-40 ${voiceConnected ? "border-[#8D3C45] bg-[#32161B] text-[#F0B6BE]" : "border-[#66502A] bg-[#211B12] text-[#E7C56B] hover:bg-[#302515]"}`}
-            >
-              {voiceStarting ? "…" : voiceConnected ? "STOP" : "MIC"}
-            </button>
-            <button
-              type="submit"
-              disabled={sending || !draft.trim() || voiceConnected || voiceStarting}
-              className="h-[54px] rounded-xl border border-[#78613A] bg-[#302515] px-5 text-xs font-semibold tracking-wider text-[#E9D49B] transition hover:bg-[#40321C] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {sending ? "…" : "SEND"}
-            </button>
-          </div>
-          <p className="mx-auto mt-2 max-w-4xl font-mono text-[8px] tracking-wider text-[#4F4F73]">{voiceConnected ? voiceStatus.toUpperCase() : "ENTER TO SEND · SHIFT + ENTER FOR NEW LINE · CONVERSATIONS SAVED TO PAMASMMA"}</p>
-        </form>
       </section>
     </main>
   );
 }
+
+function LayerRow({name,state,active,detail}:{name:string;state:string;active:boolean;detail:string}) {
+  const color = active ? "#75D7B0" : state === "unavailable" ? "#F18C9E" : state === "separate" ? "#D8B76A" : "#92899D";
+  return <div className="mb-2 rounded-lg border border-white/[.055] bg-white/[.02] p-2.5"><div className="flex items-center justify-between gap-2"><span className="text-[10px] font-medium text-[#E5DFEA]">{name}</span><span className="font-mono text-[7px] uppercase tracking-wide" style={{color}}>{state}</span></div><p className="mt-1 text-[9px] leading-4 text-[#81798C]">{detail}</p></div>;
+}
+

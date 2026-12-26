@@ -2,8 +2,12 @@
 from collections.abc import AsyncGenerator
 
 import httpx
+import logging
 
 from app.config import get_settings
+
+
+log = logging.getLogger(__name__)
 
 
 class GeminiProvider:
@@ -61,6 +65,18 @@ class GeminiProvider:
                 response.raise_for_status()
                 data = response.json()
 
+        usage = data.get("usageMetadata")
+        if isinstance(usage, dict):
+            log.info(
+                "Gemini provider usage",
+                extra={
+                    "prompt_token_count": usage.get("promptTokenCount"),
+                    "candidates_token_count": usage.get("candidatesTokenCount"),
+                    "total_token_count": usage.get("totalTokenCount"),
+                    "cached_content_token_count": usage.get("cachedContentTokenCount"),
+                },
+            )
+
         candidates = data.get("candidates") or []
         if not candidates:
             raise RuntimeError("Gemini returned no candidate response.")
@@ -82,3 +98,4 @@ class GeminiProvider:
     ) -> AsyncGenerator[str, None]:
         # The cognitive engine verifies the complete response before emitting it.
         yield await self.generate(system_prompt, messages, max_tokens)
+
