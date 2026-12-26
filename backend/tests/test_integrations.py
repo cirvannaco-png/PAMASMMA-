@@ -214,6 +214,7 @@ def test_mcp_catalog_contains_all_requested_connections():
     buffer = get_mcp_connection_profile("buffer")
     assert buffer is not None
     assert buffer["risk"] == "critical"
+    assert buffer["remote_endpoints"][0]["auth_mode"] == "bearer"
     assert [item["endpoint"] for item in buffer["remote_endpoints"]] == [
         "https://mcp.buffer.com/mcp"
     ]
@@ -526,8 +527,62 @@ def test_media_provider_catalog_exposes_huggingface_and_comfy_with_cost_disclosu
 
     assert huggingface is not None
     assert comfy is not None
-    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
+    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp"
+    assert huggingface["remote_endpoints"][0]["auth_mode"] == "bearer"
     assert "quota" in huggingface["remote_endpoints"][0]["notes"].lower()
     assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
     assert "may incur usage charges" in comfy["remote_endpoints"][0]["notes"]
     assert get_mcp_connection_profile("runpod") is None
+
+
+def test_mcp_contract_supports_explicit_public_no_auth_mode():
+    connector = McpConnectorCreate(
+        name="Public MCP",
+        endpoint="https://public-mcp.example.com/mcp",
+        auth_mode="none",
+    )
+    assert connector.auth_mode == "none"
+
+
+def test_mcp_public_mode_rejects_any_supplied_credentials():
+    with pytest.raises(ValueError, match="cannot include credentials"):
+        McpConnectorCreate(
+            name="Public MCP",
+            endpoint="https://public-mcp.example.com/mcp",
+            auth_mode="none",
+            bearer_token="should-not-be-stored",
+        )
+
+
+@pytest.mark.asyncio
+async def test_mcp_public_auth_mode_sends_no_provider_credentials(monkeypatch):
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "public-connector",
+        "endpoint": "https://public-mcp.example.com/mcp",
+        "auth_mode": "none",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(broker, "_validate_public_mcp_url", AsyncMock())
+
+    captured = {}
+
+    class FakeHTTPClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(broker.httpx2, "AsyncClient", FakeHTTPClient)
+    monkeypatch.setattr(
+        broker,
+        "streamable_http_client",
+        lambda *_args, **_kwargs: object(),
+    )
+
+    http_client, _transport = await broker._client(connector, "owner-1")
+
+    assert isinstance(http_client, FakeHTTPClient)
+    assert captured["headers"] == {}
+    assert captured["auth"] is None
+    assert captured["follow_redirects"] is False
+    assert captured["trust_env"] is False
