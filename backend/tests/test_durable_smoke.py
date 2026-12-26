@@ -169,6 +169,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
     from app.models.projects import ProjectTask
     from app.routers.projects import (
         ProjectCreate,
+        ProjectUpdate,
         TaskCreate,
         TaskUpdate,
         create_project,
@@ -177,6 +178,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         delete_task,
         get_project,
         list_projects,
+        update_project,
         update_task,
     )
 
@@ -189,6 +191,13 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
             session,
         )
         project_id = uuid.UUID(created["project"]["id"])
+        updated_project = await update_project(
+            project_id,
+            ProjectUpdate(description="Updated by durable acceptance test"),
+            {"user_id": project_owner},
+            session,
+        )
+        assert updated_project["project"]["description"] == "Updated by durable acceptance test"
         first_task = await create_task(
             project_id,
             TaskCreate(title="Create integration tests"),
