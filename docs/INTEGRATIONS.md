@@ -109,12 +109,13 @@ The Integrations page exposes an explicit **Configure** action for known Streama
 | HubSpot | `https://mcp.hubspot.com` | Create a HubSpot MCP Auth App with client ID/secret. HubSpot requires OAuth with PKCE. |
 | Figma | `https://mcp.figma.com/mcp` | Sign in to Figma and confirm the organization's account/client access eligibility before rollout. |
 | Canva | `https://api.canva.com/connect/v1/mcp` | Official Canva Connect MCP endpoint. Requires a Canva developer app with MCP enabled, registered OAuth redirect URI and user authorization. Do not use the retired waitlist endpoint. |
-| Buffer | `https://mcp.buffer.com/mcp` | Official Buffer remote MCP endpoint. Authenticate through Buffer OAuth. Treat as critical risk: connector access spans the account's organizations/channels; require explicit confirmation and audit for all writes. |
+| Buffer | `https://mcp.buffer.com/mcp` | OAuth or a personal Buffer API key as `Authorization: Bearer`. For PAMASMMA, use the bearer-token mode to avoid dynamic client registration. Treat as critical risk: connector access spans the account's organizations/channels; require explicit confirmation and audit for all writes. |
 | Jira / Atlassian | `https://mcp.atlassian.com/v2/mcp` | Authorize the intended Atlassian site(s) and Jira product; use least privilege. |
 | Grafana Cloud | `https://mcp.grafana.com/mcp/<YOUR-STACK>.grafana.net` | Hosted Grafana Cloud endpoint with OAuth 2.1. Replace the placeholder with the real stack host. Self-hosted Grafana needs its own MCP server deployed behind an approved HTTPS endpoint. |
 | Apify | `https://mcp.apify.com` | Supports OAuth or an Apify API token. Enforce execution, data-volume and spend limits for Actors. |
 | Google Analytics 4 | No first-party Google-hosted remote MCP endpoint confirmed in this catalog. | Select an independently reviewed third-party MCP server or deploy a PAMASMMA-managed adapter using Google Analytics APIs. Verify its source and permissions before use. |
 | Google Search Console | No first-party Google-hosted remote MCP endpoint confirmed in this catalog. | Select an independently reviewed third-party MCP server or deploy a PAMASMMA-managed adapter using Search Console APIs. Verify its source and permissions before use. |
+| Hugging Face | `https://huggingface.co/mcp` | Official MCP accepts a Hugging Face user access token as a Bearer token; the interactive `?login` URL is an alternative. Use a least-privilege token and observe ZeroGPU quotas. |
 
 Provider endpoints and auth requirements change independently of PAMASMMA. The table is an operational starting point; verify the current provider registration and access requirements before production enablement.
 
