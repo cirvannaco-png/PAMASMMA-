@@ -5,7 +5,6 @@ from typing import Annotated
 from urllib.parse import quote
 
 import httpx
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from mcp.shared.auth import OAuthClientInformationFull
