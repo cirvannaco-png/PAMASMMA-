@@ -34,3 +34,105 @@ input,textarea,select{max-width:100%}button:disabled{cursor:not-allowed!importan
 .pamasmma-auth-card button[type=submit]:disabled{background:#282536!important;color:#8b849d!important}
 .pamasmma-auth-card input{background:#0c0e17!important;border-color:rgba(174,164,219,.18)!important}
 @media(max-width:560px){.pamasmma-auth-card{padding:22px!important;border-radius:22px!important}}
+
+/* Luminous PAMASMMA identity — midnight ink, aurora glass, opal light and champagne */
+:root{
+ --pm-bg:#070914;
+ --pm-surface:#101528;
+ --pm-raised:#171d33;
+ --pm-border:rgba(169,184,231,.15);
+ --pm-border-strong:rgba(183,197,245,.28);
+ --pm-text:#f6f3ff;
+ --pm-muted:#b0aec8;
+ --pm-subtle:#777b9a;
+ --pm-gold:#f0c987;
+ --pm-gold-soft:rgba(240,201,135,.12);
+ --pm-violet:#a88cff;
+ --pm-violet-soft:rgba(168,140,255,.16);
+ --pm-aqua:#55e2dc;
+ --pm-rose:#f17fc2;
+ --pm-success:#78e1bd;
+ --pm-danger:#ff8fa8;
+ --pm-radius:22px;
+ --pm-shadow:0 26px 90px rgba(0,0,0,.42);
+}
+html,body{background:#070914}
+body{
+ background:
+  radial-gradient(ellipse at 12% 0%,rgba(45,210,210,.105),transparent 32%),
+  radial-gradient(ellipse at 88% 6%,rgba(159,104,255,.14),transparent 34%),
+  radial-gradient(ellipse at 52% 100%,rgba(231,104,178,.07),transparent 42%),
+  #070914;
+}
+::selection{background:rgba(85,226,220,.3);color:#fff}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#5acfcf,#9c7af4,#d67ab8)}
+.glass-card{
+ background:linear-gradient(145deg,rgba(24,30,52,.88),rgba(12,16,31,.92));
+ border:1px solid rgba(180,192,238,.17);
+ box-shadow:0 24px 80px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.035);
+}
+.text-gold-gradient{
+ background:linear-gradient(105deg,#fff1cc 0%,#f0c987 38%,#f0a8cf 68%,#8ce9e4 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.pamasmma-sidebar{
+ background:
+  radial-gradient(ellipse at 0% 0%,rgba(81,215,211,.10),transparent 42%),
+  linear-gradient(180deg,#11172a 0%,#0a0e1c 100%)!important;
+ border-right:1px solid rgba(171,190,241,.16)!important;
+}
+.pamasmma-main{
+ background:
+  radial-gradient(ellipse at 12% 0%,rgba(70,214,211,.08),transparent 34%),
+  radial-gradient(ellipse at 88% 4%,rgba(160,118,255,.12),transparent 38%),
+  radial-gradient(ellipse at 50% 100%,rgba(226,115,184,.05),transparent 40%),
+  #070914;
+}
+.pamasmma-header{
+ background:rgba(11,15,29,.78)!important;
+ border-bottom:1px solid rgba(171,190,241,.14)!important;
+ box-shadow:0 12px 42px rgba(0,0,0,.12);
+}
+.pamasmma-page{
+ background:
+  radial-gradient(ellipse at 10% -8%,rgba(74,220,215,.09),transparent 40%),
+  radial-gradient(ellipse at 92% 0%,rgba(165,125,255,.12),transparent 42%),
+  #070914!important;
+}
+.pamasmma-page section{
+ background:linear-gradient(145deg,rgba(23,29,50,.88),rgba(12,16,31,.94))!important;
+ border-color:rgba(177,190,236,.16)!important;
+ box-shadow:0 18px 55px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.025)!important;
+}
+.pamasmma-page input:not([type=file]),.pamasmma-page textarea,.pamasmma-page select{
+ background:rgba(7,11,24,.82)!important;
+ border-color:rgba(160,177,225,.2)!important;
+}
+.pamasmma-page input:focus,.pamasmma-page textarea:focus,.pamasmma-page select:focus{
+ border-color:rgba(85,226,220,.62)!important;
+ box-shadow:0 0 0 3px rgba(85,226,220,.1);
+}
+.pamasmma-auth-card{
+ background:
+  radial-gradient(ellipse at 12% 0%,rgba(85,226,220,.10),transparent 42%),
+  radial-gradient(ellipse at 100% 10%,rgba(168,140,255,.15),transparent 44%),
+  linear-gradient(155deg,rgba(23,29,50,.97),rgba(8,12,25,.98))!important;
+ border-color:rgba(240,201,135,.24)!important;
+ box-shadow:0 30px 110px rgba(0,0,0,.5),0 0 90px rgba(126,113,255,.10)!important;
+}
+.pamasmma-auth-card button[type=submit]{
+ background:linear-gradient(105deg,#f4d49b 0%,#e9b86e 45%,#d99cbd 100%)!important;
+ color:#171321!important;
+ border:1px solid rgba(255,246,223,.3)!important;
+ box-shadow:0 8px 28px rgba(231,183,127,.18);
+}
+.pamasmma-jarvis{
+ background:
+  radial-gradient(ellipse at 14% -10%,rgba(85,226,220,.10),transparent 38%),
+  radial-gradient(ellipse at 92% 0%,rgba(168,140,255,.14),transparent 42%),
+  #070914!important;
+}
+@media(prefers-reduced-motion:no-preference){
+ .glass-card,.pamasmma-page section{transition:border-color .22s ease,box-shadow .22s ease,transform .22s ease}
+ .glass-card:hover{border-color:rgba(85,226,220,.25);box-shadow:0 28px 90px rgba(0,0,0,.4),0 0 36px rgba(85,226,220,.045)}
+}
