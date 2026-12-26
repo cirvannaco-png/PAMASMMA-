@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "PAMASMMA — Personal AI Companion",
+    name: "PAMASMMA Prime — Intelligence, in command",
     short_name: "PAMASMMA",
-    description: "Your refined personal AI companion and executive intelligence workspace.",
+    description: "Your governed personal intelligence command centre.",
     start_url: "/auth",
     scope: "/",
     display: "standalone",
