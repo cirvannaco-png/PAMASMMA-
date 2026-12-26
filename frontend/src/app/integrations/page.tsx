@@ -20,6 +20,9 @@ export default function IntegrationsPage() {
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
   const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});
   const [recommended, setRecommended] = useState<Array<Record<string, unknown>>>([]);
+  const [awesomeQuery, setAwesomeQuery] = useState("");
+  const [awesomeResults, setAwesomeResults] = useState<Array<Record<string, unknown>>>([]);
+  const [awesomeLoading, setAwesomeLoading] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<Record<string, unknown> | null>(null);
   const [selectedEndpointNotes, setSelectedEndpointNotes] = useState("");
   const [name, setName] = useState("");
@@ -93,6 +96,19 @@ export default function IntegrationsPage() {
   }, [isAuthenticated]);
 
   if (isRestoring || !isAuthenticated) return null;
+
+  const searchAwesome = async () => {
+    setAwesomeLoading(true);
+    try {
+      const result = await mcpApi.awesomeSearch(awesomeQuery.trim(), undefined, 40);
+      setAwesomeResults(result.servers);
+      toast.success(`Found ${result.servers.length} catalogue entries.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Awesome MCP catalogue search failed.");
+    } finally {
+      setAwesomeLoading(false);
+    }
+  };
 
   const connectGoogle = async () => {
     try {
@@ -457,6 +473,48 @@ export default function IntegrationsPage() {
             )}
           </div>
           <div style={{ marginTop: 22, borderTop: "1px solid #202040", paddingTop: 18 }}>
+            <h3 style={{ fontSize: 14, marginBottom: 6 }}>Awesome MCP server directory</h3>
+            <p style={{ color: "#77779A", fontSize: 12, marginBottom: 10 }}>
+              Search the curated mcpHQ catalogue. Results are discovery metadata only; inspect the provider and permissions before adding a connector.
+            </p>
+            <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+              <input value={awesomeQuery} onChange={(e) => setAwesomeQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchAwesome(); }} placeholder="Search servers, e.g. browser, storage, research, image..." style={{ flex: 1, minWidth: 0, padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
+              <button type="button" disabled={awesomeLoading} onClick={() => void searchAwesome()} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer" }}>{awesomeLoading ? "Searching…" : "Search"}</button>
+            </div>
+            <div style={{ display: "grid", gap: 8 }}>
+              {awesomeResults.map((server, index) => {
+                const serverName = String(server.name ?? "MCP server");
+                const serverEndpoint = String(server.endpoint ?? "");
+                const auth = Array.isArray(server.auth) ? server.auth.map(String) : [];
+                const canConnect = server.connectable === true && Boolean(serverEndpoint);
+                return (
+                  <div key={serverName + String(index)} style={{ padding: 11, background: "#070713", borderRadius: 8, border: "1px solid #18182F" }}>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{serverName} <span style={{ color: "#68688A", fontSize: 10 }}>· {String(server.category ?? "uncategorized")}</span></div>
+                    <div style={{ color: "#7E7E9E", fontSize: 11, marginTop: 4 }}>{String(server.description ?? "")}</div>
+                    <div style={{ color: "#52526E", fontSize: 10, marginTop: 5 }}>Auth: {auth.length ? auth.join(", ") : "not specified"} · {String(server.pricing ?? "unspecified")} · {String(server.backing ?? "unknown")} {server.official === true ? "· official" : "· community"}</div>
+                    <div style={{ color: "#77779A", fontSize: 10, marginTop: 5 }}>{String(server.runtime_note ?? "")}</div>
+                    {canConnect ? (
+                      <button type="button" onClick={() => {
+                        setName(serverName);
+                        setEndpoint(serverEndpoint);
+                        const mode = String(server.auth_mode ?? "");
+                        setAuthMode(mode === "none" ? "none" : mode === "oauth" ? "oauth" : "bearer");
+                        setToken("");
+                        setOauthClientId("");
+                        setOauthClientSecret("");
+                        setOauthIssuer("");
+                        setSelectedEndpointNotes("Imported from mcpHQ discovery catalogue. Verify provider documentation and scopes; catalogue presence is not a security endorsement.");
+                        document.getElementById("mcp-connect-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        toast.success("Server details loaded. Review authentication and register explicitly.");
+                      }} style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 10 }}>Configure connection</button>
+                    ) : (
+                      <div style={{ color: "#D5B46D", fontSize: 10, marginTop: 7 }}>No supported remote Streamable HTTP endpoint — not directly connectable on PAMASMMA Free.</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ marginTop: 22, borderTop: "1px solid #202040", paddingTop: 18 }}>
             <h3 style={{ fontSize: 14, marginBottom: 6 }}>Recommended MCP connections</h3>
             <p style={{ color: "#77779A", fontSize: 12, marginBottom: 10 }}>
               Discovery profiles are shown here. A connection is not auto-installed; you still choose the endpoint, credentials and scopes.
