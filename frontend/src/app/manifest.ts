@@ -10,12 +10,13 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
-    background_color: "#04040D",
-    theme_color: "#07071A",
+    background_color: "#090b1b",
+    theme_color: "#10152b",
     categories: ["productivity", "utilities"],
     icons: [
-      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
-      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" }
+      { src: "/brand/pamasmma-app-icon.svg", sizes: "192x192", type: "image/svg+xml", purpose: "any" },
+      { src: "/brand/pamasmma-app-icon.svg", sizes: "512x512", type: "image/svg+xml", purpose: "any" },
+      { src: "/brand/pamasmma-app-icon.svg", sizes: "512x512", type: "image/svg+xml", purpose: "maskable" }
     ]
   };
 }
