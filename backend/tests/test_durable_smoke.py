@@ -164,7 +164,6 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
 
     # Exercise the new project/task routes against real Postgres, including
     # founder ownership isolation and database-level task cascade deletion.
-    from fastapi import HTTPException
     from app.models.projects import ProjectTask
     from app.routers.projects import (
         ProjectCreate,
@@ -178,6 +177,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         list_projects,
         update_task,
     )
+    from fastapi import HTTPException
 
     project_owner = "durable-project-" + uuid.uuid4().hex
     other_owner = "durable-other-" + uuid.uuid4().hex
