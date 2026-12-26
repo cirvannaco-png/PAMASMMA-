@@ -6,7 +6,6 @@ import httpx
 
 from app.config import get_settings
 
-
 log = logging.getLogger(__name__)
 
 
@@ -98,6 +97,7 @@ class GeminiProvider:
     ) -> AsyncGenerator[str, None]:
         # The cognitive engine verifies the complete response before emitting it.
         yield await self.generate(system_prompt, messages, max_tokens)
+
 
 
 
