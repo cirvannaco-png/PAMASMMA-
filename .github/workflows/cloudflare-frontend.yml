@@ -2,7 +2,7 @@ name: Cloudflare Frontend Build
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/prime-projects-timestamps-fixed]
     paths:
       - "frontend/**"
       - ".github/workflows/cloudflare-frontend.yml"
