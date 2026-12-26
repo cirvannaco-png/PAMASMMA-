@@ -143,3 +143,18 @@ Each tool execution creates a durable audit record before a tool capable of side
 Tool calls are fail-closed for authorization: PAMASMMA requires explicit confirmation for every remote MCP invocation and never uses remote annotations or tool names to waive it. Tool arguments are validated against the latest discovered JSON Schema before execution. External MCP tool output is returned with `source="mcp_external"` and `trusted=false` so downstream cognitive systems can handle it as untrusted evidence.
 
 The audit row is persisted in `pamasmma_mcp_tool_audit` before an external call. If the provider action succeeds but final audit update fails, the tool result is still returned with `audit_status="completion_pending_reconciliation"` to avoid prompting unsafe duplicate retries; the stale `started` row remains available for operator reconciliation.
+
+
+## Public MCP and Awesome MCP discovery
+
+PAMASMMA supports three explicit remote MCP authentication modes:
+
+- `none`: only for a provider endpoint intentionally exposed without authentication.
+- `bearer`: for provider-issued API/access tokens, encrypted at rest and scoped to the owning PAMASMMA user.
+- `oauth`: for MCP servers using OAuth authorization.
+
+The Integrations page includes an Awesome MCP server directory backed by the mcpHQ JSON catalogue (`https://mcphq.org/api/servers.json`). It is a discovery source, not an execution runtime or trust authority. Search results show provider, transport, auth, pricing and source metadata. Only entries advertising a remote Streamable HTTP endpoint can be prefilled into the connector form. Local `stdio` servers are displayed as discovery-only because PAMASMMA's Render Free API does not launch arbitrary local processes or install third-party packages.
+
+A catalogue entry marked `auth: none` may preselect public/no-auth mode. Missing or ambiguous auth metadata must never be interpreted as public access. Every endpoint still passes PAMASMMA's HTTPS, DNS/IP, redirect and outbound-request validation before connection. Catalogue membership does not imply that an endpoint is safe, available, free, or officially operated by its listed project. The user must review the provider's own documentation and grant explicit permission before adding it.
+
+Public mode removes only the provider login requirement. PAMASMMA founder authentication, per-user connector ownership, audit records, input-schema validation, outbound network protections and explicit confirmation for actions that may write or otherwise have side effects remain enabled. Public endpoints should be treated as untrusted and rate-limited; no-auth is not a reason to allow unrestricted tool execution.
