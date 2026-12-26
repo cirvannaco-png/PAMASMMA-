@@ -14,6 +14,8 @@ Endpoints:
 
 ## MCP connector fabric
 
+The public MCP authentication schema uses migration `019`, which follows Prime Projects migration `018` on the stacked base branch. Merge the base dependency before retargeting this PR to `main`.
+
 PAMASMMA can register authorized MCP Streamable HTTP servers per user, discover their tools, search the official MCP Registry, and invoke selected tools. Bearer credentials are encrypted at rest and never returned by list endpoints.
 
 Every remote MCP tool invocation requires explicit confirmation before execution. PAMASMMA does not treat registry presence or remote tool annotations as a security approval: a registry entry is discovery metadata, and annotations are hints rather than trustworthy authorization policy. The official registry exposes an unauthenticated, read-only discovery API under /v0.1/servers.
