@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
@@ -80,7 +80,7 @@ async def list_projects(user: CurrentUser, db: Database, limit: int = Query(100,
     rows = (await db.scalars(select(Project).where(Project.user_id == user["user_id"]).order_by(Project.updated_at.desc()).limit(limit))).all()
     result = []
     for row in rows:
-        count = await db.scalar(select(__import__("sqlalchemy").func.count()).select_from(ProjectTask).where(ProjectTask.project_id == row.id, ProjectTask.user_id == user["user_id"]))
+        count = await db.scalar(select(func.count()).select_from(ProjectTask).where(ProjectTask.project_id == row.id, ProjectTask.user_id == user["user_id"]))
         result.append(_project_out(row, int(count or 0)))
     return {"projects": result, "count": len(result)}
 
