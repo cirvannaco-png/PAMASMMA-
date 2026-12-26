@@ -349,8 +349,8 @@ class CognitiveEngine:
                     context.memories.append(
                         MemoryItem(
                             content=(
-                                f"Title: {source['title']}\\n"
-                                f"URL: {source['url']}\\n"
+                                f"Title: {source['title']}\n"
+                                f"URL: {source['url']}\n"
                                 f"Excerpt: {source['snippet']}"
                             ),
                             memory_type=MemoryType.SEMANTIC,
