@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { projects, type PrimeProject, type PrimeTask } from "@/lib/api";
 
-const colors = ["gold", "violet", "blue", "green"] as const;
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
 export default function ProjectsPage() {
@@ -21,12 +21,6 @@ export default function ProjectsPage() {
   const [taskTitle, setTaskTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
-  const refresh = useCallback(async () => {
-    const result = await projects.list();
-    setItems(result.projects);
-    if (selected && !result.projects.some((p) => p.id === selected)) setSelected(null);
-  }, [selected]);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -133,7 +127,7 @@ export default function ProjectsPage() {
               <div className="my-6 h-px bg-white/[.07]"/>
               <div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Tasks</h3><span className="font-mono text-[10px] text-[#91899D]">{tasks.filter(t=>t.status==="done").length}/{tasks.length} COMPLETE</span></div>
               <form onSubmit={createTask} className="mb-4 flex gap-2"><input value={taskTitle} onChange={(e)=>setTaskTitle(e.target.value)} required maxLength={180} placeholder="Add a task…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0B0A11] px-3 py-3 text-sm outline-none focus:border-[#D8B76A]/60"/><button disabled={saving} className="rounded-xl border border-[#D8B76A]/30 px-4 text-xs text-[#D8B76A] disabled:opacity-50">Add</button></form>
-              {tasks.length===0 ? <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-[#91899D]">No tasks yet. Add the next concrete action.</p> : <div className="space-y-2">{tasks.map((task)=><div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3"><div className="min-w-0"><p className={`text-sm ${task.status==="done"?"text-[#777080] line-through":"text-[#F5F0E8"}`}>{task.title}</p><p className="mt-1 text-[10px] text-[#91899D]">{task.priority.toUpperCase()} PRIORITY</p></div><select value={task.status} onChange={(e)=>updateTask(task,e.target.value as PrimeTask["status"])} className="rounded-lg border border-white/10 bg-[#15131D] px-2 py-2 text-[10px] text-[#D9D2E3]"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></div>)}</div>}
+              {tasks.length===0 ? <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-[#91899D]">No tasks yet. Add the next concrete action.</p> : <div className="space-y-2">{tasks.map((task)=><div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3"><div className="min-w-0"><p className={`text-sm ${task.status==="done"?"text-[#777080] line-through":"text-[#F5F0E8]"}`}>{task.title}</p><p className="mt-1 text-[10px] text-[#91899D]">{task.priority.toUpperCase()} PRIORITY</p></div><select value={task.status} onChange={(e)=>updateTask(task,e.target.value as PrimeTask["status"])} className="rounded-lg border border-white/10 bg-[#15131D] px-2 py-2 text-[10px] text-[#D9D2E3]"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></div>)}</div>}
             </>}
           </section>
         </div>
