@@ -82,7 +82,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "017"
+         ) == "018"
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
@@ -157,6 +157,8 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
         "pamasmma_runtime_state",
+        "pamasmma_projects",
+        "pamasmma_project_tasks",
     }.issubset(tables)
 
     # Founder correction lifecycle must be durable and immediately visible.
