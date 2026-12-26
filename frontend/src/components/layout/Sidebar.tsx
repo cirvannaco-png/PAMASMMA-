@@ -9,6 +9,8 @@ import { KnowledgeTrainingPanel } from "@/components/knowledge/KnowledgeTraining
 interface SidebarProps { onLogout:()=>void; onSystemSelect?:(systemId:SystemId)=>void }
 const destinations=[
  {href:"/jarvis",label:"JARVIS",detail:"Personal AI workspace",symbol:"✳",tone:"gold"},
+ {href:"/projects",label:"Projects",detail:"Persistent initiatives and tasks",symbol:"▦",tone:"gold"},
+ {href:"/health",label:"System health",detail:"Live dependency status",symbol:"◉",tone:"violet"},
  {href:"/image-studio",label:"Image Studio",detail:"Create and refine visuals",symbol:"◈",tone:"gold"},
  {href:"/media",label:"Media providers",detail:"Image and video tools",symbol:"▧",tone:"violet"},
  {href:"/web",label:"Web Intelligence",detail:"Search and read public websites",symbol:"◎",tone:"violet"},
