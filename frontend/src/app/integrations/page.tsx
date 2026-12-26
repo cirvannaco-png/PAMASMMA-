@@ -514,7 +514,8 @@ export default function IntegrationsPage() {
                 );
               })}
             </div>
-            <div style={{ marginTop: 22, borderTop: "1px solid #202040", paddingTop: 18 }}>
+          </div>
+          <div style={{ marginTop: 22, borderTop: "1px solid #202040", paddingTop: 18 }}>
             <h3 style={{ fontSize: 14, marginBottom: 6 }}>Recommended MCP connections</h3>
             <p style={{ color: "#77779A", fontSize: 12, marginBottom: 10 }}>
               Discovery profiles are shown here. A connection is not auto-installed; you still choose the endpoint, credentials and scopes.
