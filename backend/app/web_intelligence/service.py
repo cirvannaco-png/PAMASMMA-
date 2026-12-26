@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+
 class WebAccessError(ValueError):
     """A public-web request was rejected or could not be completed."""
 
