@@ -21,7 +21,7 @@ export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
  const {activeSystemId,threads,setActiveSystem}=useCognitiveStore();
  return <aside className="pamasmma-sidebar flex h-full min-h-0 flex-col overflow-hidden" aria-label="Main navigation">
   <div className="pamasmma-sidebar-brand flex items-center gap-3 border-b px-5 py-5">
-   <img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA official logo" className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-[0_0_28px_rgba(161,138,255,.18)]" />
+   <img src="/brand/pamasmma-mark.webp" alt="PAMASMMA official logo" className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-[0_0_28px_rgba(161,138,255,.18)]" />
    <div className="min-w-0"><div className="text-[13px] font-extrabold tracking-[.25em] text-[#f3f0e8]">PAMASMMA</div><div className="mt-1 text-[9px] tracking-[.16em] text-[#dfbd78]">PRIME COMMAND CENTRE</div></div>
   </div>
   <div className="border-b border-white/[.06] px-5 py-4">
