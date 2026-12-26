@@ -86,11 +86,11 @@ Google's hosted Workspace MCP servers do not support OAuth Dynamic Client Regist
 
 `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback`
 
-Use Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) alongside the selected Workspace MCP endpoint hosts in the production allowlist. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
+Outbound requests to Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) are subject to the same HTTPS, DNS/IP and redirect validation as the MCP endpoint. PAMASMMA does not require operators to pre-enumerate every public provider hostname. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
 
 ### Outbound MCP endpoint controls
 
-MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. **Production also requires a non-empty exact-host allowlist in `MCP_ALLOWED_HOSTS`.** Only add hosts that operators have reviewed. This is a deliberate production gate; leave an unknown endpoint disconnected rather than weakening egress restrictions. The same host validation is applied to each request made through the MCP SDK HTTP client, including OAuth metadata discovery and token exchange. OAuth connectors must allowlist the MCP host and any separate, reviewed authorization-server/token hosts advertised during discovery; unlisted destinations are rejected.
+MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA accepts arbitrary public HTTPS hostnames rather than requiring a fixed `MCP_ALLOWED_HOSTS` list. It requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. DNS is resolved and public addresses are pinned for outbound connections to reduce DNS-rebinding and SSRF risk. Redirects are disabled; OAuth metadata, authorization and token destinations are independently validated and must also resolve to public addresses. This makes custom public MCP endpoints easy to add without trusting arbitrary network destinations.
 
 MCP tool invocation is fail-closed: every remote tool requires explicit confirmation. The server-provided `readOnlyHint`, `destructiveHint` and `openWorldHint` fields may inform display/risk context but never bypass approval, because remote annotations are untrusted.
 
@@ -123,9 +123,9 @@ Provider endpoints and auth requirements change independently of PAMASMMA. The t
 
 When adding an OAuth connector, PAMASMMA accepts a pre-registered `oauth_client_id`, an optional provider-issued `oauth_client_secret`, and the token-endpoint authentication method (`none`, `client_secret_post`, or `client_secret_basic`). Client information and tokens are encrypted at rest. These fields support servers that do not offer dynamic client registration; leaving the client ID blank delegates registration to the MCP SDK/server only when that server explicitly supports it.
 
-### Production allowlist
+### Production outbound policy
 
-Configure only the hosts PAMASMMA will actually use in `MCP_ALLOWED_HOSTS`. The example file includes a starter list as a comment; copy only approved hosts into the deployment secret/environment variable. Every MCP registration and every tool request re-validates the HTTPS URL against the exact host allowlist. Redirects are disabled on MCP HTTP clients. Production registration remains disabled when the allowlist is empty.
+`MCP_ALLOWED_HOSTS` is not required for ordinary public MCP connections in this implementation. PAMASMMA instead validates every target at registration and request time, requires public HTTPS on port 443, resolves and pins public IP addresses, blocks private/internal destinations, and disables redirects. This permits user-selected public MCP hosts while preserving SSRF protections. Private/local MCP servers require a separately designed authenticated bridge; do not weaken the public outbound policy to reach them.
 
 ### Operational status
 
