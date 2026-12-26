@@ -36,7 +36,11 @@ from app.intelligence.persistence import (
 from app.intelligence.planner import ExecutivePlanner
 from app.intelligence.provider_router import ProviderRouter
 from app.intelligence.world_model import WorldModel
-from app.web_intelligence.service import (\n    WebAccessError,\n    extract_public_pages,\n    search_public_web,\n)
+from app.web_intelligence.service import (
+    WebAccessError,
+    extract_public_pages,
+    search_public_web,
+)
 
 settings = get_settings()
 
