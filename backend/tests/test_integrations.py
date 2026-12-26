@@ -531,3 +531,22 @@ def test_media_provider_catalog_exposes_huggingface_and_comfy_with_cost_disclosu
     assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
     assert "may incur usage charges" in comfy["remote_endpoints"][0]["notes"]
     assert get_mcp_connection_profile("runpod") is None
+
+
+def test_mcp_contract_supports_explicit_public_no_auth_mode():
+    connector = McpConnectorCreate(
+        name="Public MCP",
+        endpoint="https://public-mcp.example.com/mcp",
+        auth_mode="none",
+    )
+    assert connector.auth_mode == "none"
+
+
+def test_mcp_public_mode_rejects_any_supplied_credentials():
+    with pytest.raises(ValueError, match="cannot include credentials"):
+        McpConnectorCreate(
+            name="Public MCP",
+            endpoint="https://public-mcp.example.com/mcp",
+            auth_mode="none",
+            bearer_token="should-not-be-stored",
+        )
