@@ -47,12 +47,12 @@ async def search_web(body: SearchRequest, current_user: CurrentUser) -> dict:
 @router.post("/open")
 async def open_webpage(body: OpenPageRequest, current_user: CurrentUser) -> dict:
     _require_founder(current_user)
+    if not settings.tavily_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Web reading is not configured. Add TAVILY_API_KEY to the backend environment.",
+        )
     try:
-        if not settings.tavily_api_key:
-            raise HTTPException(
-                status_code=503,
-                detail="Web reading is not configured. Add TAVILY_API_KEY to the backend environment.",
-            )
         extracted = await extract_public_pages(
             [body.url],
             body.url,
@@ -70,6 +70,8 @@ async def open_webpage(body: OpenPageRequest, current_user: CurrentUser) -> dict
         }
     except WebAccessError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         # Do not disclose transport exceptions, headers, or response bodies.
         raise HTTPException(
