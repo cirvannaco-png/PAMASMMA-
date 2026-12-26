@@ -7,8 +7,8 @@ from app.models.jarvis import (
     JarvisVoiceSession,
     JarvisVoiceUsage,
 )
-from app.models.social import SocialAccount, SocialCampaign, SocialEngagement, SocialPost
 from app.models.projects import Project, ProjectTask
+from app.models.social import SocialAccount, SocialCampaign, SocialEngagement, SocialPost
 from app.models.user import User
 
 __all__ = [
