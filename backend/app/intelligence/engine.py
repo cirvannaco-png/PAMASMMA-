@@ -36,7 +36,7 @@ from app.intelligence.persistence import (
 from app.intelligence.planner import ExecutivePlanner
 from app.intelligence.provider_router import ProviderRouter
 from app.intelligence.world_model import WorldModel
-from app.web_intelligence.service import WebAccessError, search_public_web
+from app.web_intelligence.service import (\n    WebAccessError,\n    extract_public_pages,\n    search_public_web,\n)
 
 settings = get_settings()
 
@@ -345,17 +345,35 @@ class CognitiveEngine:
             )
             try:
                 web_result = await search_public_web(context.query, api_key)
-                for source in web_result["results"]:
-                    context.memories.append(
+                search_sources = web_result["results"][:3]
+                extracted_by_url: dict[str, str] = {}
+                if api_key and search_sources:
+                    extracted = await extract_public_pages(
+                        [item["url"] for item in search_sources],
+                        context.query,
+                        api_key,
+                    )
+                    extracted_by_url = {
+                        item["url"]: item["content"]
+                        for item in extracted["results"]
+                    }
+
+                web_memories = []
+                for source in search_sources:
+                    excerpt = extracted_by_url.get(
+                        source["url"],
+                        source["snippet"],
+                    )
+                    web_memories.append(
                         MemoryItem(
                             content=(
                                 f"Title: {source['title']}\n"
                                 f"URL: {source['url']}\n"
-                                f"Excerpt: {source['snippet']}"
+                                f"Evidence: {excerpt[:6000]}"
                             ),
                             memory_type=MemoryType.SEMANTIC,
-                            reliability=0.7,
-                            importance=0.7,
+                            reliability=0.75 if source["url"] in extracted_by_url else 0.65,
+                            importance=0.8,
                             score=float(source.get("score") or 0.0),
                             metadata={
                                 "source": "public_web",
@@ -364,6 +382,9 @@ class CognitiveEngine:
                             },
                         )
                     )
+                # Put fresh source evidence first so the prompt's bounded memory
+                # window cannot silently discard it behind older user memories.
+                context.memories = web_memories + context.memories
             except WebAccessError as exc:
                 context.constraints.append(
                     f"Public-web research unavailable: {exc}"
