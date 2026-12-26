@@ -571,7 +571,11 @@ async def test_mcp_public_auth_mode_sends_no_provider_credentials(monkeypatch):
             captured.update(kwargs)
 
     monkeypatch.setattr(broker.httpx2, "AsyncClient", FakeHTTPClient)
-    monkeypatch.setattr(broker, "streamable_http_client", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(
+        broker,
+        "streamable_http_client",
+        lambda *_args, **_kwargs: object(),
+    )
 
     http_client, _transport = await broker._client(connector, "owner-1")
 
