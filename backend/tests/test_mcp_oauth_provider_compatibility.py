@@ -181,6 +181,32 @@ def test_oauth_failure_details_are_actionable_and_safe(
     assert http_status == status
 
 
+@pytest.mark.parametrize(
+    ("error_text", "status", "expected_category", "message_fragment"),
+    [
+        ("invalid_client: client authentication failed", 401, "invalid_client", "client ID"),
+        ("redirect_uri_mismatch", 400, "redirect_uri_mismatch", "exactly match"),
+        ("access_denied", 400, "consent_denied", "declined authorization"),
+        ("invalid_scope", 400, "invalid_scope", "scopes"),
+        ("unsupported_grant_type", 400, "unsupported_grant_type", "grant"),
+        ("PKCE code_verifier rejected", 400, "pkce_rejected", "PKCE"),
+        ("issuer mismatch", 400, "issuer_mismatch", "issuer"),
+    ],
+)
+def test_oauth_failure_details_classifies_provider_protocol_errors(
+    error_text, status, expected_category, message_fragment
+):
+    error = type("OAuthProviderError", (Exception,), {})(error_text)
+    error.response = type("FakeResponse", (), {"status_code": status})()
+
+    category, safe_message, http_status = mcp_module._oauth_failure_details(error)
+
+    assert category == expected_category
+    assert message_fragment.lower() in safe_message.lower()
+    assert error_text not in safe_message
+    assert http_status == status
+
+
 def test_oauth_failure_details_classifies_host_allowlist_blocks_safely():
     error = ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
     category, safe_message, status = mcp_module._oauth_failure_details(error)
