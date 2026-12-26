@@ -550,3 +550,33 @@ def test_mcp_public_mode_rejects_any_supplied_credentials():
             auth_mode="none",
             bearer_token="should-not-be-stored",
         )
+
+
+@pytest.mark.asyncio
+async def test_mcp_public_auth_mode_sends_no_provider_credentials(monkeypatch):
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "public-connector",
+        "endpoint": "https://public-mcp.example.com/mcp",
+        "auth_mode": "none",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(broker, "_validate_public_mcp_url", AsyncMock())
+
+    captured = {}
+
+    class FakeHTTPClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(broker.httpx2, "AsyncClient", FakeHTTPClient)
+    monkeypatch.setattr(broker, "streamable_http_client", lambda *_args, **_kwargs: object())
+
+    http_client, _transport = await broker._client(connector, "owner-1")
+
+    assert isinstance(http_client, FakeHTTPClient)
+    assert captured["headers"] == {}
+    assert captured["auth"] is None
+    assert captured["follow_redirects"] is False
+    assert captured["trust_env"] is False
