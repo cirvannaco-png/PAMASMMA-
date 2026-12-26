@@ -1,6 +1,6 @@
 """Google Gemini API adapter using the provider-neutral PAMASMMA contract."""
-from collections.abc import AsyncGenerator
 import logging
+from collections.abc import AsyncGenerator
 
 import httpx
 
@@ -98,6 +98,7 @@ class GeminiProvider:
     ) -> AsyncGenerator[str, None]:
         # The cognitive engine verifies the complete response before emitting it.
         yield await self.generate(system_prompt, messages, max_tokens)
+
 
 
 
