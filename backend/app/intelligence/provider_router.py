@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.config import get_settings
+from app.intelligence.context_compression import compress_provider_context
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.providers.kernel import KernelProvider
 
@@ -44,10 +45,7 @@ class ProviderRouter:
         if configured == "hybrid":
             candidates = (
                 ["anthropic", "openai-compatible", "kernel"]
-                if complexity in {
-                    TaskComplexity.COMPLEX,
-                    TaskComplexity.STRATEGIC,
-                }
+                if complexity in {TaskComplexity.COMPLEX, TaskComplexity.STRATEGIC}
                 else ["openai-compatible", "kernel"]
             )
         elif configured in {"local", "kernel"}:
@@ -57,10 +55,7 @@ class ProviderRouter:
 
         for candidate in candidates:
             try:
-                return ProviderSelection(
-                    candidate,
-                    self._instantiate(candidate),
-                )
+                return ProviderSelection(candidate, self._instantiate(candidate))
             except Exception as exc:
                 log.error(
                     "Configured model provider initialization failed",
@@ -72,10 +67,7 @@ class ProviderRouter:
                     ) from exc
                 continue
 
-        return ProviderSelection(
-            "kernel",
-            KernelProvider(),
-        )
+        return ProviderSelection("kernel", KernelProvider())
 
     async def generate(
         self,
@@ -84,19 +76,29 @@ class ProviderRouter:
         messages: list[dict],
         max_tokens: int,
     ) -> tuple[ProviderSelection, str]:
-        """Generate with runtime failover.
-
-        Provider construction and provider availability are different failure
-        classes. A configured remote provider can still fail at request time,
-        so generation falls back to the deterministic kernel.
-        """
+        """Compress provider-bound history, then generate with governed failover."""
+        compressed_prompt, compressed_messages, stats = compress_provider_context(
+            system_prompt,
+            messages,
+            max_input_tokens=12_000,
+        )
+        log.info(
+            "Provider context compressed",
+            extra={
+                "provider": selection.name,
+                "estimated_input_tokens_before": stats.input_tokens_estimate,
+                "estimated_input_tokens_after": stats.output_tokens_estimate,
+                "estimated_tokens_saved": stats.estimated_tokens_saved,
+                "messages_before": stats.messages_before,
+                "messages_after": stats.messages_after,
+            },
+        )
         try:
             response = await selection.provider.generate(
-                system_prompt,
-                messages,
+                compressed_prompt,
+                compressed_messages,
                 max_tokens,
             )
-            # Safe operational proof only: never log prompts, completions, or credentials.
             log.info(
                 "Cognitive provider generation succeeded",
                 extra={"provider": selection.name},
@@ -119,13 +121,10 @@ class ProviderRouter:
                 raise RuntimeError(
                     "Gemini generation failed; fallback is disabled for the configured Gemini provider."
                 ) from exc
-            fallback = ProviderSelection(
-                "kernel",
-                KernelProvider(),
-            )
+            fallback = ProviderSelection("kernel", KernelProvider())
             response = await fallback.provider.generate(
-                system_prompt,
-                messages,
+                compressed_prompt,
+                compressed_messages,
                 max_tokens,
             )
             return fallback, response
@@ -135,9 +134,7 @@ class ProviderRouter:
         if name in {"kernel", "local"}:
             return KernelProvider()
         if name in {"openai-compatible", "ollama"}:
-            from app.intelligence.providers.openai_compatible import (
-                OpenAICompatibleProvider,
-            )
+            from app.intelligence.providers.openai_compatible import OpenAICompatibleProvider
             return OpenAICompatibleProvider()
         if name == "anthropic":
             from app.intelligence.providers.anthropic import AnthropicProvider
