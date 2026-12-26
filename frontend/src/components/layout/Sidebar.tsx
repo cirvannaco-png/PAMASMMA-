@@ -11,6 +11,7 @@ const destinations=[
  {href:"/jarvis",label:"JARVIS",detail:"Personal AI workspace",symbol:"✳",tone:"gold"},
  {href:"/image-studio",label:"Image Studio",detail:"Create and refine visuals",symbol:"◈",tone:"gold"},
  {href:"/media",label:"Media providers",detail:"Image and video tools",symbol:"▧",tone:"violet"},
+ {href:"/web",label:"Web Intelligence",detail:"Search and read public websites",symbol:"◎",tone:"violet"},
  {href:"/integrations",label:"Integrations",detail:"MCP and connected services",symbol:"⌘",tone:"violet"},
  {href:"/social",label:"Social growth",detail:"Campaigns and publishing",symbol:"↗",tone:"violet"},
 ];

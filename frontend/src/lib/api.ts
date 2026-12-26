@@ -743,3 +743,32 @@ export const imageStudio = {
   requestApproval: (body: { action: "paid_generation" | "external_upload" | "schedule" | "publish"; purpose: string; estimated_cost: number; currency: string }) => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals", { method: "POST", body: JSON.stringify(body) }),
   decideApproval: (id: string, decision: "approved" | "rejected") => apiFetch<{ approval: Record<string, unknown> }>("/image-studio/approvals/" + encodeURIComponent(id) + "/decision?decision=" + decision, { method: "POST" }),
 };
+
+
+export interface WebSearchResult {
+  title: string;
+  url: string;
+  snippet: string;
+  score?: number | null;
+}
+
+export interface WebPageResult {
+  url: string;
+  title: string;
+  text: string;
+  content_type: string;
+  truncated: boolean;
+}
+
+export const webIntelligence = {
+  search: (query: string) =>
+    apiFetch<{ query: string; provider: string; results: WebSearchResult[] }>(
+      "/web/search",
+      { method: "POST", body: JSON.stringify({ query }) },
+    ),
+  open: (url: string) =>
+    apiFetch<WebPageResult>("/web/open", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+};
