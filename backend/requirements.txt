@@ -51,6 +51,3 @@ mcp==2.2.0
 httpx2==2.18.1
 httpcore2==2.18.1
 jsonschema==4.26.0
-
-# HTML extraction for public web reading
-beautifulsoup4==4.13.4
