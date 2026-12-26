@@ -1,7 +1,6 @@
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
-from fastapi import HTTPException
 
 from app.web_intelligence.service import WebAccessError, _validate_public_url, search_public_web
 
@@ -19,6 +18,13 @@ def test_rejects_private_ip_literals():
 def test_rejects_nonstandard_ports():
     with pytest.raises(WebAccessError):
         _validate_public_url("https://example.com:8443")
+
+
+def test_rejects_hostname_resolving_to_private_address():
+    private_result = [(None, None, None, None, ("10.0.0.5", 443))]
+    with patch("app.web_intelligence.service.socket.getaddrinfo", return_value=private_result):
+        with pytest.raises(WebAccessError, match="non-public"):
+            _validate_public_url("https://example.com")
 
 
 @pytest.mark.asyncio
