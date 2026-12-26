@@ -88,7 +88,10 @@ async def extract_public_pages(
     cleaned_query = " ".join(query.split())[:500]
     safe_urls = []
     for url in urls[:3]:
-        safe_urls.append(await asyncio.to_thread(_validate_public_url, url))
+        try:
+            safe_urls.append(await asyncio.to_thread(_validate_public_url, url))
+        except WebAccessError:
+            continue
     if not safe_urls:
         return {"results": [], "failed_results": []}
 
