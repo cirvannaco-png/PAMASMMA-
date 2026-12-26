@@ -161,6 +161,75 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_project_tasks",
     }.issubset(tables)
 
+
+    # Exercise the new project/task routes against real Postgres, including
+    # founder ownership isolation and database-level task cascade deletion.
+    from fastapi import HTTPException
+    from app.models.projects import ProjectTask
+    from app.routers.projects import (
+        ProjectCreate,
+        TaskCreate,
+        TaskUpdate,
+        create_project,
+        create_task,
+        delete_project,
+        delete_task,
+        get_project,
+        list_projects,
+        update_task,
+    )
+
+    project_owner = "durable-project-" + uuid.uuid4().hex
+    other_owner = "durable-other-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        created = await create_project(
+            ProjectCreate(name="Durable CRUD acceptance"),
+            {"user_id": project_owner},
+            session,
+        )
+        project_id = uuid.UUID(created["project"]["id"])
+        first_task = await create_task(
+            project_id,
+            TaskCreate(title="Create integration tests"),
+            {"user_id": project_owner},
+            session,
+        )
+        second_task = await create_task(
+            project_id,
+            TaskCreate(title="Verify cascade deletion"),
+            {"user_id": project_owner},
+            session,
+        )
+        listed = await list_projects({"user_id": project_owner}, session)
+        assert listed["count"] == 1
+        assert listed["projects"][0]["task_count"] == 2
+        opened = await get_project(project_id, {"user_id": project_owner}, session)
+        assert len(opened["tasks"]) == 2
+        with pytest.raises(HTTPException) as ownership_error:
+            await get_project(project_id, {"user_id": other_owner}, session)
+        assert ownership_error.value.status_code == 404
+
+        updated = await update_task(
+            project_id,
+            uuid.UUID(first_task["task"]["id"]),
+            TaskUpdate(status="done"),
+            {"user_id": project_owner},
+            session,
+        )
+        assert updated["task"]["status"] == "done"
+        await delete_task(
+            project_id,
+            uuid.UUID(first_task["task"]["id"]),
+            {"user_id": project_owner},
+            session,
+        )
+        await delete_project(project_id, {"user_id": project_owner}, session)
+        remaining = await session.scalar(
+            select(ProjectTask.id).where(ProjectTask.project_id == project_id)
+        )
+        assert remaining is None
+        await session.commit()
+
     # Founder correction lifecycle must be durable and immediately visible.
     from app.intelligence.founder_corrections import (
         approve_override,
