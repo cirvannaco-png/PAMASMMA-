@@ -9,8 +9,9 @@ from app.models.jarvis import (
 )
 from app.models.social import SocialAccount, SocialCampaign, SocialEngagement, SocialPost
 from app.models.user import User
+from app.models.projects import Project, ProjectTask
 
 __all__ = [
     "ActionLog", "Memory", "OverrideQueue", "JarvisConversation", "JarvisMessage", "SocialAccount",
-    "JarvisVoiceDelegation", "JarvisVoiceSession", "JarvisVoiceUsage", "SocialCampaign", "SocialEngagement", "SocialPost", "User",
+    "JarvisVoiceDelegation", "JarvisVoiceSession", "JarvisVoiceUsage", "SocialCampaign", "SocialEngagement", "SocialPost", "User", "Project", "ProjectTask",
 ]
