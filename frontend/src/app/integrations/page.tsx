@@ -71,7 +71,12 @@ export default function IntegrationsPage() {
           }
           if (result.status === "failed") {
             await load();
-            toast.error(result.message ?? "MCP authorization failed. Check the provider's OAuth registration settings.");
+            const diagnostic = [
+              result.category ? String(result.category).replaceAll("_", " ") : "OAuth failed",
+              result.error_type ? String(result.error_type) : "",
+              result.message ?? "Review this provider's remote MCP OAuth registration and callback configuration.",
+            ].filter(Boolean).join(" · ");
+            toast.error(diagnostic);
             window.history.replaceState({}, "", window.location.pathname);
             return;
           }
