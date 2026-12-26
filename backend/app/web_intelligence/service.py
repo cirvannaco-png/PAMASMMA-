@@ -35,7 +35,7 @@ def _validate_public_url(raw_url: str) -> str:
     if not addresses:
         raise WebAccessError("The destination could not be resolved.")
     for address in addresses:
-        ip = ipaddress.ip_address(address.split("%", 1)[0])
+        ip = ipaddress.ip_address(str(address).split("%", 1)[0])
         if not ip.is_global:
             raise WebAccessError("Private and non-public network destinations are blocked.")
     return raw_url.strip()
