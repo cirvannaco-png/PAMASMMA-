@@ -214,6 +214,7 @@ def test_mcp_catalog_contains_all_requested_connections():
     buffer = get_mcp_connection_profile("buffer")
     assert buffer is not None
     assert buffer["risk"] == "critical"
+    assert buffer["remote_endpoints"][0]["auth_mode"] == "bearer"
     assert [item["endpoint"] for item in buffer["remote_endpoints"]] == [
         "https://mcp.buffer.com/mcp"
     ]
