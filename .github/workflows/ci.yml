@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop, fix/production-hardening, feature/website-completion]
   pull_request:
-    branches: [main]
+    branches: [main, feat/prime-projects-timestamps-fixed]
 
 concurrency:
   group: pamasmma-ci-v2-${{ github.workflow }}-${{ github.ref }}
