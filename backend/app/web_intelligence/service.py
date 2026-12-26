@@ -47,21 +47,26 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
         raise WebAccessError("Search query must contain 1–500 characters.")
     if not api_key:
         raise WebAccessError("Web search is not configured. Add TAVILY_API_KEY to the backend environment.")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), trust_env=False) as client:
-        response = await client.post(
-            "https://api.tavily.com/search",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "query": cleaned,
-                "search_depth": "basic",
-                "max_results": 6,
-                "include_answer": False,
-                "include_raw_content": False,
-            },
-        )
-        if response.status_code >= 400:
-            raise WebAccessError("The configured search provider is unavailable.")
-        payload = response.json()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), trust_env=False) as client:
+            response = await client.post(
+                "https://api.tavily.com/search",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "query": cleaned,
+                    "search_depth": "basic",
+                    "max_results": 6,
+                    "include_answer": False,
+                    "include_raw_content": False,
+                },
+            )
+            if response.status_code >= 400:
+                raise WebAccessError("The configured search provider is unavailable.")
+            payload = response.json()
+    except WebAccessError:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise WebAccessError("The configured search provider is unavailable.") from exc
     results = []
     for item in payload.get("results", [])[:6]:
         url = item.get("url")
@@ -95,26 +100,31 @@ async def extract_public_pages(
     if not safe_urls:
         return {"results": [], "failed_results": []}
 
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(25.0, connect=5.0),
-        trust_env=False,
-    ) as client:
-        response = await client.post(
-            "https://api.tavily.com/extract",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "urls": safe_urls,
-                "query": cleaned_query,
-                "chunks_per_source": 3,
-                "extract_depth": "basic",
-                "format": "markdown",
-                "timeout": 20,
-                "include_images": False,
-            },
-        )
-        if response.status_code >= 400:
-            raise WebAccessError("The configured web extraction provider is unavailable.")
-        payload = response.json()
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0, connect=5.0),
+            trust_env=False,
+        ) as client:
+            response = await client.post(
+                "https://api.tavily.com/extract",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "urls": safe_urls,
+                    "query": cleaned_query,
+                    "chunks_per_source": 3,
+                    "extract_depth": "basic",
+                    "format": "markdown",
+                    "timeout": 20,
+                    "include_images": False,
+                },
+            )
+            if response.status_code >= 400:
+                raise WebAccessError("The configured web extraction provider is unavailable.")
+            payload = response.json()
+    except WebAccessError:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise WebAccessError("The configured web extraction provider is unavailable.") from exc
 
     extracted = []
     for item in payload.get("results", [])[:3]:
