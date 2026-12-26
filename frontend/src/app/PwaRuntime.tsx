@@ -40,13 +40,10 @@ export function InstallPwaButton() {
     };
   }, []);
 
-  if (!installEvent) {
-    return (
-      <p className="max-w-xs text-xs leading-5 text-[#938b9e]">
-        Install PAMASMMA from Chrome: open the browser menu and choose “Install app” or “Add to Home screen”.
-      </p>
-    );
-  }
+  // Do not render browser-specific installation instructions when the browser
+  // does not expose the native install prompt. The PWA remains installable
+  // through supported browser UI without adding permanent instructional copy.
+  if (!installEvent) return null;
 
   return (
     <button
