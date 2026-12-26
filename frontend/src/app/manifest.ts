@@ -5,17 +5,19 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "PAMASMMA — Personal AI Companion",
     short_name: "PAMASMMA",
-    description: "Your governed personal AI companion and executive intelligence workspace.",
+    description: "Your refined personal AI companion and executive intelligence workspace.",
     start_url: "/auth",
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
-    background_color: "#04040D",
-    theme_color: "#07071A",
+    background_color: "#09090F",
+    theme_color: "#09090F",
     categories: ["productivity", "utilities"],
     icons: [
-      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
-      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" }
+      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/pamasmma-symbol.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }
     ]
   };
 }
