@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 import httpx
 
 
-
 # Cache only public search/extraction responses. The cache key is a digest, the
 # cache is bounded and short-lived, and no conversation or model output is kept.
 _PUBLIC_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
@@ -202,4 +201,5 @@ async def extract_public_pages(
     }
     _public_cache_set(cache_key, result)
     return result
+
 
