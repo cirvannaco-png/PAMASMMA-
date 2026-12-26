@@ -168,3 +168,24 @@ async def test_completed_voice_delegation_returns_durable_cached_result(monkeypa
         cast(AsyncSession, object()),
     )
     assert result == cached
+
+
+def test_turn_request_layer_controls_default_to_auto():
+    from app.jarvis.router import TurnRequest
+
+    request = TurnRequest(content="Research this topic")
+    assert request.disabled_layers == []
+
+
+def test_turn_request_accepts_only_unique_optional_layer_disables():
+    import pytest
+    from pydantic import ValidationError
+    from app.jarvis.router import TurnRequest
+
+    request = TurnRequest(content="Analyse this", disabled_layers=["web", "memory"])
+    assert request.disabled_layers == ["web", "memory"]
+    with pytest.raises(ValidationError):
+        TurnRequest(content="Analyse this", disabled_layers=["web", "web"])
+    with pytest.raises(ValidationError):
+        TurnRequest(content="Analyse this", disabled_layers=["mcp"])
+

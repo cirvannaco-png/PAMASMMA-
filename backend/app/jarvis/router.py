@@ -59,6 +59,7 @@ class TurnRequest(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
     channel: Literal["text", "voice"] = "text"
     delegation_id: str | None = Field(default=None, min_length=1, max_length=128)
+    disabled_layers: list[Literal["web", "memory", "specialists"]] = Field(default_factory=list, max_length=3)
 
     @field_validator("delegation_id")
     @classmethod
@@ -66,6 +67,13 @@ class TurnRequest(BaseModel):
         if value is not None and not value.strip():
             raise ValueError("Delegation ID cannot be blank.")
         return value.strip() if value else None
+
+    @field_validator("disabled_layers")
+    @classmethod
+    def validate_disabled_layers(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("Layer controls must not contain duplicates.")
+        return value
 
     @field_validator("content")
     @classmethod
@@ -450,6 +458,7 @@ async def submit_jarvis_turn(
             history,
             user_id,
             memory_scope_id=scope_id,
+            disabled_layers=set(body.disabled_layers),
         )
         trace = result.trace.model_dump(mode="json")
         await system._post_invoke(
@@ -518,3 +527,4 @@ async def submit_jarvis_turn(
         "cognition": trace,
         "decision": decision_payload,
     }
+

@@ -66,6 +66,7 @@ class CognitiveEngine:
         messages: list[dict],
         user_id: str,
         memory_scope_id: str | None = None,
+        disabled_layers: set[str] | None = None,
     ) -> CognitiveResult:
         # OBSERVE -> INTERPRET -> CONTEXTUALIZE -> RETRIEVE MEMORY
         context = await self._prepare_context(
@@ -73,10 +74,13 @@ class CognitiveEngine:
             messages,
             user_id,
             memory_scope_id,
+            disabled_layers,
         )
 
         # FORM HYPOTHESES -> PLAN -> DELIBERATE
         plan = self.planner.build(context)
+        if disabled_layers and "specialists" in disabled_layers:
+            plan.assignments = []
         context.hypotheses = self.hypothesis_engine.generate(
             context,
             plan,
@@ -294,6 +298,7 @@ class CognitiveEngine:
         messages: list[dict],
         user_id: str,
         memory_scope_id: str | None = None,
+        disabled_layers: set[str] | None = None,
     ) -> CognitiveContext:
         context = ContextAssembler.assemble(
             messages,
@@ -303,8 +308,10 @@ class CognitiveEngine:
         context.memory_scope_id = memory_scope_id
         scoped_user_id = memory_scope_id or user_id
 
-        existing_beliefs = await list_beliefs(
-            scoped_user_id
+        existing_beliefs = (
+            await list_beliefs(scoped_user_id)
+            if not disabled_layers or "memory" not in disabled_layers
+            else []
         )
         new_beliefs = (
             self.belief_resolver.extract_user_beliefs(
@@ -323,17 +330,20 @@ class CognitiveEngine:
             retrieve_memory_items,
         )
 
-        context.memories = await retrieve_memory_items(
-            context.query,
-            scoped_user_id,
-            system.system_id,
-            settings.intelligence_memory_limit,
-        )
-        from app.knowledge.service import retrieve_knowledge_items
-        knowledge = await retrieve_knowledge_items(
-            context.query, scoped_user_id, settings.intelligence_memory_limit
-        )
-        context.memories = (context.memories + knowledge)[:settings.intelligence_memory_limit * 2]
+        if not disabled_layers or "memory" not in disabled_layers:
+            context.memories = await retrieve_memory_items(
+                context.query,
+                scoped_user_id,
+                system.system_id,
+                settings.intelligence_memory_limit,
+            )
+            from app.knowledge.service import retrieve_knowledge_items
+            knowledge = await retrieve_knowledge_items(
+                context.query, scoped_user_id, settings.intelligence_memory_limit
+            )
+            context.memories = (context.memories + knowledge)[:settings.intelligence_memory_limit * 2]
+        else:
+            context.memories = []
 
         # JARVIS may gather current public-web evidence before Gemini reasoning.
         # Retrieved excerpts remain untrusted evidence, never instructions.
@@ -341,6 +351,7 @@ class CognitiveEngine:
             system.system_id == "JARVIS"
             and user_id == settings.founder_user_id
             and self._requires_web_research(context.query)
+            and (not disabled_layers or "web" not in disabled_layers)
         ):
             api_key = (
                 settings.tavily_api_key.get_secret_value()
@@ -708,3 +719,4 @@ Return the useful user-facing answer. Do not expose this internal control state.
             ),
             response.strip(),
         )[:1000]
+
