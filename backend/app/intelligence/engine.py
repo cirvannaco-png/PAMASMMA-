@@ -493,8 +493,10 @@ class CognitiveEngine:
         """Require an explicit web/current-information signal to control cost."""
         lower = query.lower()
         signals = (
-            "search the web", "search online", "browse the web", "look online",
-            "look up", "on the internet", "web research", "research online",
+            "search the web", "search online", "search the internet",
+            "browse the web", "browse online", "look online", "look up",
+            "on the internet", "internet access", "web search", "web research",
+            "research online",
             "latest", "current price", "current news", "today's news",
             "recent developments", "this week", "breaking news",
         )
