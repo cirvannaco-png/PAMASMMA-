@@ -13,6 +13,14 @@ CurrentUser = Annotated[dict, Depends(get_current_user)]
 settings = get_settings()
 
 
+def _require_founder(current_user: dict) -> None:
+    if current_user.get("user_id") != settings.founder_user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Web Intelligence is currently restricted to the founder account.",
+        )
+
+
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
 
@@ -23,18 +31,25 @@ class OpenPageRequest(BaseModel):
 
 @router.post("/search")
 async def search_web(body: SearchRequest, current_user: CurrentUser) -> dict:
+    _require_founder(current_user)
     try:
-        return await search_public_web(body.query, settings.tavily_api_key.get_secret_value() if settings.tavily_api_key else None)
+        api_key = settings.tavily_api_key.get_secret_value() if settings.tavily_api_key else None
+        return await search_public_web(body.query, api_key)
     except WebAccessError as exc:
-        raise HTTPException(503 if "not configured" in str(exc) else 422, str(exc)) from exc
+        status_code = 503 if "not configured" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
 
 @router.post("/open")
 async def open_webpage(body: OpenPageRequest, current_user: CurrentUser) -> dict:
+    _require_founder(current_user)
     try:
         return await fetch_public_page(body.url)
     except WebAccessError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         # Do not disclose transport exceptions, headers, or response bodies.
-        raise HTTPException(502, "The webpage could not be retrieved safely.") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="The webpage could not be retrieved safely.",
+        ) from exc
