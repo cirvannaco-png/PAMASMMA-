@@ -77,7 +77,7 @@ export default function AuthPage() {
     <main className="pamasmma-page min-h-screen bg-[#04040D] px-6 py-10 text-[#D0D0EC]">
       <div className="mx-auto flex min-h-[80vh] max-w-md items-center">
         <div className="pamasmma-auth-card w-full rounded-3xl border border-[#222243] bg-[#07071A] p-7 shadow-[0_30px_90px_rgba(0,0,0,.35)] sm:p-8">
-          <Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#51517A] hover:text-[#8585AD]">← PAMASMMA</Link>
+          <div className="mb-7 flex items-center gap-3"><img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA official logo" className="h-12 w-12 rounded-2xl shadow-[0_0_28px_rgba(161,138,255,.18)]" /><div><div className="text-xs font-extrabold tracking-[.24em] text-[#f5f0e8]">PAMASMMA</div><div className="mt-1 font-mono text-[8px] tracking-[.18em] text-[#dfbd78]">PRIME · SECURE FOUNDER SESSION</div></div></div><Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#91879c] hover:text-[#dfbd78]">← PUBLIC GATEWAY</Link>
           <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
           <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
