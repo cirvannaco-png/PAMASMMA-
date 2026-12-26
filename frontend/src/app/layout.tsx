@@ -8,10 +8,10 @@ const inter = Inter({ subsets: ["latin"], display: "swap" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "PAMASMMA — Personal AI Companion",
-  description: "A refined personal AI companion and executive intelligence workspace.",
+  title: "PAMASMMA Prime — Intelligence, in command",
+  description: "A governed personal intelligence command centre for reasoning, memory, research and action.",
   robots: { index: true, follow: true },
-  applicationName: "PAMASMMA",
+  applicationName: "PAMASMMA Prime",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [{ url: "/brand/pamasmma-symbol.svg", type: "image/svg+xml" }],
@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <InstallPwaButton />
         </div>
         <Toaster position="bottom-right" toastOptions={{ style: {
-          background: "#15151F", color: "#F5F0E8", border: "1px solid rgba(216,183,106,.24)",
+          background: "#15151F", color: "#F5F0E8", border: "1px solid rgba(223,189,120,.24)",
           fontFamily: "Inter, sans-serif", fontSize: "13px"
         } }} />
       </body>
