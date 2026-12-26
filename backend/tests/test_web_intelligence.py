@@ -2,8 +2,8 @@ from unittest.mock import patch
 
 import pytest
 
-from app.web_intelligence.service import WebAccessError, _validate_public_url, search_public_web
 from app.intelligence.engine import CognitiveEngine
+from app.web_intelligence.service import WebAccessError, _validate_public_url, search_public_web
 
 
 def test_rejects_http_urls():
