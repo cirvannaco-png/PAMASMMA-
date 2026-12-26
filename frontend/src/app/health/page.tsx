@@ -26,14 +26,14 @@ export default function HealthPage() {
       next.push({ name: "PAMASMMA API", state: result.status === "healthy" ? "online" : "degraded", detail: `Version ${result.version ?? "unknown"} · ${result.persistence ?? "unknown"} persistence` });
       next.push({ name: "PostgreSQL", state: result.database === true ? "online" : result.persistence === "memory" ? "degraded" : "offline", detail: result.database === true ? "Durable database connection verified" : result.persistence === "memory" ? "Ephemeral mode; project data is not durable" : "Database connection check failed" });
       next.push({ name: "Valkey / Redis", state: result.redis === true ? "online" : result.persistence === "memory" ? "degraded" : "offline", detail: result.redis === true ? "Session/cache service responds" : "Session/cache service did not respond" });
-      next.push({ name: "Gemini / Intelligence", state: result.intelligence ? "online" : "unknown", detail: `Configured provider: ${result.intelligence ?? "not reported"}; generation is not invoked by this health check` });
+      next.push({ name: "AI provider configuration", state: "unknown", detail: `Configured provider: ${result.intelligence ?? "not reported"}; a successful model completion has not been tested` });
     } catch {
       next.push({ name: "PAMASMMA API", state: "offline", detail: "Health endpoint did not respond" });
     }
     try {
       const result = await integrations.list();
       const connections = [...(result.integrations ?? []), ...(result.mcp ?? [])] as Array<Record<string, unknown>>;
-      next.push({ name: "Connected integrations", state: "online", detail: `${connections.length} integration records visible; individual OAuth/tool readiness must be checked in Integrations` });
+      next.push({ name: "Integration inventory", state: "unknown", detail: `${connections.length} integration records visible; individual OAuth/tool readiness must be checked in Integrations` });
     } catch {
       next.push({ name: "Connected integrations", state: "unknown", detail: "Authenticated integration inventory could not be loaded" });
     }
@@ -58,7 +58,7 @@ export default function HealthPage() {
   }, [isAuthenticated, refresh]);
 
   if (isRestoring || !isAuthenticated) return null;
-  const overall = checks.some(c=>c.state==="offline") ? "Attention required" : checks.some(c=>c.state==="degraded") ? "Partially operational" : checks.length ? "Core systems operational" : "Checking systems";
+  const overall = checks.some(c=>c.state==="offline") ? "Attention required" : checks.some(c=>c.state==="degraded") ? "Partially operational" : checks.some(c=>c.state==="unknown") ? "Some services unverified" : checks.length ? "Core systems operational" : "Checking systems";
   return <main className="min-h-[100dvh] bg-[#09090F] px-4 py-7 text-[#F5F0E8] sm:px-8"><div className="mx-auto max-w-5xl">
     <header className="mb-8 flex flex-wrap items-center justify-between gap-4"><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME / OBSERVABILITY</p><h1 className="mt-2 text-2xl font-semibold">System health</h1><p className="mt-2 text-sm text-[#A9A1B2]">Dependency checks refreshed every 30 seconds.</p></div><div className="flex gap-2"><button onClick={()=>void refresh()} disabled={refreshing} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">{refreshing?"Checking…":"Refresh now"}</button><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">← Command centre</Link></div></header>
     <section className="mb-5 rounded-2xl border border-white/[.08] bg-[#14121B] p-5"><p className="font-mono text-[9px] tracking-[.18em] text-[#91899D]">CURRENT POSTURE</p><h2 className="mt-2 text-xl font-semibold">{overall}</h2><p className="mt-2 text-xs text-[#91899D]">{checkedAt ? `Last checked ${checkedAt}` : "Waiting for first check"}</p></section>
