@@ -45,9 +45,16 @@ class McpConnectorCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_auth_mode(self):
-        if self.auth_mode == "none" and (self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer):
+        if self.auth_mode == "none" and (
+            self.bearer_token
+            or self.oauth_client_id
+            or self.oauth_client_secret
+            or self.oauth_issuer
+        ):
             raise ValueError("Public MCP mode cannot include credentials.")
-        if self.auth_mode == "bearer" and (self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer):
+        if self.auth_mode == "bearer" and (
+            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer
+        ):
             raise ValueError("OAuth client credentials require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
             raise ValueError("Bearer token and OAuth authentication cannot be combined.")
