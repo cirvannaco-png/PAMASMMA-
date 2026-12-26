@@ -680,10 +680,10 @@ export const jarvis = {
       `/jarvis/conversations/${encodeURIComponent(conversationId)}`,
     ),
 
-  sendTurn: (conversationId: string, content: string) =>
+  sendTurn: (conversationId: string, content: string, disabledLayers: string[] = []) =>
     apiFetch<JarvisTurnResponse>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/turns`,
-      { method: "POST", body: JSON.stringify({ content }) },
+      { method: "POST", body: JSON.stringify({ content, disabled_layers: disabledLayers }) },
     ),
 
   createVoiceSession: (conversationId: string, sdp: string) =>
@@ -772,3 +772,4 @@ export const webIntelligence = {
       body: JSON.stringify({ url }),
     }),
 };
+
