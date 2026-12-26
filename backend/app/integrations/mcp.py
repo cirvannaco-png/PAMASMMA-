@@ -170,7 +170,13 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "The provider rejected the PKCE authorization exchange. Confirm that the provider supports OAuth authorization-code flow with S256 PKCE for remote MCP clients.",
             status,
         )
-    if "issuer" in diagnostic or "authorization server" in diagnostic and ("mismatch" in diagnostic or "different" in diagnostic):
+    if (
+        "issuer" in diagnostic
+        and ("mismatch" in diagnostic or "different" in diagnostic or "does not match" in diagnostic)
+    ) or (
+        "authorization server" in diagnostic
+        and ("mismatch" in diagnostic or "different" in diagnostic)
+    ):
         return (
             "issuer_mismatch",
             "The authorization-server issuer returned during discovery or callback did not match the expected issuer. Verify the MCP server's protected-resource metadata and the configured provider issuer.",
