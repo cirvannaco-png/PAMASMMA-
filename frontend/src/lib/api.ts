@@ -773,3 +773,44 @@ export const webIntelligence = {
     }),
 };
 
+
+
+export interface PrimeProject {
+  id: string;
+  name: string;
+  description: string;
+  status: "active" | "paused" | "completed" | "archived";
+  color: "gold" | "violet" | "blue" | "green";
+  task_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface PrimeTask {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string;
+  status: "todo" | "in_progress" | "done";
+  priority: "low" | "medium" | "high";
+  position: number;
+  due_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export const projects = {
+  list: () => apiFetch<{ projects: PrimeProject[]; count: number }>("/projects"),
+  create: (body: { name: string; description?: string; color?: PrimeProject["color"] }) =>
+    apiFetch<{ project: PrimeProject }>("/projects", { method: "POST", body: JSON.stringify(body) }),
+  get: (id: string) => apiFetch<{ project: PrimeProject; tasks: PrimeTask[] }>(`/projects/${encodeURIComponent(id)}`),
+  update: (id: string, body: Partial<Pick<PrimeProject, "name" | "description" | "status" | "color">>) =>
+    apiFetch<{ project: PrimeProject }>(`/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  remove: (id: string) => apiFetch<{ status: string; project_id: string }>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  createTask: (projectId: string, body: { title: string; description?: string; priority?: PrimeTask["priority"] }) =>
+    apiFetch<{ task: PrimeTask }>(`/projects/${encodeURIComponent(projectId)}/tasks`, { method: "POST", body: JSON.stringify(body) }),
+  updateTask: (projectId: string, taskId: string, body: Partial<Pick<PrimeTask, "title" | "description" | "status" | "priority" | "due_at">>) =>
+    apiFetch<{ task: PrimeTask }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  removeTask: (projectId: string, taskId: string) =>
+    apiFetch<{ status: string; task_id: string }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
+};
