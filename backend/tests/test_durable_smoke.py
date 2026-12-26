@@ -201,7 +201,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
             {"user_id": project_owner},
             session,
         )
-        listed = await list_projects({"user_id": project_owner}, session)
+        listed = await list_projects({"user_id": project_owner}, session, 100)
         assert listed["count"] == 1
         assert listed["projects"][0]["task_count"] == 2
         opened = await get_project(project_id, {"user_id": project_owner}, session)
