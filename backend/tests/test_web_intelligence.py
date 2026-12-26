@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from app.web_intelligence.service import WebAccessError, _validate_public_url, search_public_web
+from app.intelligence.engine import CognitiveEngine
 
 
 def test_rejects_http_urls():
@@ -37,3 +38,10 @@ async def test_search_requires_provider_configuration():
 async def test_search_validates_query():
     with pytest.raises(WebAccessError):
         await search_public_web(" ", "test-key")
+
+
+
+def test_jarvis_web_research_trigger_is_explicit():
+    assert CognitiveEngine._requires_web_research("Search the internet for current AI news")
+    assert CognitiveEngine._requires_web_research("What is the latest update?")
+    assert not CognitiveEngine._requires_web_research("Explain how a database index works")
