@@ -1,10 +1,10 @@
 """HTTP boundary for Google Workspace and governed MCP connectors."""
 import base64
-
-import httpx
 import secrets
 from typing import Annotated
 from urllib.parse import quote
+
+import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
