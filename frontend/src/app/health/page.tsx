@@ -52,9 +52,12 @@ export default function HealthPage() {
   useEffect(() => { if (!isRestoring && !isAuthenticated) router.replace("/auth"); }, [isAuthenticated, isRestoring, router]);
   useEffect(() => {
     if (!isAuthenticated) return;
-    void refresh();
+    const initial = window.setTimeout(() => void refresh(), 0);
     const timer = window.setInterval(() => void refresh(), 30000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
   }, [isAuthenticated, refresh]);
 
   if (isRestoring || !isAuthenticated) return null;
