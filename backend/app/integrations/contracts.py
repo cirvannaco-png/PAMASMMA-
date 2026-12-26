@@ -33,7 +33,7 @@ class DriveUpload(BaseModel):
 class McpConnectorCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     endpoint: HttpUrl
-    auth_mode: Literal["bearer", "oauth"] = "bearer"
+    auth_mode: Literal["none", "bearer", "oauth"] = "bearer"
     bearer_token: str | None = Field(default=None, max_length=10000)
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
@@ -45,9 +45,9 @@ class McpConnectorCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_auth_mode(self):
-        if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret
-        ):
+        if self.auth_mode == "none" and (self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer):
+            raise ValueError("Public MCP mode cannot include credentials.")
+        if self.auth_mode == "bearer" and (self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer):
             raise ValueError("OAuth client credentials require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
             raise ValueError("Bearer token and OAuth authentication cannot be combined.")
