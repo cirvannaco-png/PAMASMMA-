@@ -25,7 +25,7 @@ export default function HomePage() {
       <div className="prime-ambient" aria-hidden="true" />
       <header className="prime-nav">
         <Link href="/" className="prime-brand" aria-label="PAMASMMA home">
-          <img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA official logo" className="prime-brand-mark" />
+          <img src="/brand/pamasmma-mark.webp" alt="PAMASMMA official logo" className="prime-brand-mark" />
           <span><strong>PAMASMMA</strong><small>PRIME · INTELLIGENCE, IN COMMAND</small></span>
         </Link>
         <div className="prime-nav-right">
@@ -54,7 +54,7 @@ export default function HomePage() {
           <div className="prime-preview-top"><div><span className="prime-preview-dot" /> PRIME COMMAND</div><span>CORE ONLINE</span></div>
           <div className="prime-preview-body">
             <aside className="prime-preview-rail">
-              <img src="/brand/pamasmma-symbol.svg" alt="" />
+              <img src="/brand/pamasmma-mark.webp" alt="" />
               <span className="selected">⌘</span><span>◉</span><span>⌁</span><span>◇</span>
             </aside>
             <div className="prime-preview-main">
@@ -85,7 +85,7 @@ export default function HomePage() {
         <div className="prime-system-grid">{SYSTEMS.map(([id, name]) => <div key={id}><span>{id}</span><strong>{name}</strong></div>)}</div>
       </section>
 
-      <footer className="prime-footer"><div className="prime-brand"><img src="/brand/pamasmma-symbol.svg" alt="" className="prime-brand-mark" /><span><strong>PAMASMMA</strong><small>PRIME · CIRVANNA</small></span></div><span>INTELLIGENCE WITH INTENT. ACTION WITH GOVERNANCE.</span></footer>
+      <footer className="prime-footer"><div className="prime-brand"><img src="/brand/pamasmma-mark.webp" alt="" className="prime-brand-mark" /><span><strong>PAMASMMA</strong><small>PRIME · CIRVANNA</small></span></div><span>INTELLIGENCE WITH INTENT. ACTION WITH GOVERNANCE.</span></footer>
     </main>
   );
 }
