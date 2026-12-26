@@ -47,7 +47,7 @@ def _normalise(item: dict[str, Any]) -> dict[str, Any]:
     auth = item.get("auth")
     auth = auth if isinstance(auth, list) else []
     remote_http = "streamable-http" in transports and isinstance(endpoint, str)
-    explicitly_public = bool(auth) and all(
+    explicitly_public = any(
         str(method).lower() in {"none", "no-auth", "public"} for method in auth
     )
     return {
@@ -55,6 +55,7 @@ def _normalise(item: dict[str, Any]) -> dict[str, Any]:
         "description": str(item.get("description") or "")[:1200],
         "category": str(item.get("category") or ""),
         "provider": str(item.get("provider") or ""),
+        "language": str(item.get("language") or "Other"),
         "tags": [str(tag)[:80] for tag in item.get("tags", [])[:20]]
         if isinstance(item.get("tags"), list)
         else [],
@@ -65,7 +66,7 @@ def _normalise(item: dict[str, Any]) -> dict[str, Any]:
             "oauth" if "oauth" in auth else "bearer" if auth else "unknown"
         ),
         "backing": str(item.get("backing") or "unknown"),
-        "official": item.get("official") is True,
+        "official": str(item.get("backing") or "").lower() in {"protocol", "vendor"},
         "pricing": str(item.get("pricing") or "unspecified"),
         "repository": item.get("repository") or item.get("url"),
         "connectable": bool(remote_http),
