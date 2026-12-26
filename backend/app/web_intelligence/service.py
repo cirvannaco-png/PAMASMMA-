@@ -67,8 +67,15 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
         raise
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise WebAccessError("The configured search provider is unavailable.") from exc
+    if not isinstance(payload, dict):
+        raise WebAccessError("The search provider returned an invalid response.")
+    raw_results = payload.get("results", [])
+    if not isinstance(raw_results, list):
+        raise WebAccessError("The search provider returned an invalid result set.")
     results = []
-    for item in payload.get("results", [])[:6]:
+    for item in raw_results[:6]:
+        if not isinstance(item, dict):
+            continue
         url = item.get("url")
         if not isinstance(url, str) or not url.startswith("https://"):
             continue
@@ -126,8 +133,15 @@ async def extract_public_pages(
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise WebAccessError("The configured web extraction provider is unavailable.") from exc
 
+    if not isinstance(payload, dict):
+        raise WebAccessError("The extraction provider returned an invalid response.")
+    raw_results = payload.get("results", [])
+    if not isinstance(raw_results, list):
+        raise WebAccessError("The extraction provider returned an invalid result set.")
     extracted = []
-    for item in payload.get("results", [])[:3]:
+    for item in raw_results[:3]:
+        if not isinstance(item, dict):
+            continue
         url = item.get("url")
         content = item.get("raw_content")
         if isinstance(url, str) and isinstance(content, str):
