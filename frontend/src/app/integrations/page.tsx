@@ -25,7 +25,7 @@ export default function IntegrationsPage() {
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
-  const [authMode, setAuthMode] = useState<"bearer" | "oauth">("bearer");
+  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth">("bearer");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
@@ -249,11 +249,13 @@ export default function IntegrationsPage() {
             <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://example.com/mcp" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
               Authentication mode
-              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "bearer" | "oauth")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
+              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "none" | "bearer" | "oauth")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
+                <option value="none">Public server / no authentication</option>
+                <option value="bearer">Bearer token / API token</option>
                 <option value="oauth">OAuth 2.1 / MCP authorization</option>
-                <option value="bearer">Bearer token / public server</option>
               </select>
             </label>
+            {authMode === "none" && <p style={{ color: "#D5B46D", fontSize: 11, margin: 0 }}>Use only when this endpoint is intentionally public and requires no credentials. PAMASMMA still enforces HTTPS, public-IP validation, owner isolation, audit logging and confirmation before every tool call.</p>}
             {authMode === "bearer" && (
               <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token (optional)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             )}
