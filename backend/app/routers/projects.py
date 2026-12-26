@@ -146,6 +146,7 @@ async def delete_project(project_id: uuid.UUID, user: CurrentUser, db: Database)
         raise HTTPException(status_code=503, detail="Durable project storage is unavailable.")
     row = await _owned_project(db, project_id, user["user_id"])
     await db.delete(row)
+    await db.flush()
     return {"status": "deleted", "project_id": str(project_id)}
 
 
