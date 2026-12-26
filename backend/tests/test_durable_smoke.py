@@ -194,7 +194,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
             {"user_id": project_owner},
             session,
         )
-        second_task = await create_task(
+        await create_task(
             project_id,
             TaskCreate(title="Verify cascade deletion"),
             {"user_id": project_owner},
