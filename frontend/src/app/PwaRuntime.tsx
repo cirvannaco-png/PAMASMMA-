@@ -31,9 +31,7 @@ export function InstallPwaButton() {
       event.preventDefault();
       setInstallEvent(event as InstallPromptEvent);
     };
-    const onInstalled = () => {
-      setInstallEvent(null);
-    };
+    const onInstalled = () => setInstallEvent(null);
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
@@ -44,8 +42,8 @@ export function InstallPwaButton() {
 
   if (!installEvent) {
     return (
-      <p className="max-w-xs text-xs leading-5 text-[#77779A]">
-        To install: open this site in Chrome, then use the browser menu → Add to Home screen or Install app.
+      <p className="max-w-xs text-xs leading-5 text-[#938b9e]">
+        Install PAMASMMA from Chrome: open the browser menu and choose “Install app” or “Add to Home screen”.
       </p>
     );
   }
@@ -58,7 +56,7 @@ export function InstallPwaButton() {
         const choice = await installEvent.userChoice;
         if (choice.outcome === "accepted") setInstallEvent(null);
       }}
-      className="rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#7951FF]"
+      className="rounded-xl border border-[#f2d99d]/40 bg-gradient-to-r from-[#f0d99f] via-[#dfbd78] to-[#bd9251] px-4 py-2.5 text-xs font-bold text-[#1b160d] shadow-[0_8px_28px_rgba(223,189,120,.18)] transition hover:brightness-110"
     >
       Install PAMASMMA
     </button>
