@@ -101,7 +101,14 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
     async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), trust_env=False) as client:
         response = await client.post(
             "https://api.tavily.com/search",
-            json={"api_key": api_key, "query": cleaned, "search_depth": "basic", "max_results": 6, "include_answer": False},
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "query": cleaned,
+                "search_depth": "basic",
+                "max_results": 6,
+                "include_answer": False,
+                "include_raw_content": False,
+            },
         )
         if response.status_code >= 400:
             raise WebAccessError("The configured search provider is unavailable.")
@@ -118,3 +125,55 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
             "score": item.get("score"),
         })
     return {"query": cleaned, "provider": "tavily", "results": results}
+
+
+
+async def extract_public_pages(
+    urls: list[str],
+    query: str,
+    api_key: str | None,
+) -> dict:
+    """Extract a small batch of public pages through Tavily's hosted fetcher."""
+    if not api_key:
+        raise WebAccessError("Web extraction is not configured.")
+    cleaned_query = " ".join(query.split())[:500]
+    safe_urls = []
+    for url in urls[:3]:
+        safe_urls.append(_validate_public_url(url))
+    if not safe_urls:
+        return {"results": [], "failed_results": []}
+
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(25.0, connect=5.0),
+        trust_env=False,
+    ) as client:
+        response = await client.post(
+            "https://api.tavily.com/extract",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "urls": safe_urls,
+                "query": cleaned_query,
+                "chunks_per_source": 3,
+                "extract_depth": "basic",
+                "format": "markdown",
+                "timeout": 20,
+                "include_images": False,
+            },
+        )
+        if response.status_code >= 400:
+            raise WebAccessError("The configured web extraction provider is unavailable.")
+        payload = response.json()
+
+    extracted = []
+    for item in payload.get("results", [])[:3]:
+        url = item.get("url")
+        content = item.get("raw_content")
+        if isinstance(url, str) and isinstance(content, str):
+            extracted.append({
+                "url": url[:2048],
+                "content": content[:8000],
+            })
+    return {
+        "results": extracted,
+        "failed_results": payload.get("failed_results", [])[:3],
+    }
