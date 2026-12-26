@@ -40,7 +40,7 @@ async def search_web(body: SearchRequest, current_user: CurrentUser) -> dict:
         api_key = settings.tavily_api_key.get_secret_value() if settings.tavily_api_key else None
         return await search_public_web(body.query, api_key)
     except WebAccessError as exc:
-        status_code = 503 if "not configured" in str(exc) else 422
+        status_code = 503 if any(term in str(exc) for term in ("not configured", "unavailable")) else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
 
@@ -69,7 +69,8 @@ async def open_webpage(body: OpenPageRequest, current_user: CurrentUser) -> dict
             "truncated": len(item["content"]) >= 8000,
         }
     except WebAccessError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        status_code = 503 if "unavailable" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     except HTTPException:
         raise
     except Exception as exc:
