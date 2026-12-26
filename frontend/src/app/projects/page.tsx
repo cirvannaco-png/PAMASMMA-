@@ -1,17 +1,143 @@
 "use client";
-import Link from "next/link";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
-const workspaces=[{title:"Executive systems",detail:"Cognitive systems, planning and decision support.",href:"/systems",tone:"gold"},{title:"Social workspace",detail:"Campaign preparation and connected publishing integrations.",href:"/social",tone:"violet"},{title:"Image Studio",detail:"Creative generation and asset workflows.",href:"/image-studio",tone:"violet"},{title:"Integrations",detail:"Connected services, MCP discovery and governed tool access.",href:"/integrations",tone:"gold"}];
-export default function ProjectsPage(){
- const router=useRouter();const {isAuthenticated,isRestoring}=useAuth();
- useEffect(()=>{if(!isRestoring&&!isAuthenticated)router.replace("/auth");},[isAuthenticated,isRestoring,router]);
- if(isRestoring||!isAuthenticated)return null;
- return <main className="pamasmma-page min-h-[100dvh] px-4 py-8 sm:px-8"><div className="mx-auto max-w-5xl">
-  <header className="mb-8 flex items-center justify-between gap-4"><div className="flex items-center gap-3"><img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA" className="h-12 w-12 rounded-xl"/><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME</p><h1 className="mt-1 text-2xl font-semibold text-[#F5F0E8]">Projects & Workspaces</h1></div></div><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></header>
-  <p className="mb-6 max-w-2xl text-sm leading-7 text-[#A9A1B2]">A launchpad for existing PAMASMMA workspaces. Persistent project records and project-level task tracking are not yet implemented; these cards open working modules already in the application.</p>
-  <div className="grid gap-4 sm:grid-cols-2">{workspaces.map(item=><Link key={item.href} href={item.href} className="group rounded-2xl border border-white/[.08] bg-[#14121B] p-5 transition hover:-translate-y-0.5 hover:border-[#A78BFA]/30"><p className={`font-mono text-[8px] tracking-[.18em] ${item.tone==="gold"?"text-[#D8B76A]":"text-[#BCA8FF]"}`}>CONNECTED WORKSPACE</p><h2 className="mt-3 text-lg font-semibold text-[#F5F0E8]">{item.title}</h2><p className="mt-2 min-h-10 text-sm leading-6 text-[#91899D]">{item.detail}</p><p className="mt-5 text-[9px] font-semibold tracking-[.15em] text-[#C4B5FD] group-hover:translate-x-1">OPEN WORKSPACE →</p></Link>)}</div>
- </div></main>;
-}
 
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { projects, type PrimeProject, type PrimeTask } from "@/lib/api";
+
+const colors = ["gold", "violet", "blue", "green"] as const;
+const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
+
+export default function ProjectsPage() {
+  const router = useRouter();
+  const { isAuthenticated, isRestoring } = useAuth();
+  const [items, setItems] = useState<PrimeProject[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<PrimeTask[]>([]);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [taskTitle, setTaskTitle] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const result = await projects.list();
+    setItems(result.projects);
+    if (selected && !result.projects.some((p) => p.id === selected)) setSelected(null);
+  }, [selected]);
+
+  const openProject = useCallback(async (id: string) => {
+    setSelected(id);
+    try {
+      const result = await projects.get(id);
+      setTasks(result.tasks);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to open project.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isRestoring && !isAuthenticated) router.replace("/auth");
+  }, [isAuthenticated, isRestoring, router]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let alive = true;
+    projects.list().then((result) => { if (alive) setItems(result.projects); })
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load projects."))
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [isAuthenticated]);
+
+  async function createProject(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      const result = await projects.create({ name: name.trim(), description: description.trim() });
+      setItems((current) => [result.project, ...current]);
+      setName(""); setDescription(""); setSelected(result.project.id); setTasks([]);
+      toast.success("Project created.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Project creation failed.");
+    } finally { setSaving(false); }
+  }
+
+  async function createTask(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !taskTitle.trim()) return;
+    setSaving(true);
+    try {
+      const result = await projects.createTask(selected, { title: taskTitle.trim() });
+      setTasks((current) => [...current, result.task]);
+      setItems((current) => current.map((p) => p.id === selected ? { ...p, task_count: p.task_count + 1 } : p));
+      setTaskTitle("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Task creation failed."); }
+    finally { setSaving(false); }
+  }
+
+  async function updateTask(task: PrimeTask, status: PrimeTask["status"]) {
+    if (!selected) return;
+    try {
+      const result = await projects.updateTask(selected, task.id, { status });
+      setTasks((current) => current.map((item) => item.id === task.id ? result.task : item));
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Task update failed."); }
+  }
+
+  async function updateStatus(project: PrimeProject, status: PrimeProject["status"]) {
+    try {
+      const result = await projects.update(project.id, { status });
+      setItems((current) => current.map((item) => item.id === project.id ? result.project : item));
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Project update failed."); }
+  }
+
+  async function removeProject(project: PrimeProject) {
+    if (!window.confirm(`Delete "${project.name}" and all its tasks?`)) return;
+    try {
+      await projects.remove(project.id);
+      setItems((current) => current.filter((item) => item.id !== project.id));
+      if (selected === project.id) { setSelected(null); setTasks([]); }
+      toast.success("Project deleted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Project deletion failed."); }
+  }
+
+  if (isRestoring || !isAuthenticated) return null;
+  const selectedProject = items.find((p) => p.id === selected) ?? null;
+  return (
+    <main className="min-h-[100dvh] bg-[#09090F] px-4 py-7 text-[#F5F0E8] sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl"/><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME / WORKSPACE</p><h1 className="text-2xl font-semibold">Projects</h1></div></div>
+          <div className="flex gap-2"><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
+        </header>
+        <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL and scoped to the authenticated founder account.</p>
+        <div className="grid gap-6 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
+          <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
+            <h2 className="mb-4 text-sm font-semibold">Create a project</h2>
+            <form onSubmit={createProject} className="space-y-3">
+              <input value={name} onChange={(e)=>setName(e.target.value)} maxLength={120} required placeholder="Project name" className="w-full rounded-xl border border-white/10 bg-[#0B0A11] px-3 py-3 text-sm outline-none focus:border-[#D8B76A]/60"/>
+              <textarea value={description} onChange={(e)=>setDescription(e.target.value)} maxLength={4000} rows={3} placeholder="What are you building?" className="w-full resize-y rounded-xl border border-white/10 bg-[#0B0A11] px-3 py-3 text-sm outline-none focus:border-[#D8B76A]/60"/>
+              <button disabled={saving} className="w-full rounded-xl bg-[#D8B76A] px-4 py-3 text-xs font-semibold text-[#17130B] disabled:opacity-50">{saving ? "Saving…" : "Create project +"}</button>
+            </form>
+            <div className="mt-7 flex items-center justify-between"><h2 className="text-sm font-semibold">Your projects</h2><span className="font-mono text-[10px] text-[#91899D]">{items.length} TOTAL</span></div>
+            <div className="mt-3 space-y-2">
+              {loading ? <p className="py-5 text-sm text-[#91899D]">Loading projects…</p> : items.length === 0 ? <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm leading-6 text-[#91899D]">No projects yet. Create your first project to give your work a permanent home.</p> : items.map((project) => <button key={project.id} onClick={()=>openProject(project.id)} className={`w-full rounded-xl border p-3 text-left transition ${selected===project.id ? "border-[#D8B76A]/50 bg-[#D8B76A]/[.07]" : "border-white/[.07] bg-[#0D0C13] hover:border-white/20"}`}><div className="flex items-center justify-between gap-3"><span className="truncate text-sm font-medium">{project.name}</span><span className="text-[10px] text-[#91899D]">{project.task_count} tasks</span></div><div className="mt-2 flex items-center justify-between"><span className="text-[10px] text-[#A9A1B2]">{statusLabel[project.status]}</span><span className="text-[9px] tracking-widest text-[#D8B76A]">OPEN →</span></div></button>)}
+            </div>
+          </section>
+          <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
+            {!selectedProject ? <div className="grid min-h-[360px] place-items-center text-center"><div><p className="font-mono text-[9px] tracking-[.2em] text-[#BCA8FF]">PROJECT CONTROL</p><h2 className="mt-3 text-xl font-semibold">Select a project</h2><p className="mt-2 max-w-sm text-sm leading-6 text-[#91899D]">Tasks, progress and project controls will appear here.</p></div></div> : <>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PROJECT / {selectedProject.status.toUpperCase()}</p><h2 className="mt-2 text-xl font-semibold">{selectedProject.name}</h2><p className="mt-2 text-sm leading-6 text-[#A9A1B2]">{selectedProject.description || "No description added."}</p></div><button onClick={()=>removeProject(selectedProject)} className="rounded-lg border border-red-400/20 px-3 py-2 text-[10px] text-red-300">Delete project</button></div>
+              <div className="mt-5 flex flex-wrap gap-2">{(["active","paused","completed","archived"] as const).map((s)=><button key={s} onClick={()=>updateStatus(selectedProject,s)} className={`rounded-lg border px-3 py-2 text-[10px] ${selectedProject.status===s?"border-[#D8B76A]/50 bg-[#D8B76A]/10 text-[#E7CB8F]":"border-white/10 text-[#A9A1B2]"}`}>{statusLabel[s]}</button>)}</div>
+              <div className="my-6 h-px bg-white/[.07]"/>
+              <div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Tasks</h3><span className="font-mono text-[10px] text-[#91899D]">{tasks.filter(t=>t.status==="done").length}/{tasks.length} COMPLETE</span></div>
+              <form onSubmit={createTask} className="mb-4 flex gap-2"><input value={taskTitle} onChange={(e)=>setTaskTitle(e.target.value)} required maxLength={180} placeholder="Add a task…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0B0A11] px-3 py-3 text-sm outline-none focus:border-[#D8B76A]/60"/><button disabled={saving} className="rounded-xl border border-[#D8B76A]/30 px-4 text-xs text-[#D8B76A] disabled:opacity-50">Add</button></form>
+              {tasks.length===0 ? <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-[#91899D]">No tasks yet. Add the next concrete action.</p> : <div className="space-y-2">{tasks.map((task)=><div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3"><div className="min-w-0"><p className={`text-sm ${task.status==="done"?"text-[#777080] line-through":"text-[#F5F0E8"}`}>{task.title}</p><p className="mt-1 text-[10px] text-[#91899D]">{task.priority.toUpperCase()} PRIORITY</p></div><select value={task.status} onChange={(e)=>updateTask(task,e.target.value as PrimeTask["status"])} className="rounded-lg border border-white/10 bg-[#15131D] px-2 py-2 text-[10px] text-[#D9D2E3]"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></div>)}</div>}
+            </>}
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
