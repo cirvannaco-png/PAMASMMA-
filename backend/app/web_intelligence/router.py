@@ -6,7 +6,12 @@ from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
-from app.web_intelligence.service import (\n    WebAccessError,\n    extract_public_pages,\n    fetch_public_page,\n    search_public_web,\n)
+from app.web_intelligence.service import (
+    WebAccessError,
+    extract_public_pages,
+    fetch_public_page,
+    search_public_web,
+)
 
 router = APIRouter(prefix="/web", tags=["Web Intelligence"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
