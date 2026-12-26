@@ -245,7 +245,11 @@ async def save_mcp_connector(
 
     assert AsyncSessionLocal is not None
     connector_id = uuid.uuid4()
-    auth_status = "disconnected" if auth_mode == "oauth" else ("public" if auth_mode == "none" else "configured")
+    auth_status = (
+        "disconnected"
+        if auth_mode == "oauth"
+        else ("public" if auth_mode == "none" else "configured")
+    )
     async with AsyncSessionLocal() as session:
         await session.execute(
             text(
