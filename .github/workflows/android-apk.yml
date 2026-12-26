@@ -1,6 +1,11 @@
 name: Android APK
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/capacitor.config.ts"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
   push:
     branches: [feat/android-apk-packaging]
