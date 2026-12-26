@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,14 @@ Database = Annotated[AsyncSession | None, Depends(get_db)]
 
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Project name cannot be blank.")
+        return value
     description: str = Field(default="", max_length=4000)
     status: Literal["active", "paused", "completed", "archived"] = "active"
     color: Literal["gold", "violet", "blue", "green"] = "gold"
@@ -33,6 +41,14 @@ class ProjectUpdate(BaseModel):
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=180)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Task title cannot be blank.")
+        return value
     description: str = Field(default="", max_length=4000)
     status: Literal["todo", "in_progress", "done"] = "todo"
     priority: Literal["low", "medium", "high"] = "medium"
