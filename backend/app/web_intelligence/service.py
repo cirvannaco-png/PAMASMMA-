@@ -1,4 +1,5 @@
 """Safe, bounded access to public web pages and an optional search provider."""
+# ruff: noqa: I001
 from __future__ import annotations
 
 import asyncio
@@ -201,5 +202,6 @@ async def extract_public_pages(
     }
     _public_cache_set(cache_key, result)
     return result
+
 
 
