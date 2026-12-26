@@ -77,7 +77,6 @@ class ProviderRouter:
         max_tokens: int,
     ) -> tuple[ProviderSelection, str]:
         """Compress provider-bound history, then generate with governed failover."""
-        settings = get_settings()
         compressed_prompt, compressed_messages, stats = compress_provider_context(
             system_prompt,
             messages,
