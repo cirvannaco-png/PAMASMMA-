@@ -4,9 +4,47 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import hashlib
+import time
+from collections import OrderedDict
+from copy import deepcopy
 from urllib.parse import urlparse
 
 import httpx
+
+
+
+# Public research results are shareable only after query normalization; the
+# cache key is a one-way digest, so raw user queries are not retained as keys.
+# Entries are bounded and short-lived. No private conversation/model output is
+# cached, and cache misses never add a model call.
+_PUBLIC_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+_PUBLIC_CACHE_TTL_SECONDS = 180
+_PUBLIC_CACHE_MAX_ENTRIES = 128
+
+
+def _public_cache_key(namespace: str, value: str) -> str:
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return f"{namespace}:{digest}"
+
+
+def _public_cache_get(key: str) -> dict | None:
+    entry = _PUBLIC_CACHE.get(key)
+    if entry is None:
+        return None
+    expires_at, value = entry
+    if expires_at <= time.monotonic():
+        _PUBLIC_CACHE.pop(key, None)
+        return None
+    _PUBLIC_CACHE.move_to_end(key)
+    return deepcopy(value)
+
+
+def _public_cache_set(key: str, value: dict) -> None:
+    _PUBLIC_CACHE[key] = (time.monotonic() + _PUBLIC_CACHE_TTL_SECONDS, deepcopy(value))
+    _PUBLIC_CACHE.move_to_end(key)
+    while len(_PUBLIC_CACHE) > _PUBLIC_CACHE_MAX_ENTRIES:
+        _PUBLIC_CACHE.popitem(last=False)
 
 
 class WebAccessError(ValueError):
@@ -86,7 +124,7 @@ async def search_public_web(query: str, api_key: str | None) -> dict:
             "snippet": str(item.get("content", ""))[:1200],
             "score": item.get("score"),
         })
-    return {"query": cleaned, "provider": "tavily", "results": results}
+    result = {"query": cleaned, "provider": "tavily", "results": results}\n    _public_cache_set(cache_key, result)\n    return result
 
 
 
