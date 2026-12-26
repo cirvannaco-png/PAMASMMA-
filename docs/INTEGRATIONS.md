@@ -18,6 +18,8 @@ PAMASMMA can register authorized MCP Streamable HTTP servers per user, discover 
 
 Every remote MCP tool invocation requires explicit confirmation before execution. PAMASMMA does not treat registry presence or remote tool annotations as a security approval: a registry entry is discovery metadata, and annotations are hints rather than trustworthy authorization policy. The official registry exposes an unauthenticated, read-only discovery API under /v0.1/servers.
 
+Public/no-auth connectors send no Authorization header. They are suitable only for intentionally public endpoints. Bearer/API-token connectors send the encrypted token as an Authorization: Bearer credential. Neither mode can bypass provider authentication for a private service; use OAuth or a provider-issued token when the service requires one.
+
 The connector uses the official MCP Python SDK v2 and Streamable HTTP transport. The SDK supports modern 2026-07-28 MCP plus compatibility with earlier protocol-era servers.
 
 PAMASMMA remains model-provider neutral: OpenAI-compatible, Anthropic and local providers can consume the normalized MCP capability layer.
@@ -62,9 +64,10 @@ The catalog intentionally separates **discoverable**, **connected**, and **enabl
 
 ## MCP OAuth lifecycle and egress policy
 
-PAMASMMA now offers two authentication modes per MCP connector:
+PAMASMMA now offers three authentication modes per MCP connector:
 
-- **Bearer token** for an operator-supplied token or a public endpoint.
+- **No authentication (public MCP)** for endpoints explicitly intended for unauthenticated public access. This skips OAuth discovery and client registration entirely; it does not grant access to private provider resources.
+- **Bearer token / API token** for an operator-supplied provider token.
 - **MCP OAuth** through the official MCP Python SDK `OAuthClientProvider`. It uses protected-resource and authorization-server discovery, PKCE/state handling, authorization-code exchange, persisted client registration metadata, token refresh and issuer checks provided by the SDK.
 
 OAuth access/refresh token data and OAuth client registration information are encrypted at rest with PAMASMMA's existing secret-encryption boundary. Plain credentials are never returned by connector-list APIs. The transient authorization code, SDK state, issuer and connector/user association are stored in the Redis-backed single-use callback flow with a bounded expiry. In multi-instance production the API and OAuth flow workers must share the configured Redis-compatible store.
