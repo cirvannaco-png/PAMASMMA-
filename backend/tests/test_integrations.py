@@ -531,3 +531,20 @@ def test_media_provider_catalog_exposes_huggingface_and_comfy_with_cost_disclosu
     assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
     assert "may incur usage charges" in comfy["remote_endpoints"][0]["notes"]
     assert get_mcp_connection_profile("runpod") is None
+
+
+def test_render_infrastructure_profile_uses_official_endpoint_and_strict_risk():
+    profile = get_mcp_connection_profile("render-infrastructure")
+    assert profile is not None
+    assert profile["name"] == "Render Infrastructure"
+    assert profile["risk"] == "critical"
+    assert profile["connection_state"] == "discoverable"
+    assert profile["auth"] == ["token"]
+    assert profile["remote_endpoints"] == [{
+        "label": "Official Render MCP",
+        "endpoint": "https://mcp.render.com/mcp",
+        "auth_mode": "bearer",
+        "notes": profile["remote_endpoints"][0]["notes"],
+    }]
+    assert "infrastructure-ops" in profile["roles"]
+    assert "services" in profile["capabilities"]
