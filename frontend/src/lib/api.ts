@@ -807,7 +807,7 @@ export const projects = {
   update: (id: string, body: Partial<Pick<PrimeProject, "name" | "description" | "status" | "color">>) =>
     apiFetch<{ project: PrimeProject }>(`/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
   remove: (id: string) => apiFetch<{ status: string; project_id: string }>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  createTask: (projectId: string, body: { title: string; description?: string; priority?: PrimeTask["priority"] }) =>
+  createTask: (projectId: string, body: { title: string; description?: string; priority?: PrimeTask["priority"]; due_at?: string }) =>
     apiFetch<{ task: PrimeTask }>(`/projects/${encodeURIComponent(projectId)}/tasks`, { method: "POST", body: JSON.stringify(body) }),
   updateTask: (projectId: string, taskId: string, body: Partial<Pick<PrimeTask, "title" | "description" | "status" | "priority" | "due_at">>) =>
     apiFetch<{ task: PrimeTask }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "PATCH", body: JSON.stringify(body) }),
