@@ -16,6 +16,11 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "PAMASMMA" },
   formatDetection: { telephone: false },
+  icons: {
+    icon: [{ url: "/brand/pamasmma-app-icon.svg", type: "image/svg+xml" }],
+    shortcut: ["/brand/pamasmma-app-icon.svg"],
+    apple: [{ url: "/brand/pamasmma-app-icon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({
@@ -28,9 +33,9 @@ export default function RootLayout({
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="theme-color" content="#07071A" />
-        <link rel="icon" type="image/svg+xml" href="/brand/pamasmma-symbol.svg" />
-        <link rel="apple-touch-icon" href="/brand/pamasmma-symbol.svg" />
+        <meta name="theme-color" content="#10152b" />
+        <link rel="icon" type="image/svg+xml" href="/brand/pamasmma-app-icon.svg" />
+        <link rel="apple-touch-icon" href="/brand/pamasmma-app-icon.svg" />
       </head>
       <body className="min-h-screen overflow-x-hidden bg-[#04040D]">
         <PwaRuntime />
