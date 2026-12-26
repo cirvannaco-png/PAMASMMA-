@@ -236,14 +236,16 @@ async def save_mcp_connector(
     auth_mode: str = "bearer",
 ) -> dict[str, Any]:
     validate_mcp_endpoint(endpoint)
-    if auth_mode not in {"bearer", "oauth"}:
-        raise ValueError("MCP auth_mode must be 'bearer' or 'oauth'.")
+    if auth_mode not in {"none", "bearer", "oauth"}:
+        raise ValueError("MCP auth_mode must be 'none', 'bearer', or 'oauth'.")
+    if auth_mode == "none" and bearer_token:
+        raise ValueError("Public MCP connectors cannot include a bearer token.")
     if auth_mode == "oauth" and bearer_token:
         raise ValueError("Do not supply a bearer token when auth_mode is 'oauth'.")
 
     assert AsyncSessionLocal is not None
     connector_id = uuid.uuid4()
-    auth_status = "disconnected" if auth_mode == "oauth" else "configured"
+    auth_status = "disconnected" if auth_mode == "oauth" else ("public" if auth_mode == "none" else "configured")
     async with AsyncSessionLocal() as session:
         await session.execute(
             text(
@@ -420,6 +422,7 @@ async def set_mcp_connector_enabled(
                     auth_status=CASE
                         WHEN NOT :enabled THEN 'disconnected'
                         WHEN auth_mode='bearer' THEN 'configured'
+                        WHEN auth_mode='none' THEN 'public'
                         ELSE auth_status
                     END,
                     oauth_tokens_enc=CASE
