@@ -1,6 +1,7 @@
 """Safe, bounded access to public web pages and an optional search provider."""
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import socket
 from urllib.parse import urlparse
@@ -17,7 +18,11 @@ def _validate_public_url(raw_url: str) -> str:
         raise WebAccessError("Only HTTPS webpages are supported.")
     if not parsed.hostname or parsed.username or parsed.password:
         raise WebAccessError("The URL is invalid.")
-    if parsed.port not in (None, 443):
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise WebAccessError("The URL contains an invalid port.") from exc
+    if port not in (None, 443):
         raise WebAccessError("Only the standard HTTPS port is supported.")
     host = parsed.hostname.rstrip(".").lower()
     if host in {"localhost", "localhost.localdomain"} or host.endswith(".localhost"):
@@ -83,7 +88,7 @@ async def extract_public_pages(
     cleaned_query = " ".join(query.split())[:500]
     safe_urls = []
     for url in urls[:3]:
-        safe_urls.append(_validate_public_url(url))
+        safe_urls.append(await asyncio.to_thread(_validate_public_url, url))
     if not safe_urls:
         return {"results": [], "failed_results": []}
 
