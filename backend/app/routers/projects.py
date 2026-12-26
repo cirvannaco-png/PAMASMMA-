@@ -130,7 +130,14 @@ async def update_project(project_id: uuid.UUID, body: ProjectUpdate, user: Curre
         if value is not None:
             setattr(row, key, value)
     await db.flush()
-    return {"project": _project_out(row)}
+    await db.refresh(row)
+    count = await db.scalar(
+        select(func.count()).select_from(ProjectTask).where(
+            ProjectTask.project_id == row.id,
+            ProjectTask.user_id == user["user_id"],
+        )
+    )
+    return {"project": _project_out(row, int(count or 0))}
 
 
 @router.delete("/{project_id}")
