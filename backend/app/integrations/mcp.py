@@ -419,7 +419,7 @@ async def _client(
     auth_mode = str(connector.get("auth_mode") or "bearer")
     if auth_mode == "oauth":
         auth = _oauth_client(connector, user_id, oauth_flow_id)
-    elif connector.get("bearer_token_enc"):
+    elif auth_mode == "bearer" and connector.get("bearer_token_enc"):
         headers["Authorization"] = (
             f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
         )
