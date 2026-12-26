@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   applicationName: "PAMASMMA Prime",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [{ url: "/brand/pamasmma-symbol.svg", type: "image/svg+xml" }],
-    apple: [{ url: "/brand/pamasmma-symbol.svg", type: "image/svg+xml" }]
+    icon: [{ url: "/brand/pamasmma-mark.webp", type: "image/webp" }],
+    apple: [{ url: "/brand/pamasmma-mark.webp", type: "image/svg+xml" }]
   },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "PAMASMMA" },
   formatDetection: { telephone: false },
@@ -29,8 +29,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#09090F" />
         <meta name="color-scheme" content="dark" />
-        <link rel="icon" type="image/svg+xml" href="/brand/pamasmma-symbol.svg" />
-        <link rel="apple-touch-icon" href="/brand/pamasmma-symbol.svg" />
+        <link rel="icon" type="image/svg+xml" href="/brand/pamasmma-mark.webp" />
+        <link rel="apple-touch-icon" href="/brand/pamasmma-mark.webp" />
       </head>
       <body className="min-h-screen overflow-x-hidden bg-[#09090F]">
         <PwaRuntime />
