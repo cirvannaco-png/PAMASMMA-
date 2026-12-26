@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
-from app.web_intelligence.service import WebAccessError, fetch_public_page, search_public_web
+from app.web_intelligence.service import (\n    WebAccessError,\n    extract_public_pages,\n    fetch_public_page,\n    search_public_web,\n)
 
 router = APIRouter(prefix="/web", tags=["Web Intelligence"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -44,6 +44,22 @@ async def search_web(body: SearchRequest, current_user: CurrentUser) -> dict:
 async def open_webpage(body: OpenPageRequest, current_user: CurrentUser) -> dict:
     _require_founder(current_user)
     try:
+        if settings.tavily_api_key:
+            extracted = await extract_public_pages(
+                [body.url],
+                body.url,
+                settings.tavily_api_key.get_secret_value(),
+            )
+            if not extracted["results"]:
+                raise WebAccessError("The page could not be extracted by the configured provider.")
+            item = extracted["results"][0]
+            return {
+                "url": item["url"],
+                "title": item["url"],
+                "text": item["content"],
+                "content_type": "text/markdown",
+                "truncated": len(item["content"]) >= 8000,
+            }
         return await fetch_public_page(body.url)
     except WebAccessError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
