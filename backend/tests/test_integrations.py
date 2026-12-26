@@ -526,7 +526,8 @@ def test_media_provider_catalog_exposes_huggingface_and_comfy_with_cost_disclosu
 
     assert huggingface is not None
     assert comfy is not None
-    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp?login"
+    assert huggingface["remote_endpoints"][0]["endpoint"] == "https://huggingface.co/mcp"
+    assert huggingface["remote_endpoints"][0]["auth_mode"] == "bearer"
     assert "quota" in huggingface["remote_endpoints"][0]["notes"].lower()
     assert comfy["remote_endpoints"][0]["endpoint"] == "https://cloud.comfy.org/mcp"
     assert "may incur usage charges" in comfy["remote_endpoints"][0]["notes"]
