@@ -504,7 +504,7 @@ export const knowledge = {
 
 export const health = {
   check: () =>
-    fetch(API_BASE.replace("/api/v1", "") + "/health").then((res) =>
+    fetch(API_BASE.replace("/api/v1", "") + "/health", { cache: "no-store" }).then((res) =>
       res.json(),
     ),
 };
