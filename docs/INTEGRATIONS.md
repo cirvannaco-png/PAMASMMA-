@@ -158,3 +158,6 @@ The Integrations page includes an Awesome MCP server directory backed by the mcp
 A catalogue entry marked `auth: none` may preselect public/no-auth mode. Missing or ambiguous auth metadata must never be interpreted as public access. Every endpoint still passes PAMASMMA's HTTPS, DNS/IP, redirect and outbound-request validation before connection. Catalogue membership does not imply that an endpoint is safe, available, free, or officially operated by its listed project. The user must review the provider's own documentation and grant explicit permission before adding it.
 
 Public mode removes only the provider login requirement. PAMASMMA founder authentication, per-user connector ownership, audit records, input-schema validation, outbound network protections and explicit confirmation for actions that may write or otherwise have side effects remain enabled. Public endpoints should be treated as untrusted and rate-limited; no-auth is not a reason to allow unrestricted tool execution.
+
+
+The mcpHQ catalogue is published as static JSON without an API key or rate limit and is MIT-licensed. PAMASMMA consumes it as a discovery index only; the catalogue's own quality review and listing are not a substitute for validating the live endpoint, its ownership, its current availability, or the permissions requested at connection time.
