@@ -8,13 +8,13 @@ credentials, scopes and whether the connection is permitted.
 MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "github",
-        "remote_endpoints": [{"label": "GitHub MCP", "endpoint": "https://api.githubcopilot.com/mcp/", "auth_mode": "oauth", "notes": "Use a GitHub account and grant least-privilege repository scopes."}],
+        "remote_endpoints": [{"label": "GitHub MCP (fine-grained PAT)", "endpoint": "https://api.githubcopilot.com/mcp/", "auth_mode": "bearer", "notes": "For custom MCP hosts, use a GitHub fine-grained personal access token as a Bearer credential. GitHub-hosted remote MCP OAuth requires a host-registered GitHub App or OAuth App; do not assume DCR is available. Start with read-only repository permissions and add write permissions only when needed."}],
         "name": "GitHub",
         "registry_server": "io.github.github/github-mcp-server",
         "priority": "core",
         "roles": ["software-ops", "executive-ops"],
         "capabilities": ["repositories", "issues", "pull-requests", "workflows", "code"],
-        "auth": ["oauth", "token"],
+        "auth": ["token"],
         "risk": "high",
         "connection_state": "discoverable",
         "reason": "Direct repository, issue and CI context for project execution and technical governance.",
@@ -163,7 +163,8 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     },
     {
         "id": "figma",
-        "remote_endpoints": [{"label": "Figma MCP", "endpoint": "https://mcp.figma.com/mcp", "auth_mode": "oauth", "notes": "Requires Figma account permissions and any applicable MCP client/catalog access approval."}],
+        "remote_endpoints": [],
+        "endpoint_status": "Figma currently accepts only MCP clients listed in its official catalog. New custom clients must join Figma's waitlist and receive approval. PAMASMMA is not currently approved, so this endpoint cannot be authorized from PAMASMMA yet.",
         "name": "Figma",
         "registry_server": "com.figma.mcp/mcp",
         "registry_version": "1.0.3",
@@ -171,9 +172,9 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "priority": "core",
         "roles": ["content-creation", "brand", "design"],
         "capabilities": ["design-context", "assets", "files"],
-        "auth": ["oauth", "token"],
+        "auth": ["provider-approved-client"],
         "risk": "high",
-        "connection_state": "discoverable",
+        "connection_state": "provider_restricted",
         "reason": "Provides design-system and creative context for brand and product work.",
     },
     {
@@ -196,7 +197,8 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "buffer",
         "remote_endpoints": [
-            {"label": "Buffer MCP", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "bearer", "notes": "Official Buffer remote MCP endpoint. Buffer supports a personal API key as Authorization: Bearer for MCP clients that cannot use OAuth. The key has account-wide reach across organizations and channels; retain explicit confirmation for every write action."}
+            {"label": "Buffer MCP (OAuth · DCR)", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "oauth", "notes": "Official Buffer remote MCP supports OAuth via Dynamic Client Registration for custom MCP clients. Use this first and complete the browser callback. If provider registration fails, use the API-token option below."},
+            {"label": "Buffer MCP (API token)", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "bearer", "notes": "Official fallback for clients that cannot complete OAuth: use a Buffer API token as Authorization: Bearer. The key has account-wide reach across organizations and channels; retain explicit confirmation for every write action."}
         ],
         "name": "Buffer",
         "registry_server": "com.buffer/mcp",
@@ -244,10 +246,10 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "huggingface",
         "remote_endpoints": [{
-            "label": "Hugging Face Hub + ZeroGPU Spaces MCP",
+            "label": "Hugging Face Hub + ZeroGPU Spaces MCP (access token)",
             "endpoint": "https://huggingface.co/mcp",
             "auth_mode": "bearer",
-            "notes": "Official Hugging Face MCP. Use a Hugging Face user access token as Authorization: Bearer; the interactive ?login URL is an alternative sign-in path. Select MCP-compatible Gradio Spaces. ZeroGPU quota belongs to the authenticated account and free usage is limited; this is not a general-purpose GPU host.",
+            "notes": "Use a Hugging Face user access token as Authorization: Bearer, entered directly into PAMASMMA's encrypted token field. The documented ?login URL is a browser sign-in path for compatible MCP clients; do not place an access token in the URL. Select MCP-compatible Gradio Spaces. ZeroGPU quota belongs to the authenticated account and free usage is limited; this is not a general-purpose GPU host.",
         }],
         "name": "Hugging Face",
         "registry_server": "huggingface/hf-mcp-server",
@@ -299,7 +301,11 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     },
     {
         "id": "apify",
-        "remote_endpoints": [{"label": "Apify MCP", "endpoint": "https://mcp.apify.com", "auth_mode": "oauth", "notes": "Hosted MCP supports OAuth or an Apify API token; apply usage limits to Actor runs."}],
+        "remote_endpoints": [
+            {"label": "Apify MCP (public discovery · no auth)", "endpoint": "https://mcp.apify.com?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs", "auth_mode": "none", "notes": "Free unauthenticated discovery-only tool set. It can search Actors and Apify documentation but cannot run Actors or access storage/run data. Use this first to validate MCP connectivity without credentials."},
+            {"label": "Apify MCP (OAuth · DCR)", "endpoint": "https://mcp.apify.com", "auth_mode": "oauth", "notes": "Official hosted MCP supports browser OAuth with Dynamic Client Registration. Authorize in the browser and return to PAMASMMA to finish the callback. Actor runs and storage operations consume Apify usage."},
+            {"label": "Apify MCP (API token)", "endpoint": "https://mcp.apify.com", "auth_mode": "bearer", "notes": "Supported alternative: enter an Apify API token directly into PAMASMMA's encrypted Bearer-token field. Apply usage limits to Actor runs; never place the token in the endpoint URL."}
+        ],
         "name": "Apify",
         "registry_server": "com.apify/apify-mcp-server",
         "registry_version": "0.17.4",
@@ -307,7 +313,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "priority": "optional",
         "roles": ["marketing", "research", "customer-support"],
         "capabilities": ["web-extraction", "crawling", "automation"],
-        "auth": ["token"],
+        "auth": ["none", "oauth", "token"],
         "risk": "critical",
         "connection_state": "discoverable",
         "reason": "Broad web-data acquisition for market research, competitive intelligence and support workflows; keep behind strict policy controls.",

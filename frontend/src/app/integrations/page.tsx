@@ -564,14 +564,17 @@ export default function IntegrationsPage() {
                     const optionName = String(option.label ?? item.name);
                     const optionEndpoint = String(option.endpoint ?? "");
                     if (!optionEndpoint) return null;
+                    const optionAuthMode = option.auth_mode === "none" || option.auth_mode === "bearer" || option.auth_mode === "oauth"
+                      ? option.auth_mode
+                      : "oauth";
                     return (
                       <button
-                        key={optionEndpoint}
+                        key={`${optionEndpoint}:${optionAuthMode}`}
                         type="button"
                         onClick={() => {
                           setName(optionName);
                           setEndpoint(optionEndpoint);
-                          setAuthMode(option.auth_mode === "bearer" ? "bearer" : "oauth");
+                          setAuthMode(optionAuthMode);
                           setToken("");
                           setOauthClientId("");
                           setOauthClientSecret("");

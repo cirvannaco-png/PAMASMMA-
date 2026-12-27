@@ -249,7 +249,15 @@ def test_mcp_catalog_contains_all_requested_connections():
         "apify",
     }
     assert expected <= ids
-    assert all(entry.get("connection_state") == "discoverable" for entry in profiles)
+    figma = get_mcp_connection_profile("figma")
+    assert figma is not None
+    assert figma["connection_state"] == "provider_restricted"
+    assert all(
+        entry.get("connection_state") == (
+            "provider_restricted" if entry["id"] == "figma" else "discoverable"
+        )
+        for entry in profiles
+    )
 
     canva = get_mcp_connection_profile("canva")
     assert canva is not None
@@ -260,10 +268,13 @@ def test_mcp_catalog_contains_all_requested_connections():
     buffer = get_mcp_connection_profile("buffer")
     assert buffer is not None
     assert buffer["risk"] == "critical"
-    assert buffer["remote_endpoints"][0]["auth_mode"] == "bearer"
-    assert [item["endpoint"] for item in buffer["remote_endpoints"]] == [
-        "https://mcp.buffer.com/mcp"
+    assert [item["auth_mode"] for item in buffer["remote_endpoints"]] == [
+        "oauth", "bearer"
     ]
+    assert all(
+        item["endpoint"] == "https://mcp.buffer.com/mcp"
+        for item in buffer["remote_endpoints"]
+    )
 
 @pytest.mark.asyncio
 async def test_mcp_tool_broker_requires_confirmation_and_audits_execution(monkeypatch):
