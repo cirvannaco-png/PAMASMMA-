@@ -1,6 +1,6 @@
 """Regression coverage for MCP OAuth registration compatibility and flow status."""
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,8 +12,6 @@ import app.integrations.mcp as mcp_module
 @pytest.mark.asyncio
 async def test_persisted_hubspot_client_credentials_are_issuer_bound(monkeypatch):
     """HubSpot's pre-registered MCP connector must bypass automatic registration."""
-    from app.shared import models  # noqa: F401
-
     payload = {
         "client_id": "hubspot-issued-client-id",
         "client_secret": "hubspot-issued-client-secret",
