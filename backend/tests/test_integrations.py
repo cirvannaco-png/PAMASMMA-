@@ -586,3 +586,19 @@ async def test_mcp_public_auth_mode_sends_no_provider_credentials(monkeypatch):
     assert captured["auth"] is None
     assert captured["follow_redirects"] is False
     assert captured["trust_env"] is False
+
+
+def test_render_infrastructure_profile_uses_official_endpoint_and_strict_risk():
+    from app.integrations.mcp_catalog import get_mcp_connection_profile
+
+    profile = get_mcp_connection_profile("render-infrastructure")
+    assert profile is not None
+    assert profile["name"] == "Render Infrastructure"
+    assert profile["risk"] == "critical"
+    assert profile["connection_state"] == "discoverable"
+    assert profile["auth"] == ["token"]
+    endpoint = profile["remote_endpoints"][0]
+    assert endpoint["endpoint"] == "https://mcp.render.com/mcp"
+    assert endpoint["auth_mode"] == "bearer"
+    assert "infrastructure-ops" in profile["roles"]
+    assert "services" in profile["capabilities"]
