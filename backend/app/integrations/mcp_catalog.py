@@ -302,6 +302,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "apify",
         "remote_endpoints": [
+            {"label": "Apify MCP (public discovery · no auth)", "endpoint": "https://mcp.apify.com?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs", "auth_mode": "none", "notes": "Free unauthenticated discovery-only tool set. It can search Actors and Apify documentation but cannot run Actors or access storage/run data. Use this first to validate MCP connectivity without credentials."},
             {"label": "Apify MCP (OAuth · DCR)", "endpoint": "https://mcp.apify.com", "auth_mode": "oauth", "notes": "Official hosted MCP supports browser OAuth with Dynamic Client Registration. Authorize in the browser and return to PAMASMMA to finish the callback. Actor runs and storage operations consume Apify usage."},
             {"label": "Apify MCP (API token)", "endpoint": "https://mcp.apify.com", "auth_mode": "bearer", "notes": "Supported alternative: enter an Apify API token directly into PAMASMMA's encrypted Bearer-token field. Apply usage limits to Actor runs; never place the token in the endpoint URL."}
         ],
