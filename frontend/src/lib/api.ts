@@ -148,6 +148,8 @@ async function apiFetch<T>(
   retry = true,
   timeoutMs?: number,
 ): Promise<T> {
+  await waitForApiReady();
+
   const headers: Record<string, string> = {
     ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string> ?? {}),
@@ -198,6 +200,8 @@ async function invokeStreamRequest(
   messages: Message[],
   retry = true,
 ): Promise<Response> {
+  await waitForApiReady();
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "text/event-stream",
@@ -239,6 +243,7 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
   _refreshPromise = (async () => {
     try {
+      await waitForApiReady();
       const { response, data } = await fetchAuthJson<AuthTokens>(
         API_BASE + "/auth/token/refresh",
         {
@@ -455,6 +460,7 @@ export const knowledge = {
     const headers: Record<string, string> = {};
     if (_accessToken) headers.Authorization = "Bearer " + _accessToken;
 
+    await waitForApiReady();
     const response = await fetch(
       API_BASE +
         `/knowledge/upload?training_mode=${encodeURIComponent(trainingMode)}`,
@@ -503,10 +509,17 @@ export const knowledge = {
 };
 
 export const health = {
-  check: () =>
-    fetch(API_BASE.replace("/api/v1", "") + "/health", { cache: "no-store" }).then((res) =>
-      res.json(),
-    ),
+  check: async () => {
+    await waitForApiReady();
+    const response = await fetch(
+      API_BASE.replace("/api/v1", "") + "/health",
+      { cache: "no-store" },
+    );
+    if (!response.ok) {
+      throw new Error("PAMASMMA health check failed.");
+    }
+    return response.json();
+  },
 };
 
 export const social = {
@@ -727,6 +740,7 @@ export const imageStudio = {
   assetContent: async (assetId: string): Promise<Blob> => {
     const url = API_BASE + "/image-studio/assets/" + encodeURIComponent(assetId) + "/content";
     const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    await waitForApiReady();
     let response = await request(_accessToken);
     if (response.status === 401 && _refreshToken) {
       const refreshed = await refreshAccessToken();
