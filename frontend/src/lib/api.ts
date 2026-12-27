@@ -604,7 +604,7 @@ export const integrations = {
   mcpOAuthConfig: () => apiFetch<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[]; dynamic_registration_supported_by_client: boolean; client_metadata_supported_by_client: boolean }>("/integrations/mcp/oauth/config"),
   mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string; message?: string; category?: string; callback_url?: string; client_metadata_url?: string | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
   mcpOAuthStatus: (connectorId: string, flowId: string) =>
-    apiFetch<{ status: string; stage?: string; connector_id: string; category?: string; error_type?: string; message?: string }>(
+    apiFetch<{ status: string; stage?: string; connector_id: string; category?: string; error_type?: string; message?: string; callback_url?: string; client_metadata_url?: string | null; registration_methods?: string[] }>(
       `/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/status?flow_id=${encodeURIComponent(flowId)}`,
     ),
   mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
