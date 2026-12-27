@@ -12,7 +12,12 @@ log = logging.getLogger(__name__)
 class GeminiProvider:
     """Gemini generateContent adapter; API keys are sent only in a header."""
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient | None = None,
+        *,
+        thinking_budget: int | None = None,
+    ) -> None:
         settings = get_settings()
         if not settings.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured.")
@@ -22,6 +27,12 @@ class GeminiProvider:
         if not self.model:
             raise RuntimeError("GEMINI_MODEL must name a supported Gemini model.")
         self.timeout = settings.gemini_timeout_seconds
+        self.thinking_budget = (
+            settings.gemini_thinking_budget_moderate
+            if thinking_budget is None
+            else thinking_budget
+        )
+        self.thinking_level = settings.gemini_thinking_level
         self._client = client
 
     def _payload(self, system_prompt: str, messages: list[dict], max_tokens: int) -> dict:
@@ -39,9 +50,20 @@ class GeminiProvider:
             })
         if not contents:
             raise ValueError("Gemini requires at least one non-empty user message.")
+        generation_config: dict[str, object] = {
+            "maxOutputTokens": max(1, min(max_tokens, 8192)),
+        }
+        if self.model.startswith("gemini-2.5"):
+            generation_config["thinkingConfig"] = {
+                "thinkingBudget": self.thinking_budget,
+            }
+        elif self.model.startswith("gemini-3"):
+            generation_config["thinkingConfig"] = {
+                "thinkingLevel": self.thinking_level,
+            }
         payload: dict[str, object] = {
             "contents": contents,
-            "generationConfig": {"maxOutputTokens": max(1, min(max_tokens, 8192))},
+            "generationConfig": generation_config,
         }
         if system_prompt.strip():
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
