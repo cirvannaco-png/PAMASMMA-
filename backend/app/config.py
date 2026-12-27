@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: int = 60
+    gemini_max_output_tokens: int = Field(default=8192, ge=1024, le=8192)
+    gemini_thinking_budget_routine: int = Field(default=512, ge=0, le=24576)
+    gemini_thinking_budget_moderate: int = Field(default=1024, ge=0, le=24576)
+    gemini_thinking_budget_complex: int = Field(default=3072, ge=0, le=24576)
+    gemini_thinking_budget_strategic: int = Field(default=6144, ge=0, le=24576)
+    gemini_thinking_level: str = "high"
     gemini_image_api_key: SecretStr | None = None
     gemini_image_model: str = "gemini-3.1-flash-lite-image"
     gemini_image_timeout_seconds: int = 180
@@ -250,6 +256,18 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic.")
         if self.model_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when MODEL_PROVIDER=gemini.")
+        if self.gemini_thinking_level not in {"low", "medium", "high"}:
+            raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
+        if any(
+            budget > self.gemini_max_output_tokens
+            for budget in (
+                self.gemini_thinking_budget_routine,
+                self.gemini_thinking_budget_moderate,
+                self.gemini_thinking_budget_complex,
+                self.gemini_thinking_budget_strategic,
+            )
+        ):
+            raise ValueError("Gemini thinking budgets must not exceed GEMINI_MAX_OUTPUT_TOKENS.")
         if self.model_provider == "openai-compatible" and not self.model_api_base_url:
             raise ValueError("MODEL_API_BASE_URL is required for openai-compatible provider.")
         return self
