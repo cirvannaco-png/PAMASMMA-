@@ -313,7 +313,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "priority": "optional",
         "roles": ["marketing", "research", "customer-support"],
         "capabilities": ["web-extraction", "crawling", "automation"],
-        "auth": ["token"],
+        "auth": ["none", "oauth", "token"],
         "risk": "critical",
         "connection_state": "discoverable",
         "reason": "Broad web-data acquisition for market research, competitive intelligence and support workflows; keep behind strict policy controls.",
