@@ -278,3 +278,60 @@ async def test_oauth_start_waits_for_authorization_url_not_initial_pending(monke
     assert result["flow_id"] == "flow-race"
     assert result["authorization_url"].startswith("https://provider.example/authorize")
     assert ready_polls >= 2
+
+
+@pytest.mark.asyncio
+async def test_oauth_authorization_url_is_validated_before_browser_redirect(monkeypatch):
+    captured = {}
+
+    def fake_provider(**kwargs):
+        captured.update(kwargs)
+        return "provider"
+
+    validate_target = AsyncMock()
+    monkeypatch.setattr(mcp_module, "OAuthClientProvider", fake_provider)
+    monkeypatch.setattr(mcp_module, "_validate_public_mcp_url", validate_target)
+    monkeypatch.setattr(mcp_module, "cache_set", AsyncMock())
+
+    mcp_module._oauth_client(
+        {"id": "connector-1", "endpoint": "https://mcp.example.com/mcp"},
+        "owner-1",
+        "flow-1",
+    )
+    await captured["redirect_handler"](
+        "https://identity.example.com/authorize?state=opaque"
+    )
+
+    validate_target.assert_awaited_once_with(
+        "https://identity.example.com/authorize?state=opaque"
+    )
+
+
+@pytest.mark.asyncio
+async def test_oauth_authorization_url_rejects_private_destination(monkeypatch):
+    captured = {}
+
+    def fake_provider(**kwargs):
+        captured.update(kwargs)
+        return "provider"
+
+    async def reject_private(_url):
+        raise ValueError("MCP endpoint resolves to a private, local, link-local, or reserved address.")
+
+    cache_write = AsyncMock()
+    monkeypatch.setattr(mcp_module, "OAuthClientProvider", fake_provider)
+    monkeypatch.setattr(mcp_module, "_validate_public_mcp_url", reject_private)
+    monkeypatch.setattr(mcp_module, "cache_set", cache_write)
+
+    mcp_module._oauth_client(
+        {"id": "connector-1", "endpoint": "https://mcp.example.com/mcp"},
+        "owner-1",
+        "flow-1",
+    )
+
+    with pytest.raises(ValueError, match="private"):
+        await captured["redirect_handler"](
+            "https://127.0.0.1/authorize?state=opaque"
+        )
+
+    cache_write.assert_not_awaited()
