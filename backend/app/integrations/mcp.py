@@ -122,10 +122,75 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "client credentials, callback URL, issuer, and PKCE configuration.",
             status,
         )
+    # Providers expose different OAuth capabilities. Preserve a safe,
+    # actionable failure category instead of collapsing every protocol error
+    # into the same generic message. Only known error codes are surfaced; raw
+    # provider response bodies and descriptions may contain sensitive data.
+    oauth_error = str(
+        getattr(exc, "error", None)
+        or getattr(exc, "error_code", None)
+        or getattr(exc, "oauth_error", None)
+        or ""
+    ).lower()
+    diagnostic = f"{type(exc).__name__} {detail} {oauth_error}".lower()
+
+    if "access_denied" in diagnostic or "user denied" in diagnostic or "authorization was declined" in diagnostic:
+        return (
+            "consent_denied",
+            "The provider or user declined authorization. Confirm the correct account, workspace, organization and requested scopes, then approve the PAMASMMA consent screen.",
+            status,
+        )
+    if "redirect_uri_mismatch" in diagnostic or "invalid_redirect_uri" in diagnostic or "redirect uri" in diagnostic:
+        return (
+            "redirect_uri_mismatch",
+            "The callback URL registered with the provider does not exactly match PAMASMMA's MCP callback. Register the exact HTTPS MCP_OAUTH_REDIRECT_URI, including path, with no trailing-slash variation.",
+            status,
+        )
+    if "invalid_client" in diagnostic or "unauthorized_client" in diagnostic or "client authentication" in diagnostic:
+        return (
+            "invalid_client",
+            "The provider rejected the OAuth client. Verify the client ID, client secret, issuer, and token-endpoint authentication method. Use the provider's required method: none, client_secret_post, or client_secret_basic.",
+            status,
+        )
+    if "invalid_scope" in diagnostic or "scope" in diagnostic and status in {400, 403}:
+        return (
+            "invalid_scope",
+            "The provider rejected the requested scopes. Configure only scopes supported by that MCP service and enabled on its OAuth application, then reconnect.",
+            status,
+        )
+    if "unsupported_grant_type" in diagnostic or "grant_type" in diagnostic:
+        return (
+            "unsupported_grant_type",
+            "The provider does not accept the authorization-code or refresh-token grant requested by this client. Confirm its supported OAuth grants and MCP remote-auth requirements.",
+            status,
+        )
+    if "code_verifier" in diagnostic or "code_challenge" in diagnostic or "pkce" in diagnostic:
+        return (
+            "pkce_rejected",
+            "The provider rejected the PKCE authorization exchange. Confirm that the provider supports OAuth authorization-code flow with S256 PKCE for remote MCP clients.",
+            status,
+        )
+    if (
+        "issuer" in diagnostic
+        and ("mismatch" in diagnostic or "different" in diagnostic or "does not match" in diagnostic)
+    ) or (
+        "authorization server" in diagnostic
+        and ("mismatch" in diagnostic or "different" in diagnostic)
+    ):
+        return (
+            "issuer_mismatch",
+            "The authorization-server issuer returned during discovery or callback did not match the expected issuer. Verify the MCP server's protected-resource metadata and the configured provider issuer.",
+            status,
+        )
+    if status in {400, 401, 403}:
+        return (
+            "provider_rejected_oauth_request",
+            "The provider rejected PAMASMMA's OAuth request. Check its remote MCP OAuth support, app approval status, client registration mode, callback URL, scopes and token-endpoint authentication method.",
+            status,
+        )
     return (
         "authorization_failed",
-        "OAuth authorization did not complete. Verify the provider endpoint and app "
-        "configuration, then retry authorization.",
+        "The provider did not complete MCP OAuth. Confirm that this endpoint supports remote MCP OAuth 2.1. If it requires a pre-registered app, provide its client ID, client secret, issuer and exact callback URL; otherwise confirm that dynamic registration or client metadata is supported.",
         status,
     )
 
