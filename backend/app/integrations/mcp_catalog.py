@@ -148,7 +148,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     },
     {
         "id": "hubspot",
-        "remote_endpoints": [{"label": "HubSpot CRM MCP", "endpoint": "https://mcp.hubspot.com", "auth_mode": "oauth", "notes": "Create an MCP Auth App with client ID/secret and PKCE; access remains scoped by HubSpot account permissions."}],
+        "remote_endpoints": [{"label": "HubSpot CRM MCP", "endpoint": "https://mcp.hubspot.com", "auth_mode": "oauth", "notes": "Use the exact root endpoint https://mcp.hubspot.com. HubSpot requires a pre-registered MCP connector with provider-issued client ID and client secret, issuer https://mcp.hubspot.com, client_secret_post and PKCE S256; DCR/CIMD are not advertised. Register PAMASMMA's exact callback URL in HubSpot Development > MCP Connectors."}],
         "name": "HubSpot",
         "registry_server": "io.github.mindstone/mcp-server-hubspot",
         "registry_version": "0.4.1",
