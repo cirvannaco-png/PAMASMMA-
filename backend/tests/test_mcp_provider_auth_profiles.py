@@ -25,7 +25,7 @@ def test_buffer_offers_oauth_dcr_and_api_token_fallback():
     assert profile is not None
     endpoints = profile["remote_endpoints"]
     assert [item["auth_mode"] for item in endpoints] == ["oauth", "bearer"]
-    assert "dcr" in endpoints[0]["notes"].lower()
+    assert "dynamic client registration" in endpoints[0]["notes"].lower()
     assert "bearer" in endpoints[1]["notes"].lower()
 
 
@@ -42,4 +42,4 @@ def test_hugging_face_uses_encrypted_bearer_token_path():
     endpoint = profile["remote_endpoints"][0]
     assert endpoint["auth_mode"] == "bearer"
     assert endpoint["endpoint"] == "https://huggingface.co/mcp"
-    assert "never place" in endpoint["notes"].lower()
+    assert "do not place" in endpoint["notes"].lower()
