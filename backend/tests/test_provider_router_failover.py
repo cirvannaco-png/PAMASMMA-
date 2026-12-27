@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 from app.intelligence.contracts import TaskComplexity
+from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 
 
 class BrokenProvider:
