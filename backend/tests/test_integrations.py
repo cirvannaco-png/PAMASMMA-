@@ -648,3 +648,18 @@ def test_render_infrastructure_profile_uses_official_endpoint_and_strict_risk():
     assert endpoint["auth_mode"] == "bearer"
     assert "infrastructure-ops" in profile["roles"]
     assert "services" in profile["capabilities"]
+
+
+def test_open_generative_ai_profile_uses_documented_muapi_mcp_and_discloses_costs():
+    from app.integrations.mcp_catalog import get_mcp_connection_profile
+
+    profile = get_mcp_connection_profile("open-generative-ai")
+    assert profile is not None
+    assert profile["name"] == "Open Generative AI (MuAPI)"
+    assert profile["risk"] == "high"
+    assert profile["connection_state"] == "discoverable"
+    endpoint = profile["remote_endpoints"][0]
+    assert endpoint["endpoint"] == "https://api.muapi.ai/mcp"
+    assert endpoint["auth_mode"] == "bearer"
+    assert "paid credits" in endpoint["notes"]
+    assert "media-generation" in profile["roles"]
