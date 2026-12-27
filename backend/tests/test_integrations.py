@@ -133,6 +133,52 @@ def test_mcp_oauth_contract_accepts_pre_registered_public_client():
     assert connector.oauth_client_id == "public-client-id"
 
 
+def test_hubspot_mcp_requires_pre_registered_oauth_credentials():
+    with pytest.raises(ValueError, match="pre-registered MCP connector client ID and secret"):
+        McpConnectorCreate(
+            name="HubSpot CRM",
+            endpoint="https://mcp.hubspot.com",
+            auth_mode="oauth",
+        )
+
+
+def test_hubspot_mcp_accepts_its_required_confidential_client_configuration():
+    connector = McpConnectorCreate(
+        name="HubSpot CRM",
+        endpoint="https://mcp.hubspot.com",
+        auth_mode="oauth",
+        oauth_client_id="hubspot-client-id",
+        oauth_client_secret="hubspot-client-secret",
+        oauth_issuer="https://mcp.hubspot.com",
+        oauth_token_endpoint_auth_method="client_secret_post",
+    )
+    assert connector.oauth_issuer == "https://mcp.hubspot.com"
+    assert connector.oauth_token_endpoint_auth_method == "client_secret_post"
+
+
+def test_hubspot_mcp_rejects_wrong_issuer_or_token_auth_method():
+    with pytest.raises(ValueError, match="issuer must be exactly"):
+        McpConnectorCreate(
+            name="HubSpot CRM",
+            endpoint="https://mcp.hubspot.com",
+            auth_mode="oauth",
+            oauth_client_id="hubspot-client-id",
+            oauth_client_secret="hubspot-client-secret",
+            oauth_issuer="https://wrong-issuer.example",
+            oauth_token_endpoint_auth_method="client_secret_post",
+        )
+    with pytest.raises(ValueError, match="requires client_secret_post"):
+        McpConnectorCreate(
+            name="HubSpot CRM",
+            endpoint="https://mcp.hubspot.com",
+            auth_mode="oauth",
+            oauth_client_id="hubspot-client-id",
+            oauth_client_secret="hubspot-client-secret",
+            oauth_issuer="https://mcp.hubspot.com",
+            oauth_token_endpoint_auth_method="client_secret_basic",
+        )
+
+
 def test_mcp_oauth_contract_rejects_secret_without_client_id():
     with pytest.raises(ValueError, match="requires an OAuth client ID"):
         McpConnectorCreate(
