@@ -131,8 +131,33 @@ class ProviderRouter:
                 },
             )
             if selection.name == "gemini":
+                settings = get_settings()
+                if settings.cloudflare_ai_fallback_enabled:
+                    try:
+                        fallback = ProviderSelection(
+                            "cloudflare-ai",
+                            self._instantiate("cloudflare-ai"),
+                        )
+                        response = await fallback.provider.generate(
+                            compressed_prompt,
+                            compressed_messages,
+                            max_tokens,
+                        )
+                        log.info(
+                            "Cognitive provider fallback succeeded",
+                            extra={"provider": "cloudflare-ai", "primary_provider": "gemini"},
+                        )
+                        return fallback, response
+                    except Exception as fallback_exc:
+                        log.error(
+                            "Cloudflare AI fallback failed; request will fail closed",
+                            extra={
+                                "provider": "cloudflare-ai",
+                                "error_type": type(fallback_exc).__name__,
+                            },
+                        )
                 raise RuntimeError(
-                    "Gemini generation failed; fallback is disabled for the configured Gemini provider."
+                    "Gemini generation failed; Cloudflare fallback is disabled or unavailable."
                 ) from exc
             fallback = ProviderSelection("kernel", KernelProvider())
             response = await fallback.provider.generate(
@@ -170,4 +195,7 @@ class ProviderRouter:
         if name == "gemini":
             from app.intelligence.providers.gemini import GeminiProvider
             return GeminiProvider()
+        if name == "cloudflare-ai":
+            from app.intelligence.providers.cloudflare_ai import CloudflareAiProvider
+            return CloudflareAiProvider()
         raise ValueError(f"Unsupported provider {name!r}")
