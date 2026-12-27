@@ -933,7 +933,21 @@ async def get_oauth_flow_status(
     """Return a non-secret OAuth flow result scoped to its initiating owner."""
     result = await cache_get(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
     if not isinstance(result, dict):
-        return {"status": "pending", "connector_id": connector_id}
+        return {
+            "status": "pending",
+            "connector_id": connector_id,
+            "callback_url": settings.mcp_oauth_redirect_uri,
+            "client_metadata_url": settings.mcp_oauth_client_metadata_url,
+            "registration_methods": [
+                "pre_registered_client",
+                "dynamic_client_registration",
+                *(
+                    ["client_id_metadata_document"]
+                    if settings.mcp_oauth_client_metadata_url
+                    else []
+                ),
+            ],
+        }
     if (
         result.get("user_id") != user_id
         or str(result.get("connector_id")) != connector_id
