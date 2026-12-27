@@ -24,7 +24,8 @@ def test_buffer_offers_oauth_dcr_and_api_token_fallback():
     profile = get_mcp_connection_profile("buffer")
     assert profile is not None
     endpoints = profile["remote_endpoints"]
-    assert [item["auth_mode"] for item in endpoints] == ["oauth", "bearer"]
+    assert [item["auth_mode"] for item in endpoints] == ["none", "oauth", "bearer"]
+    assert "discovery-only" in endpoints[0]["notes"].lower()
     assert "dynamic client registration" in endpoints[0]["notes"].lower()
     assert "bearer" in endpoints[1]["notes"].lower()
 
