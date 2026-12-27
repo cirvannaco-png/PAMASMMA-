@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 type Connector = Record<string, unknown>;
 type Tool = Record<string, unknown>;
 
-const MEDIA_IDS = new Set(["huggingface", "comfy-cloud"]);
+const MEDIA_IDS = new Set(["huggingface", "comfy-cloud", "open-generative-ai"]);
 const MEDIA_HINTS = /image|video|generate|workflow|comfy|space|diffusion|text.?to.?image|text.?to.?video/i;
 
 export default function MediaStudioPage() {
@@ -90,9 +90,12 @@ export default function MediaStudioPage() {
       return;
     }
     const isComfyCloud = selectedId === "comfy-cloud" || /comfy/i.test(String(selectedConnector?.name ?? ""));
-    const costDisclosure = isComfyCloud
-      ? "Comfy Cloud generation may consume paid credits. Continue only if you explicitly approve this one potentially billable operation; cancel if the provider does not show an acceptable credit impact."
-      : "Hugging Face inference consumes the connected account's shared provider quota; availability and limits are not guaranteed.";
+    const isMuapi = selectedId === "open-generative-ai" || /muapi|open generative ai/i.test(String(selectedConnector?.name ?? ""));
+    const costDisclosure = isMuapi
+      ? "MuAPI generation may consume paid credits. Check the provider's current model pricing and account balance before proceeding. PAMASMMA will not top up credits or treat this as free usage."
+      : isComfyCloud
+        ? "Comfy Cloud generation may consume paid credits. Continue only if you explicitly approve this one potentially billable operation; cancel if the provider does not show an acceptable credit impact."
+        : "Hugging Face inference consumes the connected account's shared provider quota; availability and limits are not guaranteed.";
     if (!window.confirm(
       `Approve this external media operation?\n\nProvider: ${String(selectedConnector?.name ?? "MCP")}\nTool: ${selectedTool}\n\nArguments:\n${preview}\n\nThis sends your prompt or media references to the selected provider. ${costDisclosure} RunPod infrastructure provisioning is not available from this page.`,
     )) return;
@@ -154,7 +157,14 @@ export default function MediaStudioPage() {
           <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 480, overflow: "auto", color: "#D0D0EC", fontSize: 11 }}>{JSON.stringify(result, null, 2)}</pre>
         </section>}
 
-        <p style={{ marginTop: 18, color: "#68688A", fontSize: 11, lineHeight: 1.6 }}>Hugging Face ZeroGPU is shared, quota-limited execution (free accounts currently receive a small daily allowance). Comfy Cloud generation consumes credits. RunPod resource creation can incur charges and requires separate owner approval. This page does not activate paid resources.</p>
+        <section style={{ marginTop: 14, border: "1px solid #343052", borderRadius: 12, padding: 18, background: "#090916" }}>
+          <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 1.5, fontWeight: 800 }}>LOCAL PRODUCTION RUNTIME</div>
+          <h2 style={{ fontSize: 15, margin: "8px 0" }}>OpenMontage · Video production</h2>
+          <p style={{ color: "#9290B0", fontSize: 12, lineHeight: 1.6 }}>OpenMontage is a local agent-driven production toolkit, not a hosted MCP endpoint. Run it on a machine with Python 3.10+, FFmpeg and a supported Node.js release; use its free footage, Piper narration and local rendering path to avoid hosted inference charges. Render Free is not used as a video-rendering worker.</p>
+          <a href="https://github.com/OpenMontageInc/OpenMontage" target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 8, padding: "9px 12px", border: "1px solid #3E376C", background: "#17132A", color: "#D3C9FF", borderRadius: 8, textDecoration: "none", fontSize: 12 }}>Open OpenMontage setup ↗</a>
+          <p style={{ color: "#77779A", fontSize: 11, lineHeight: 1.5, marginTop: 10 }}>PAMASMMA does not claim a remote OpenMontage connection or execute local commands from the Render backend. The local runtime setup and AGPL-3.0 licensing boundary are documented separately.</p>
+        </section>
+        <p style={{ marginTop: 18, color: "#68688A", fontSize: 11, lineHeight: 1.6 }}>Hugging Face ZeroGPU is shared, quota-limited execution. Comfy Cloud and MuAPI generation may consume provider credits. RunPod resource creation can incur charges and remains excluded. PAMASMMA never tops up accounts or silently activates paid resources.</p>
       </div>
     </main>
   );
