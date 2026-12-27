@@ -36,8 +36,11 @@ export default function IntegrationsPage() {
   const [oauthConfig, setOauthConfig] = useState<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[] } | null>(null);
 
   const load = async () => {
-    const [data, oauth] = await Promise.all([integrations.list(), integrations.mcpOAuthConfig()]);
-    setOauthConfig(oauth);
+    const [data, oauth] = await Promise.all([
+      integrations.list(),
+      integrations.mcpOAuthConfig().catch(() => null),
+    ]);
+    if (oauth) setOauthConfig(oauth);
     setItems(data.integrations);
     setMcp(data.mcp);
     const catalog = await integrations.mcpRecommended();
