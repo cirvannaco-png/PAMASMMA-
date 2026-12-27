@@ -33,9 +33,11 @@ export default function IntegrationsPage() {
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
   const [oauthTokenMethod, setOauthTokenMethod] = useState<"none" | "client_secret_post" | "client_secret_basic">("client_secret_post");
+  const [oauthConfig, setOauthConfig] = useState<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[] } | null>(null);
 
   const load = async () => {
-    const data = await integrations.list();
+    const [data, oauth] = await Promise.all([integrations.list(), integrations.mcpOAuthConfig()]);
+    setOauthConfig(oauth);
     setItems(data.integrations);
     setMcp(data.mcp);
     const catalog = await integrations.mcpRecommended();
@@ -78,6 +80,7 @@ export default function IntegrationsPage() {
               result.category ? String(result.category).replaceAll("_", " ") : "OAuth failed",
               result.error_type ? String(result.error_type) : "",
               result.message ?? "Review this provider's remote MCP OAuth registration and callback configuration.",
+              result.callback_url ? `Exact callback: ${String(result.callback_url)}` : "",
             ].filter(Boolean).join(" · ");
             toast.error(diagnostic);
             window.history.replaceState({}, "", window.location.pathname);
@@ -294,8 +297,14 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. Prefer a provider-issued OAuth client ID and exact issuer when the provider requires pre-registration. Use blank fields only when the server supports a compatible registration flow. The redirect URI must match exactly.
+                  OAuth credentials are encrypted at rest. Prefer a provider-issued OAuth client ID and exact issuer when the provider requires pre-registration. Use blank fields when the server supports a compatible registration flow. The redirect URI must match exactly.
                 </p>
+                {oauthConfig && <div style={{ padding: 10, border: "1px solid #29294A", borderRadius: 8, background: "#0D0D1B", display: "grid", gap: 5 }}>
+                  <strong style={{ color: "#AEEBFF", fontSize: 11 }}>Register this exact OAuth callback with the provider</strong>
+                  <code style={{ color: "#D0D0EC", fontSize: 11, overflowWrap: "anywhere" }}>{oauthConfig.callback_url}</code>
+                  <span style={{ color: "#77779A", fontSize: 10 }}>Client registration supported: {oauthConfig.registration_methods.join(" · ")}</span>
+                  {oauthConfig.client_metadata_url && <span style={{ color: "#77779A", fontSize: 10 }}>Public client metadata: {oauthConfig.client_metadata_url}</span>}
+                </div>}
               </>
             )}
             <button onClick={() => void addMcp()} style={{ padding: "10px 14px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer" }}>Add MCP connector</button>
