@@ -82,6 +82,13 @@ class Settings(BaseSettings):
     gemini_image_model: str = "gemini-3.1-flash-lite-image"
     gemini_image_timeout_seconds: int = 180
 
+    # Optional Cloudflare Workers AI fallback. Disabled unless explicitly enabled.
+    cloudflare_ai_account_id: str | None = None
+    cloudflare_ai_api_token: SecretStr | None = None
+    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+    cloudflare_ai_timeout_seconds: int = 60
+    cloudflare_ai_fallback_enabled: bool = False
+
     # Optional external public-web search provider; never exposed to clients.
     tavily_api_key: SecretStr | None = None
 
@@ -256,6 +263,11 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic.")
         if self.model_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when MODEL_PROVIDER=gemini.")
+        cloudflare_ai_values = (self.cloudflare_ai_account_id, self.cloudflare_ai_api_token)
+        if any(cloudflare_ai_values) and not all(cloudflare_ai_values):
+            raise ValueError("CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN must be configured together.")
+        if self.cloudflare_ai_fallback_enabled and not all(cloudflare_ai_values):
+            raise ValueError("Cloudflare AI fallback requires CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN.")
         if self.gemini_thinking_level not in {"low", "medium", "high"}:
             raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
         if any(
