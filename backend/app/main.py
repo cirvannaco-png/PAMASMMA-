@@ -150,6 +150,7 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/", include_in_schema=False)
+    @app.head("/", include_in_schema=False)
     async def root_health():
         """Lightweight root probe for hosting platforms and uptime monitors."""
         return {"service": "PAMASMMA API", "status": "ok", "health": "/health/live"}
