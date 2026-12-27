@@ -6,7 +6,7 @@
 - **Hugging Face MCP** (`https://huggingface.co/mcp?login`) provides Hub search plus user-selected MCP-enabled Gradio Spaces. A ZeroGPU Space requests shared GPU time for the duration of its decorated function; the quota belongs to the authenticated Hugging Face account. This is not a general-purpose GPU VM and does not host arbitrary ComfyUI processes.
 - **RunPod MCP** (`https://mcp.runpod.io/`) is an infrastructure control plane for Pods, Serverless endpoints, templates and storage. It is not itself the ComfyUI inference API. A ComfyUI worker deployed to RunPod Serverless exposes a separate workflow execution API.
 - **Comfy Cloud MCP** (`https://cloud.comfy.org/mcp`) is the hosted Comfy workflow execution option. Local ComfyUI is a separate deployment and its official local `comfy-mcp` server uses stdio; PAMASMMA's current remote Streamable HTTP connector cannot connect directly to stdio.
-- **Open Generative AI** is a frontend studio, not a GPU host or MCP server. Its upstream cloud path uses Muapi API credentials. PAMASMMA must not silently route generation through Muapi or store a Muapi key in browser localStorage.
+- **Open Generative AI** is the creative studio; its documented MCP connection is the separate MuAPI hosted Streamable HTTP server at `https://api.muapi.ai/mcp`. PAMASMMA registers this as the `open-generative-ai` provider profile with a user-supplied Bearer token stored encrypted. The provider can consume paid credits; PAMASMMA blocks account top-ups and API-key creation/deletion server-side, and requires explicit confirmation for generation calls.
 
 ## Intended application wiring
 
@@ -18,6 +18,25 @@
    - ComfyUI for workflow-graph execution. Use local ComfyUI for no-hosting-cost development, or a separately approved RunPod Serverless worker / Comfy Cloud deployment.
 5. Persist job ownership, provider, model/Space, input/output object references, timestamps, status, cost/quota estimate, consent and audit metadata. Do not persist raw provider credentials in job records.
 6. Add explicit per-job confirmation for remote inference, input-media consent checks, file-size/type limits, output ownership, retention/deletion, and provider-specific spend/quota controls.
+
+
+## Open Generative AI / MuAPI MCP
+
+The Open Generative AI project exposes image, video, audio, editing, lip-sync and model-discovery studios. Its maintainer points MCP clients to the separate MuAPI MCP service:
+
+- Streamable HTTP endpoint: `https://api.muapi.ai/mcp`
+- Authentication: `Authorization: Bearer <user-owned MuAPI API key>`
+- PAMASMMA connection profile: `open-generative-ai`
+- The owner enters the key directly in PAMASMMA's encrypted MCP credential field. Never paste it into chat, a prompt, a URL, or browser storage.
+- Media Studio discovers tools from the connected server and requires explicit confirmation before each operation. Provider-side inference may consume paid credits; check current model pricing and account balance before approving.
+- PAMASMMA blocks `muapi_account_topup`, `muapi_keys_create`, and `muapi_keys_delete` server-side and audits those blocked attempts. Billing and key lifecycle remain on the provider's own account dashboard.
+- A MuAPI key is not included with PAMASMMA and no free inference quota is promised. Registering the connector does not create or top up an account.
+
+Open Generative AI's desktop/local mode is a separate application. A local model can run without MuAPI inference only when the required model weights and suitable hardware are available. A local desktop service is not automatically reachable from PAMASMMA's Render backend.
+
+## OpenMontage local video production
+
+OpenMontage is an agent-operated local production toolkit, not a hosted remote MCP endpoint. PAMASMMA exposes a setup link in Media Studio but does not claim that a remote OpenMontage connector is connected. See [OPENMONTAGE_LOCAL_RUNTIME.md](./OPENMONTAGE_LOCAL_RUNTIME.md) for the local setup and hand-off boundary.
 
 ## Cost and safety gates
 
