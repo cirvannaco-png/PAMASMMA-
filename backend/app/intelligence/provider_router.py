@@ -94,9 +94,11 @@ class ProviderRouter:
             },
         )
         try:
-            effective_max_tokens = max_tokens
-            if selection.name == "gemini":
-                effective_max_tokens = get_settings().gemini_max_output_tokens
+            effective_max_tokens = getattr(
+                selection.provider,
+                "max_output_tokens",
+                max_tokens,
+            ) if selection.name == "gemini" else max_tokens
             response = await selection.provider.generate(
                 compressed_prompt,
                 compressed_messages,
