@@ -14,9 +14,13 @@ Endpoints:
 
 ## MCP connector fabric
 
+The public MCP authentication schema uses migration `019`, which follows Prime Projects migration `018` on the stacked base branch. Merge the base dependency before retargeting this PR to `main`.
+
 PAMASMMA can register authorized MCP Streamable HTTP servers per user, discover their tools, search the official MCP Registry, and invoke selected tools. Bearer credentials are encrypted at rest and never returned by list endpoints.
 
 Every remote MCP tool invocation requires explicit confirmation before execution. PAMASMMA does not treat registry presence or remote tool annotations as a security approval: a registry entry is discovery metadata, and annotations are hints rather than trustworthy authorization policy. The official registry exposes an unauthenticated, read-only discovery API under /v0.1/servers.
+
+Public/no-auth connectors send no Authorization header. They are suitable only for intentionally public endpoints. Bearer/API-token connectors send the encrypted token as an Authorization: Bearer credential. Neither mode can bypass provider authentication for a private service; use OAuth or a provider-issued token when the service requires one.
 
 The connector uses the official MCP Python SDK v2 and Streamable HTTP transport. The SDK supports modern 2026-07-28 MCP plus compatibility with earlier protocol-era servers.
 
@@ -62,9 +66,10 @@ The catalog intentionally separates **discoverable**, **connected**, and **enabl
 
 ## MCP OAuth lifecycle and egress policy
 
-PAMASMMA now offers two authentication modes per MCP connector:
+PAMASMMA now offers three authentication modes per MCP connector:
 
-- **Bearer token** for an operator-supplied token or a public endpoint.
+- **No authentication (public MCP)** for endpoints explicitly intended for unauthenticated public access. This skips OAuth discovery and client registration entirely; it does not grant access to private provider resources.
+- **Bearer token / API token** for an operator-supplied provider token.
 - **MCP OAuth** through the official MCP Python SDK `OAuthClientProvider`. It uses protected-resource and authorization-server discovery, PKCE/state handling, authorization-code exchange, persisted client registration metadata, token refresh and issuer checks provided by the SDK.
 
 OAuth access/refresh token data and OAuth client registration information are encrypted at rest with PAMASMMA's existing secret-encryption boundary. Plain credentials are never returned by connector-list APIs. The transient authorization code, SDK state, issuer and connector/user association are stored in the Redis-backed single-use callback flow with a bounded expiry. In multi-instance production the API and OAuth flow workers must share the configured Redis-compatible store.
@@ -83,11 +88,11 @@ Google's hosted Workspace MCP servers do not support OAuth Dynamic Client Regist
 
 `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback`
 
-Use Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) alongside the selected Workspace MCP endpoint hosts in the production allowlist. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
+Outbound requests to Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) are subject to the same HTTPS, DNS/IP and redirect validation as the MCP endpoint. PAMASMMA does not require operators to pre-enumerate every public provider hostname. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
 
 ### Outbound MCP endpoint controls
 
-MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. **Production also requires a non-empty exact-host allowlist in `MCP_ALLOWED_HOSTS`.** Only add hosts that operators have reviewed. This is a deliberate production gate; leave an unknown endpoint disconnected rather than weakening egress restrictions. The same host validation is applied to each request made through the MCP SDK HTTP client, including OAuth metadata discovery and token exchange. OAuth connectors must allowlist the MCP host and any separate, reviewed authorization-server/token hosts advertised during discovery; unlisted destinations are rejected.
+MCP registration and every MCP tool invocation validate the target endpoint. PAMASMMA accepts arbitrary public HTTPS hostnames rather than requiring a fixed `MCP_ALLOWED_HOSTS` list. It requires HTTPS on port 443, rejects embedded URL credentials/fragments and non-canonical IPv4 literals, and blocks localhost, internal hostnames, and private/loopback/link-local/reserved IP literals. DNS is resolved and public addresses are pinned for outbound connections to reduce DNS-rebinding and SSRF risk. Redirects are disabled; OAuth metadata, authorization and token destinations are independently validated and must also resolve to public addresses. This makes custom public MCP endpoints easy to add without trusting arbitrary network destinations.
 
 MCP tool invocation is fail-closed: every remote tool requires explicit confirmation. The server-provided `readOnlyHint`, `destructiveHint` and `openWorldHint` fields may inform display/risk context but never bypass approval, because remote annotations are untrusted.
 
@@ -106,12 +111,13 @@ The Integrations page exposes an explicit **Configure** action for known Streama
 | HubSpot | `https://mcp.hubspot.com` | Create a HubSpot MCP Auth App with client ID/secret. HubSpot requires OAuth with PKCE. |
 | Figma | `https://mcp.figma.com/mcp` | Sign in to Figma and confirm the organization's account/client access eligibility before rollout. |
 | Canva | `https://api.canva.com/connect/v1/mcp` | Official Canva Connect MCP endpoint. Requires a Canva developer app with MCP enabled, registered OAuth redirect URI and user authorization. Do not use the retired waitlist endpoint. |
-| Buffer | `https://mcp.buffer.com/mcp` | Official Buffer remote MCP endpoint. Authenticate through Buffer OAuth. Treat as critical risk: connector access spans the account's organizations/channels; require explicit confirmation and audit for all writes. |
+| Buffer | `https://mcp.buffer.com/mcp` | OAuth or a personal Buffer API key as `Authorization: Bearer`. For PAMASMMA, use the bearer-token mode to avoid dynamic client registration. Treat as critical risk: connector access spans the account's organizations/channels; require explicit confirmation and audit for all writes. |
 | Jira / Atlassian | `https://mcp.atlassian.com/v2/mcp` | Authorize the intended Atlassian site(s) and Jira product; use least privilege. |
 | Grafana Cloud | `https://mcp.grafana.com/mcp/<YOUR-STACK>.grafana.net` | Hosted Grafana Cloud endpoint with OAuth 2.1. Replace the placeholder with the real stack host. Self-hosted Grafana needs its own MCP server deployed behind an approved HTTPS endpoint. |
 | Apify | `https://mcp.apify.com` | Supports OAuth or an Apify API token. Enforce execution, data-volume and spend limits for Actors. |
 | Google Analytics 4 | No first-party Google-hosted remote MCP endpoint confirmed in this catalog. | Select an independently reviewed third-party MCP server or deploy a PAMASMMA-managed adapter using Google Analytics APIs. Verify its source and permissions before use. |
 | Google Search Console | No first-party Google-hosted remote MCP endpoint confirmed in this catalog. | Select an independently reviewed third-party MCP server or deploy a PAMASMMA-managed adapter using Search Console APIs. Verify its source and permissions before use. |
+| Hugging Face | `https://huggingface.co/mcp` | Official MCP accepts a Hugging Face user access token as a Bearer token; the interactive `?login` URL is an alternative. Use a least-privilege token and observe ZeroGPU quotas. |
 
 Provider endpoints and auth requirements change independently of PAMASMMA. The table is an operational starting point; verify the current provider registration and access requirements before production enablement.
 
@@ -119,9 +125,9 @@ Provider endpoints and auth requirements change independently of PAMASMMA. The t
 
 When adding an OAuth connector, PAMASMMA accepts a pre-registered `oauth_client_id`, an optional provider-issued `oauth_client_secret`, and the token-endpoint authentication method (`none`, `client_secret_post`, or `client_secret_basic`). Client information and tokens are encrypted at rest. These fields support servers that do not offer dynamic client registration; leaving the client ID blank delegates registration to the MCP SDK/server only when that server explicitly supports it.
 
-### Production allowlist
+### Production outbound policy
 
-Configure only the hosts PAMASMMA will actually use in `MCP_ALLOWED_HOSTS`. The example file includes a starter list as a comment; copy only approved hosts into the deployment secret/environment variable. Every MCP registration and every tool request re-validates the HTTPS URL against the exact host allowlist. Redirects are disabled on MCP HTTP clients. Production registration remains disabled when the allowlist is empty.
+`MCP_ALLOWED_HOSTS` is not required for ordinary public MCP connections in this implementation. PAMASMMA instead validates every target at registration and request time, requires public HTTPS on port 443, resolves and pins public IP addresses, blocks private/internal destinations, and disables redirects. This permits user-selected public MCP hosts while preserving SSRF protections. Private/local MCP servers require a separately designed authenticated bridge; do not weaken the public outbound policy to reach them.
 
 ### Operational status
 
@@ -139,3 +145,21 @@ Each tool execution creates a durable audit record before a tool capable of side
 Tool calls are fail-closed for authorization: PAMASMMA requires explicit confirmation for every remote MCP invocation and never uses remote annotations or tool names to waive it. Tool arguments are validated against the latest discovered JSON Schema before execution. External MCP tool output is returned with `source="mcp_external"` and `trusted=false` so downstream cognitive systems can handle it as untrusted evidence.
 
 The audit row is persisted in `pamasmma_mcp_tool_audit` before an external call. If the provider action succeeds but final audit update fails, the tool result is still returned with `audit_status="completion_pending_reconciliation"` to avoid prompting unsafe duplicate retries; the stale `started` row remains available for operator reconciliation.
+
+
+## Public MCP and Awesome MCP discovery
+
+PAMASMMA supports three explicit remote MCP authentication modes:
+
+- `none`: only for a provider endpoint intentionally exposed without authentication.
+- `bearer`: for provider-issued API/access tokens, encrypted at rest and scoped to the owning PAMASMMA user.
+- `oauth`: for MCP servers using OAuth authorization.
+
+The Integrations page includes an Awesome MCP server directory backed by the mcpHQ JSON catalogue (`https://mcphq.org/api/servers.json`). It is a discovery source, not an execution runtime or trust authority. Search results show provider, transport, auth, pricing and source metadata. Only entries advertising a remote Streamable HTTP endpoint can be prefilled into the connector form. Local `stdio` servers are displayed as discovery-only because PAMASMMA's Render Free API does not launch arbitrary local processes or install third-party packages.
+
+A catalogue entry marked `auth: none` may preselect public/no-auth mode. Missing or ambiguous auth metadata must never be interpreted as public access. Every endpoint still passes PAMASMMA's HTTPS, DNS/IP, redirect and outbound-request validation before connection. Catalogue membership does not imply that an endpoint is safe, available, free, or officially operated by its listed project. The user must review the provider's own documentation and grant explicit permission before adding it.
+
+Public mode removes only the provider login requirement. PAMASMMA founder authentication, per-user connector ownership, audit records, input-schema validation, outbound network protections and explicit confirmation for actions that may write or otherwise have side effects remain enabled. Public endpoints should be treated as untrusted and rate-limited; no-auth is not a reason to allow unrestricted tool execution.
+
+
+The mcpHQ catalogue is published as static JSON without an API key or rate limit and is MIT-licensed. PAMASMMA consumes it as a discovery index only; the catalogue's own quality review and listing are not a substitute for validating the live endpoint, its ownership, its current availability, or the permissions requested at connection time.

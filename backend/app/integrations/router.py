@@ -4,12 +4,14 @@ import secrets
 from typing import Annotated
 from urllib.parse import quote
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from mcp.shared.auth import OAuthClientInformationFull
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
+from app.integrations.awesome_catalog import search_awesome_mcp_servers
 from app.integrations.contracts import (
     DriveUpload,
     GoogleSendEmail,
@@ -275,6 +277,21 @@ async def mcp_registry_search(
 ) -> dict:
     del current_user
     return {"servers": await registry_search(q, limit)}
+
+
+@router.get("/mcp/awesome/search")
+async def mcp_awesome_search(
+    current_user: CurrentUser,
+    q: str = Query(default="", max_length=120),
+    category: str | None = Query(default=None, max_length=100),
+    limit: int = Query(30, ge=1, le=100),
+) -> dict:
+    del current_user
+    try:
+        servers = await search_awesome_mcp_servers(q, category, limit)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Awesome MCP catalogue is temporarily unavailable.") from exc
+    return {"servers": servers, "source": "mcpHQ Awesome MCP Servers"}
 
 
 @router.get("/mcp/recommended")

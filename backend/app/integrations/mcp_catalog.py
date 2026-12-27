@@ -196,7 +196,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
     {
         "id": "buffer",
         "remote_endpoints": [
-            {"label": "Buffer MCP", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "oauth", "notes": "Official Buffer remote MCP endpoint. Users authenticate through Buffer OAuth; the connection has account-wide reach across organizations and channels, so retain explicit confirmation for all write actions."}
+            {"label": "Buffer MCP", "endpoint": "https://mcp.buffer.com/mcp", "auth_mode": "bearer", "notes": "Official Buffer remote MCP endpoint. Buffer supports a personal API key as Authorization: Bearer for MCP clients that cannot use OAuth. The key has account-wide reach across organizations and channels; retain explicit confirmation for every write action."}
         ],
         "name": "Buffer",
         "registry_server": "com.buffer/mcp",
@@ -204,7 +204,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "priority": "core",
         "roles": ["content-creation", "marketing", "social-media"],
         "capabilities": ["channels", "drafts", "queue", "publishing", "media-upload", "ideas", "analytics"],
-        "auth": ["oauth"],
+        "auth": ["token", "oauth"],
         "risk": "critical",
         "connection_state": "discoverable",
         "reason": "Official publishing and analytics bridge for campaign assets generated or designed in PAMASMMA.",
@@ -245,9 +245,9 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "id": "huggingface",
         "remote_endpoints": [{
             "label": "Hugging Face Hub + ZeroGPU Spaces MCP",
-            "endpoint": "https://huggingface.co/mcp?login",
-            "auth_mode": "oauth",
-            "notes": "Official Hugging Face MCP. Sign in with your account and select MCP-compatible Gradio Spaces. ZeroGPU quota belongs to the authenticated account and free usage is limited; this is not a general-purpose GPU host.",
+            "endpoint": "https://huggingface.co/mcp",
+            "auth_mode": "bearer",
+            "notes": "Official Hugging Face MCP. Use a Hugging Face user access token as Authorization: Bearer; the interactive ?login URL is an alternative sign-in path. Select MCP-compatible Gradio Spaces. ZeroGPU quota belongs to the authenticated account and free usage is limited; this is not a general-purpose GPU host.",
         }],
         "name": "Hugging Face",
         "registry_server": "huggingface/hf-mcp-server",
@@ -255,7 +255,7 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "priority": "core",
         "roles": ["content-creation", "research", "machine-learning"],
         "capabilities": ["model-discovery", "space-discovery", "zerogpu-spaces", "image-generation", "inference-tools"],
-        "auth": ["oauth"],
+        "auth": ["token", "oauth"],
         "risk": "medium",
         "connection_state": "discoverable",
         "reason": "Provides Hub discovery and user-selected Gradio MCP Spaces, including eligible free ZeroGPU inference Spaces.",
