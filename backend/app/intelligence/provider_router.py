@@ -55,7 +55,7 @@ class ProviderRouter:
 
         for candidate in candidates:
             try:
-                return ProviderSelection(candidate, self._instantiate(candidate))
+                return ProviderSelection(candidate, self._instantiate(candidate, complexity))
             except Exception as exc:
                 log.error(
                     "Configured model provider initialization failed",
@@ -94,10 +94,13 @@ class ProviderRouter:
             },
         )
         try:
+            effective_max_tokens = max_tokens
+            if selection.name == "gemini":
+                effective_max_tokens = get_settings().gemini_max_output_tokens
             response = await selection.provider.generate(
                 compressed_prompt,
                 compressed_messages,
-                max_tokens,
+                effective_max_tokens,
             )
             log.info(
                 "Cognitive provider generation succeeded",
@@ -130,7 +133,17 @@ class ProviderRouter:
             return fallback, response
 
     @staticmethod
-    def _instantiate(name: str) -> Provider:
+    def _thinking_budget_for(complexity: TaskComplexity | None, settings) -> int:
+        budgets = {
+            TaskComplexity.ROUTINE: settings.gemini_thinking_budget_routine,
+            TaskComplexity.MODERATE: settings.gemini_thinking_budget_moderate,
+            TaskComplexity.COMPLEX: settings.gemini_thinking_budget_complex,
+            TaskComplexity.STRATEGIC: settings.gemini_thinking_budget_strategic,
+        }
+        return budgets.get(complexity, settings.gemini_thinking_budget_moderate)
+
+    @staticmethod
+    def _instantiate(name: str, complexity: TaskComplexity | None = None) -> Provider:
         if name in {"kernel", "local"}:
             return KernelProvider()
         if name in {"openai-compatible", "ollama"}:
@@ -141,5 +154,7 @@ class ProviderRouter:
             return AnthropicProvider()
         if name == "gemini":
             from app.intelligence.providers.gemini import GeminiProvider
-            return GeminiProvider()
+            settings = get_settings()
+            budget = ProviderRouter._thinking_budget_for(complexity, settings)
+            return GeminiProvider(thinking_budget=budget)
         raise ValueError(f"Unsupported provider {name!r}")
