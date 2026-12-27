@@ -1,10 +1,45 @@
 """Regression coverage for MCP OAuth registration compatibility and flow status."""
+import json
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
 
 import app.integrations.mcp as mcp_module
+
+
+@pytest.mark.asyncio
+async def test_persisted_hubspot_client_credentials_are_issuer_bound(monkeypatch):
+    """HubSpot's pre-registered MCP connector must bypass automatic registration."""
+    payload = {
+        "client_id": "hubspot-issued-client-id",
+        "client_secret": "hubspot-issued-client-secret",
+        "issuer": "https://mcp.hubspot.com",
+        "client_name": "HubSpot CRM",
+        "application_type": "web",
+        "redirect_uris": [
+            "https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback"
+        ],
+        "token_endpoint_auth_method": "client_secret_post",
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+    }
+    monkeypatch.setattr(
+        mcp_module,
+        "get_mcp_connector",
+        AsyncMock(return_value={"oauth_client_info_enc": "encrypted-client-info"}),
+    )
+    monkeypatch.setattr(mcp_module, "decrypt_secret", lambda _value: json.dumps(payload))
+
+    storage = mcp_module._PersistentOAuthStorage("owner-1", "hubspot-connector")
+    client_info = await storage.get_client_info()
+
+    assert client_info is not None
+    assert client_info.client_id == "hubspot-issued-client-id"
+    assert client_info.client_secret == "hubspot-issued-client-secret"
+    assert client_info.issuer == "https://mcp.hubspot.com"
+    assert client_info.token_endpoint_auth_method == "client_secret_post"
+
 
 
 def test_oauth_client_uses_web_application_metadata_and_optional_cimd(monkeypatch):

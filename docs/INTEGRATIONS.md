@@ -147,6 +147,33 @@ Tool calls are fail-closed for authorization: PAMASMMA requires explicit confirm
 The audit row is persisted in `pamasmma_mcp_tool_audit` before an external call. If the provider action succeeds but final audit update fails, the tool result is still returned with `audit_status="completion_pending_reconciliation"` to avoid prompting unsafe duplicate retries; the stale `started` row remains available for operator reconciliation.
 
 
+## HubSpot remote MCP (pre-registered OAuth)
+
+HubSpot's remote CRM MCP server is `https://mcp.hubspot.com`. It uses OAuth 2.1 authorization-code flow with PKCE S256 and requires a HubSpot-issued MCP connector/Auth App. HubSpot's documented setup provides a client ID and client secret; do not expect anonymous DCR to create credentials for this provider.
+
+In HubSpot, open **Development → MCP Connectors** (some account UIs/documentation label this MCP Auth Apps), create a connector, and register the exact PAMASMMA callback shown below. Copy the generated client ID and client secret from the connector details.
+
+Production:
+- MCP endpoint: `https://mcp.hubspot.com`
+- Authorization-server issuer: `https://mcp.hubspot.com`
+- OAuth token endpoint authentication: `client_secret_post`
+- Redirect URI: `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`
+
+Staging:
+- MCP endpoint: `https://mcp.hubspot.com`
+- Authorization-server issuer: `https://mcp.hubspot.com`
+- OAuth token endpoint authentication: `client_secret_post`
+- Redirect URI: `https://pamasmma-api-staging-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`
+
+In PAMASMMA Integrations, choose **Use HubSpot OAuth preset**, enter the HubSpot-issued client ID and secret, keep token endpoint authentication set to **Client secret in POST body**, and add the connector. Then choose **Authorize connection**, sign in to HubSpot, select the account, and approve the requested permissions. After connection, discover tools and verify `get_user_details`.
+
+The client secret is stored encrypted by PAMASMMA. Do not paste it into chat, source control, logs, or public issue reports. HubSpot's permissions and the signed-in user's account permissions govern what the resulting tools can read or change. Treat write-capable tools as external side effects and review PAMASMMA's confirmation prompt before execution.
+
+HubSpot's official setup and authentication requirements:
+- https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server
+- https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector
+
+
 ## Public MCP and Awesome MCP discovery
 
 PAMASMMA supports three explicit remote MCP authentication modes:

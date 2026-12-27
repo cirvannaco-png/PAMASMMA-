@@ -246,9 +246,11 @@ jobs:
           set -euo pipefail
           for api in "$PROD_API" "$STAGING_API"; do
             echo "Checking public MCP OAuth metadata: $api"
-            curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-max-time 600 --retry-all-errors --connect-timeout 15 --max-time 90 \
-              "$api/api/v1/integrations/mcp/oauth/client-metadata.json" -o /tmp/mcp-oauth-metadata.json
-            API_BASE="$api" python - <<'PY'
+            valid=0
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error --retry 2 --retry-delay 5 --retry-max-time 90 --retry-all-errors --connect-timeout 15 --max-time 90 \
+                "$api/api/v1/integrations/mcp/oauth/client-metadata.json" -o /tmp/mcp-oauth-metadata.json; then
+                if API_BASE="$api" python - <<'PY'
           import json
           import os
           from urllib.parse import urlparse
@@ -267,6 +269,18 @@ jobs:
           assert urlparse(callback_url).scheme == "https", callback_url
           print(f"CIMD metadata valid for {api}; callback={callback_url}")
           PY
+                then
+                  valid=1
+                  break
+                fi
+              fi
+              echo "Deployment is still propagating for $api (attempt $attempt/30); retrying in 20 seconds."
+              sleep 20
+            done
+            test "$valid" = "1" || {
+              echo "Public MCP OAuth metadata did not converge for $api." >&2
+              exit 1
+            }
           done
           echo "Production and staging both publish valid, deployment-specific CIMD metadata."
 
