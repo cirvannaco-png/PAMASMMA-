@@ -238,6 +238,38 @@ jobs:
           assert data.get('persistence') == 'postgres', data
           print('API readiness endpoint confirms durable Postgres-backed session state.')
           PY
+      - name: Verify public MCP OAuth client metadata on production and staging
+        env:
+          PROD_API: https://pamasmma-api-free.onrender.com
+          STAGING_API: https://pamasmma-api-staging-free.onrender.com
+        run: |
+          set -euo pipefail
+          for api in "$PROD_API" "$STAGING_API"; do
+            echo "Checking public MCP OAuth metadata: $api"
+            curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-max-time 600 --retry-all-errors --connect-timeout 15 --max-time 90 \
+              "$api/api/v1/integrations/mcp/oauth/client-metadata.json" -o /tmp/mcp-oauth-metadata.json
+            API_BASE="$api" python - <<'PY'
+          import json
+          import os
+          from urllib.parse import urlparse
+
+          api = os.environ["API_BASE"].rstrip("/")
+          with open("/tmp/mcp-oauth-metadata.json", encoding="utf-8") as f:
+              data = json.load(f)
+          metadata_url = f"{api}/api/v1/integrations/mcp/oauth/client-metadata.json"
+          callback_url = f"{api}/api/v1/integrations/mcp/oauth/cimd/callback"
+          assert data.get("client_id") == metadata_url, data
+          assert data.get("application_type") == "web", data
+          assert data.get("redirect_uris") == [callback_url], data
+          assert data.get("token_endpoint_auth_method") == "none", data
+          assert "authorization_code" in data.get("grant_types", []), data
+          assert "code" in data.get("response_types", []), data
+          assert urlparse(callback_url).scheme == "https", callback_url
+          print(f"CIMD metadata valid for {api}; callback={callback_url}")
+          PY
+          done
+          echo "Production and staging both publish valid, deployment-specific CIMD metadata."
+
       - name: Verify frontend and API CORS contract
         env:
           API_BASE: https://pamasmma-api-free.onrender.com
