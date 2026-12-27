@@ -164,7 +164,5 @@ class ProviderRouter:
             return AnthropicProvider()
         if name == "gemini":
             from app.intelligence.providers.gemini import GeminiProvider
-            settings = get_settings()
-            budget = ProviderRouter._thinking_budget_for(complexity, settings)
-            return GeminiProvider(thinking_budget=budget)
+            return GeminiProvider()
         raise ValueError(f"Unsupported provider {name!r}")
