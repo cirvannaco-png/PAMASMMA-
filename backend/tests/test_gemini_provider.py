@@ -12,6 +12,9 @@ class Settings:
     gemini_api_key = SecretStr("test-gemini-key")
     gemini_model = "gemini-test-model"
     gemini_timeout_seconds = 7
+    gemini_max_output_tokens = 8192
+    gemini_thinking_budget_moderate = 1024
+    gemini_thinking_level = "high"
 
 
 @pytest.mark.asyncio
@@ -91,3 +94,31 @@ async def test_gemini_rejects_empty_provider_response(monkeypatch):
         provider = GeminiProvider(client=client)
         with pytest.raises(RuntimeError, match="no candidate"):
             await provider.generate("System", [{"role": "user", "content": "Hi"}], 100)
+
+
+@pytest.mark.asyncio
+async def test_gemini_25_uses_configured_thinking_budget(monkeypatch):
+    import app.intelligence.providers.gemini as module
+
+    class ThinkingSettings(Settings):
+        gemini_model = "gemini-2.5-flash"
+
+    monkeypatch.setattr(module, "get_settings", lambda: ThinkingSettings())
+    provider = GeminiProvider(thinking_budget=3072)
+    payload = provider._payload("System", [{"role": "user", "content": "Reason carefully."}], 8192)
+
+    assert payload["generationConfig"]["maxOutputTokens"] == 8192
+    assert payload["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 3072}
+
+
+def test_gemini_3_uses_high_thinking_level(monkeypatch):
+    import app.intelligence.providers.gemini as module
+
+    class ThinkingSettings(Settings):
+        gemini_model = "gemini-3.1-pro-preview"
+
+    monkeypatch.setattr(module, "get_settings", lambda: ThinkingSettings())
+    provider = GeminiProvider()
+    payload = provider._payload("System", [{"role": "user", "content": "Reason carefully."}], 8192)
+
+    assert payload["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "high"}

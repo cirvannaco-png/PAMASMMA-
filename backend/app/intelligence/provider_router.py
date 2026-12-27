@@ -3,7 +3,7 @@ import logging
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.intelligence.context_compression import compress_provider_context
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.providers.kernel import KernelProvider
@@ -55,7 +55,15 @@ class ProviderRouter:
 
         for candidate in candidates:
             try:
-                return ProviderSelection(candidate, self._instantiate(candidate))
+                provider = self._instantiate(candidate)
+                if candidate == "gemini":
+                    from app.intelligence.providers.gemini import GeminiProvider
+                    if isinstance(provider, GeminiProvider):
+                        provider.thinking_budget = self._thinking_budget_for(
+                            complexity,
+                            settings,
+                        )
+                return ProviderSelection(candidate, provider)
             except Exception as exc:
                 log.error(
                     "Configured model provider initialization failed",
@@ -94,10 +102,15 @@ class ProviderRouter:
             },
         )
         try:
+            effective_max_tokens = getattr(
+                selection.provider,
+                "max_output_tokens",
+                max_tokens,
+            ) if selection.name == "gemini" else max_tokens
             response = await selection.provider.generate(
                 compressed_prompt,
                 compressed_messages,
-                max_tokens,
+                effective_max_tokens,
             )
             log.info(
                 "Cognitive provider generation succeeded",
@@ -128,6 +141,21 @@ class ProviderRouter:
                 max_tokens,
             )
             return fallback, response
+
+    @staticmethod
+    def _thinking_budget_for(
+        complexity: TaskComplexity | None,
+        settings: Settings,
+    ) -> int:
+        if complexity is None:
+            return settings.gemini_thinking_budget_moderate
+        budgets = {
+            TaskComplexity.ROUTINE: settings.gemini_thinking_budget_routine,
+            TaskComplexity.MODERATE: settings.gemini_thinking_budget_moderate,
+            TaskComplexity.COMPLEX: settings.gemini_thinking_budget_complex,
+            TaskComplexity.STRATEGIC: settings.gemini_thinking_budget_strategic,
+        }
+        return budgets[complexity]
 
     @staticmethod
     def _instantiate(name: str) -> Provider:

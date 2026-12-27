@@ -1,8 +1,10 @@
 """Provider failure policy must be observable without leaking request or secret data."""
 import logging
+from types import SimpleNamespace
 
 import pytest
 
+from app.intelligence.contracts import TaskComplexity
 from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 
 
@@ -44,3 +46,22 @@ async def test_non_gemini_remote_provider_failure_keeps_deterministic_fallback()
 
     assert fallback.name == "kernel"
     assert response
+
+
+@pytest.mark.parametrize(
+    ("complexity", "expected"),
+    [
+        (TaskComplexity.ROUTINE, 512),
+        (TaskComplexity.MODERATE, 1024),
+        (TaskComplexity.COMPLEX, 3072),
+        (TaskComplexity.STRATEGIC, 6144),
+    ],
+)
+def test_gemini_thinking_budget_scales_with_task_complexity(complexity, expected):
+    settings = SimpleNamespace(
+        gemini_thinking_budget_routine=512,
+        gemini_thinking_budget_moderate=1024,
+        gemini_thinking_budget_complex=3072,
+        gemini_thinking_budget_strategic=6144,
+    )
+    assert ProviderRouter._thinking_budget_for(complexity, settings) == expected
