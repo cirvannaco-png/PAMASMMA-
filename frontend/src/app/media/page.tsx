@@ -42,7 +42,7 @@ export default function MediaStudioPage() {
         const relevant = data.mcp.filter((item) =>
           item.enabled === true &&
           (MEDIA_IDS.has(String(item.catalog_id ?? item.provider_id ?? item.slug ?? "")) ||
-            /hugging face|comfy/i.test(String(item.name ?? "")))
+            /hugging face|comfy|muapi|open generative ai/i.test(String(item.name ?? "")))
         );
         setConnectors(relevant);
         if (relevant.length) setSelectedId(String(relevant[0].id));
