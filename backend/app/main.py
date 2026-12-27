@@ -96,7 +96,12 @@ async def lifespan(app: FastAPI):
         pg_event_bus.subscribe(channel, broadcast)
     event_bus_task = asyncio.create_task(_connect_event_bus_with_retry())
 
-    log.info("Recurring jobs are owned by the dedicated worker process")
+    if settings.qstash_scheduler_enabled:
+        log.info("Recurring jobs are delivered through signed QStash callbacks")
+    elif settings.scheduler_enabled:
+        log.info("Recurring jobs are managed by the APScheduler worker process")
+    else:
+        log.warning("Recurring jobs are disabled: no scheduler owner is configured")
 
     yield
 
