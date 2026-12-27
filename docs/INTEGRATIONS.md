@@ -77,16 +77,16 @@ OAuth access/refresh token data and OAuth client registration information are en
 Endpoints:
 
 - `POST /api/v1/integrations/mcp/{connector_id}/oauth/start` — initiate an OAuth flow and return an authorization URL.
-- `GET /api/v1/integrations/mcp/oauth/callback` — receive the authorization-server callback, validated against the SDK-generated state and issuer.
+- `GET /api/v1/integrations/mcp/oauth/cimd/callback` — receive the authorization-server callback, validated against the SDK-generated state and issuer.
 - `POST /api/v1/integrations/mcp/{connector_id}/oauth/disconnect` — clear PAMASMMA's locally stored OAuth tokens while retaining encrypted OAuth client-registration metadata for reconnect. This does not revoke the remote authorization-server grant; use the provider's account-security page for remote grant revocation where available.
 
-Configure `MCP_OAUTH_REDIRECT_URI` to the exact public callback URL registered/advertised to the authorization server. Production must use HTTPS. The MCP Python SDK currently handles dynamic client registration when supported; MCP servers that require pre-registration or a provider-specific OAuth client configuration may need additional operator configuration.
+Configure `MCP_OAUTH_REDIRECT_URI` to the exact public HTTPS callback URL registered with the authorization server. PAMASMMA supports pre-registered clients, MCP Dynamic Client Registration, and Client ID Metadata Documents (CIMD) when the provider advertises support. For CIMD, the callback path includes `/cimd/` so the authorization server can use issuer identification. PAMASMMA displays the deployment's exact callback and public client-metadata URL in Integrations.
 
 ### First-party Google Workspace OAuth setup
 
 Google's hosted Workspace MCP servers do not support OAuth Dynamic Client Registration. Register a Google Cloud OAuth 2.0 Web application client, enable the required Workspace APIs and MCP services, and register this exact callback URI:
 
-`https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/callback`
+`https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`
 
 Outbound requests to Google's authorization and token hosts (`accounts.google.com` and `oauth2.googleapis.com`) are subject to the same HTTPS, DNS/IP and redirect validation as the MCP endpoint. PAMASMMA does not require operators to pre-enumerate every public provider hostname. PAMASMMA must be configured with the registered client ID and secret before Google Workspace OAuth can complete. The user must still consent to the requested scopes; tool discovery alone does not mean the connection is authorized.
 

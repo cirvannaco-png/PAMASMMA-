@@ -18,7 +18,7 @@ def test_oauth_client_uses_web_application_metadata_and_optional_cimd(monkeypatc
     monkeypatch.setattr(
         mcp_module.settings,
         "mcp_oauth_redirect_uri",
-        "https://pamasmma.example/api/v1/integrations/mcp/oauth/callback",
+        "https://pamasmma.example/api/v1/integrations/mcp/oauth/cimd/callback",
     )
     monkeypatch.setattr(
         mcp_module.settings,
@@ -36,6 +36,7 @@ def test_oauth_client_uses_web_application_metadata_and_optional_cimd(monkeypatc
     assert captured["client_metadata"].application_type == "web"
     assert captured["client_metadata"].token_endpoint_auth_method == "none"
     assert captured["client_metadata"].grant_types == ["authorization_code", "refresh_token"]
+    assert str(captured["client_metadata"].redirect_uris[0]) == "https://pamasmma.example/api/v1/integrations/mcp/oauth/cimd/callback"
     assert captured["client_metadata"].response_types == ["code"]
     assert captured["client_metadata_url"] == (
         "https://pamasmma.example/api/v1/integrations/mcp/oauth/client-metadata.json"
@@ -123,6 +124,8 @@ async def test_oauth_flow_status_is_scoped_to_owner_and_connector(monkeypatch):
     assert result["status"] == "failed"
     assert result["category"] == "registration_failed"
     assert "user_id" not in result
+    assert result["callback_url"] == mcp_module.settings.mcp_oauth_redirect_uri
+    assert "dynamic_client_registration" in result["registration_methods"]
 
     with pytest.raises(ValueError, match="not found"):
         await mcp_module.get_oauth_flow_status(
@@ -139,7 +142,9 @@ async def test_oauth_flow_status_reports_pending_without_result(monkeypatch):
     result = await mcp_module.get_oauth_flow_status(
         "owner-1", "connector-1", "flow-1"
     )
-    assert result == {"status": "pending", "connector_id": "connector-1"}
+    assert result["status"] == "pending"
+    assert result["connector_id"] == "connector-1"
+    assert result["callback_url"] == mcp_module.settings.mcp_oauth_redirect_uri
 
 
 
