@@ -82,6 +82,19 @@ Endpoints:
 
 Configure `MCP_OAUTH_REDIRECT_URI` to the exact public HTTPS callback URL registered with the authorization server. PAMASMMA supports pre-registered clients, MCP Dynamic Client Registration, and Client ID Metadata Documents (CIMD) when the provider advertises support. For CIMD, the callback path includes `/cimd/` so the authorization server can use issuer identification. PAMASMMA displays the deployment's exact callback and public client-metadata URL in Integrations.
 
+### HubSpot remote MCP OAuth setup
+
+HubSpot's remote MCP endpoint is `https://mcp.hubspot.com` (use the host root; do not append `/mcp`). HubSpot documents OAuth 2.1 authorization-code authentication with PKCE S256 and requires a custom MCP connector with provider-issued client credentials. Its authorization-server metadata identifies the issuer as `https://mcp.hubspot.com` and uses `client_secret_post`; the advertised metadata does not expose a dynamic registration endpoint or CIMD support. Use pre-registered credentials rather than relying on PAMASMMA's DCR/CIMD paths.
+
+In HubSpot, open **Development → MCP Connectors → Create MCP connector**. Add the exact callback URL shown in the PAMASMMA Integrations form. For the two PAMASMMA deployments, the callbacks are:
+
+- Production: `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`
+- Staging: `https://pamasmma-api-staging-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`
+
+HubSpot allows multiple redirect URLs on a connector. Register both exact URLs (or create separate connectors for staging and production), then copy the generated **Client ID** and **Client secret** into PAMASMMA. Set the issuer to `https://mcp.hubspot.com` and token endpoint authentication to **Client secret in POST body** (`client_secret_post`). PAMASMMA's SDK handles PKCE S256, authorization state, callback validation, token exchange and refresh. Never paste the client secret into chat; enter it directly in the encrypted connector form.
+
+The documented setup is [Create a custom MCP connector](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector); HubSpot's authentication and PKCE requirements are in [Overview of the remote HubSpot MCP server](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server).
+
 ### First-party Google Workspace OAuth setup
 
 Google's hosted Workspace MCP servers do not support OAuth Dynamic Client Registration. Register a Google Cloud OAuth 2.0 Web application client, enable the required Workspace APIs and MCP services, and register this exact callback URI:
