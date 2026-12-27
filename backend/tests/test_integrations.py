@@ -663,3 +663,43 @@ def test_open_generative_ai_profile_uses_documented_muapi_mcp_and_discloses_cost
     assert endpoint["auth_mode"] == "bearer"
     assert "paid credits" in endpoint["notes"]
     assert "media-generation" in profile["roles"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool_name",
+    ["muapi_account_topup", "muapi_keys_create", "muapi_keys_delete"],
+)
+async def test_muapi_billing_and_key_mutations_are_blocked_and_audited(
+    monkeypatch, tool_name
+):
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "muapi-connector",
+        "name": "Open Generative AI (MuAPI)",
+        "endpoint": "https://api.muapi.ai/mcp",
+        "auth_mode": "bearer",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(
+        broker, "get_mcp_connector", AsyncMock(return_value=connector)
+    )
+    audit = AsyncMock(return_value="blocked-audit")
+    monkeypatch.setattr(broker, "create_mcp_tool_audit", audit)
+    client = AsyncMock()
+    monkeypatch.setattr(broker, "_client", client)
+
+    with pytest.raises(PermissionError, match="top-ups and API-key"):
+        await broker.call_tool(
+            "owner-1",
+            "muapi-connector",
+            tool_name,
+            {},
+            confirmed=True,
+        )
+
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["status"] == "blocked"
+    assert audit.await_args.kwargs["confirmed"] is True
+    client.assert_not_awaited()
