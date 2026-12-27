@@ -72,6 +72,21 @@ class McpConnectorCreate(BaseModel):
             raise ValueError(
                 "Pre-registered OAuth clients require the exact authorization-server issuer."
             )
+        if self.endpoint.host == "mcp.hubspot.com":
+            if self.auth_mode != "oauth":
+                raise ValueError("HubSpot remote MCP requires OAuth authentication.")
+            if not self.oauth_client_id or not self.oauth_client_secret:
+                raise ValueError(
+                    "HubSpot requires a pre-registered MCP connector client ID and secret."
+                )
+            if self.oauth_issuer != "https://mcp.hubspot.com":
+                raise ValueError(
+                    "HubSpot's OAuth issuer must be exactly https://mcp.hubspot.com."
+                )
+            if self.oauth_token_endpoint_auth_method != "client_secret_post":
+                raise ValueError(
+                    "HubSpot requires client_secret_post token endpoint authentication."
+                )
         return self
 
 
