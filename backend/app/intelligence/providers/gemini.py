@@ -27,6 +27,7 @@ class GeminiProvider:
         if not self.model:
             raise RuntimeError("GEMINI_MODEL must name a supported Gemini model.")
         self.timeout = settings.gemini_timeout_seconds
+        self.max_output_tokens = settings.gemini_max_output_tokens
         self.thinking_budget = (
             settings.gemini_thinking_budget_moderate
             if thinking_budget is None
