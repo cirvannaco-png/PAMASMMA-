@@ -55,7 +55,15 @@ class ProviderRouter:
 
         for candidate in candidates:
             try:
-                return ProviderSelection(candidate, self._instantiate(candidate, complexity))
+                provider = self._instantiate(candidate)
+                if candidate == "gemini":
+                    from app.intelligence.providers.gemini import GeminiProvider
+                    if isinstance(provider, GeminiProvider):
+                        provider.thinking_budget = self._thinking_budget_for(
+                            complexity,
+                            settings,
+                        )
+                return ProviderSelection(candidate, provider)
             except Exception as exc:
                 log.error(
                     "Configured model provider initialization failed",
@@ -145,7 +153,7 @@ class ProviderRouter:
         return budgets.get(complexity, settings.gemini_thinking_budget_moderate)
 
     @staticmethod
-    def _instantiate(name: str, complexity: TaskComplexity | None = None) -> Provider:
+    def _instantiate(name: str) -> Provider:
         if name in {"kernel", "local"}:
             return KernelProvider()
         if name in {"openai-compatible", "ollama"}:
