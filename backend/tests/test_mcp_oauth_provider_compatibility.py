@@ -1,6 +1,6 @@
 """Regression coverage for MCP OAuth registration compatibility and flow status."""
-import json
 from datetime import UTC, datetime
+import json
 from unittest.mock import AsyncMock
 
 import pytest
