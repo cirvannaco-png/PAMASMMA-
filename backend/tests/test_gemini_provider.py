@@ -12,6 +12,7 @@ class Settings:
     gemini_api_key = SecretStr("test-gemini-key")
     gemini_model = "gemini-test-model"
     gemini_timeout_seconds = 7
+    gemini_max_output_tokens = 8192
     gemini_thinking_budget_moderate = 1024
     gemini_thinking_level = "high"
 
