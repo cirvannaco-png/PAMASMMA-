@@ -248,6 +248,7 @@ async def mcp_add(
                     "client_secret": body.oauth_client_secret,
                     "issuer": body.oauth_issuer,
                     "client_name": body.name,
+                    "application_type": "web",
                     "redirect_uris": [settings.mcp_oauth_redirect_uri],
                     "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
                     "grant_types": ["authorization_code", "refresh_token"],
@@ -315,6 +316,22 @@ async def mcp_catalog_profile(
         raise HTTPException(404, "MCP catalog connection not found.")
     return {"connection": profile}
 
+@router.get("/mcp/oauth/config")
+async def mcp_oauth_config(current_user: CurrentUser) -> dict:
+    """Return public MCP OAuth registration instructions for the signed-in owner."""
+    del current_user
+    methods = ["pre_registered_client", "dynamic_client_registration"]
+    if settings.mcp_oauth_client_metadata_url:
+        methods.insert(1, "client_id_metadata_document")
+    return {
+        "callback_url": settings.mcp_oauth_redirect_uri,
+        "client_metadata_url": settings.mcp_oauth_client_metadata_url,
+        "registration_methods": methods,
+        "dynamic_registration_supported_by_client": True,
+        "client_metadata_supported_by_client": True,
+    }
+
+
 @router.get("/mcp/oauth/client-metadata.json")
 async def mcp_oauth_client_metadata() -> dict:
     """Public OAuth client metadata document for MCP servers supporting CIMD."""
@@ -335,6 +352,7 @@ async def mcp_oauth_client_metadata() -> dict:
     document = {
         "client_id": metadata_url,
         "client_name": "PAMASMMA",
+        "application_type": "web",
         "redirect_uris": [settings.mcp_oauth_redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -346,6 +364,7 @@ async def mcp_oauth_client_metadata() -> dict:
 
 
 @router.get("/mcp/oauth/callback")
+@router.get("/mcp/oauth/cimd/callback")
 async def mcp_oauth_callback(
     state: str = Query(..., min_length=1, max_length=500),
     code: str | None = Query(default=None, max_length=10000),
