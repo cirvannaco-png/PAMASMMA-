@@ -62,6 +62,22 @@ class InvalidMcpToolArguments(ValueError):
     """MCP call arguments do not match the currently discovered tool schema."""
 
 
+def _oauth_registration_guidance() -> str:
+    callback = settings.mcp_oauth_redirect_uri
+    metadata_url = settings.mcp_oauth_client_metadata_url
+    if metadata_url:
+        return (
+            f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
+            "clients, MCP Dynamic Client Registration, and Client ID Metadata "
+            f"Documents (CIMD) when the provider advertises support. Metadata URL: {metadata_url}."
+        )
+    return (
+        f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
+        "clients and MCP Dynamic Client Registration. Client ID Metadata Documents "
+        "can also be enabled when a public HTTPS metadata URL is configured."
+    )
+
+
 def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     """Map provider OAuth failures to safe, actionable client-facing guidance.
 
@@ -91,9 +107,10 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     if "registration" in type(exc).__name__.lower() and status == 404:
         return (
             "registration_endpoint_unavailable",
-            "This provider does not expose a usable dynamic client-registration endpoint. "
-            "Create an OAuth app with the provider, then configure its client ID and "
-            "client secret in this connector. Keep the registered callback URL exact.",
+            "This provider did not expose a usable dynamic client-registration endpoint. "
+            "Create a pre-registered OAuth app and enter its client ID, client secret "
+            "(if issued), exact authorization-server issuer, and the exact callback URL. "
+            + _oauth_registration_guidance(),
             status,
         )
     if (
@@ -111,8 +128,9 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     if "registration" in type(exc).__name__.lower():
         return (
             "registration_failed",
-            "OAuth client registration failed. Use provider-issued client credentials "
-            "when dynamic registration or client metadata is not supported.",
+            "OAuth client registration failed. If the provider requires pre-registration, "
+            "enter its client ID, client secret (if issued), exact issuer and callback URL. "
+            + _oauth_registration_guidance(),
             status,
         )
     if "token" in type(exc).__name__.lower():
@@ -190,7 +208,8 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         )
     return (
         "authorization_failed",
-        "The provider did not complete MCP OAuth. Confirm that this endpoint supports remote MCP OAuth 2.1. If it requires a pre-registered app, provide its client ID, client secret, issuer and exact callback URL; otherwise confirm that dynamic registration or client metadata is supported.",
+        "The provider did not complete MCP OAuth. Confirm that this endpoint supports remote MCP OAuth 2.1, Protected Resource Metadata (RFC 9728), authorization-server metadata, authorization-code flow and S256 PKCE. If it requires a pre-registered app, enter its client ID, client secret (if issued), exact issuer and callback URL. Otherwise the provider must advertise a supported dynamic registration endpoint or Client ID Metadata Documents. "
+        + _oauth_registration_guidance(),
         status,
     )
 
@@ -834,6 +853,8 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
                 "status": "authorization_required",
                 "flow_id": flow_id,
                 "authorization_url": ready["authorization_url"],
+                "callback_url": settings.mcp_oauth_redirect_uri,
+                "client_metadata_url": settings.mcp_oauth_client_metadata_url,
             }
         result = await cache_get(f"{_OAUTH_KEY_PREFIX}result:{flow_id}")
         # The initial "pending" record only means the flow was queued. Returning
@@ -922,7 +943,20 @@ async def get_oauth_flow_status(
         key: result[key]
         for key in ("status", "stage", "category", "error_type", "message")
         if key in result
-    } | {"connector_id": connector_id}
+    } | {
+        "connector_id": connector_id,
+        "callback_url": settings.mcp_oauth_redirect_uri,
+        "client_metadata_url": settings.mcp_oauth_client_metadata_url,
+        "registration_methods": [
+            "pre_registered_client",
+            "dynamic_client_registration",
+            *(
+                ["client_id_metadata_document"]
+                if settings.mcp_oauth_client_metadata_url
+                else []
+            ),
+        ],
+    }
 
 
 async def disconnect_oauth(user_id: str, connector_id: str) -> None:
