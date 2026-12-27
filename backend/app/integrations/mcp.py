@@ -40,6 +40,12 @@ settings = get_settings()
 _OAUTH_KEY_PREFIX = "integration:mcp:oauth:"
 _SPEND_GATED_MCP_HOSTS = {"mcp.runpod.io"}
 _COMFY_CLOUD_HOSTS = {"cloud.comfy.org"}
+_MUAPI_HOSTS = {"api.muapi.ai"}
+_MUAPI_ACCOUNT_MUTATION_TOOLS = {
+    "muapi_account_topup",
+    "muapi_keys_create",
+    "muapi_keys_delete",
+}
 _COMFY_CLOUD_FREE_TOOLS = {
     "search_templates",
     "search_models",
@@ -602,6 +608,25 @@ async def call_tool(
         raise PermissionError(
             "RunPod MCP tool execution is disabled until provider-specific "
             "spend approval, resource limits, and teardown verification are enforced server-side."
+        )
+
+    if (
+        endpoint_host in _MUAPI_HOSTS
+        and tool_name in _MUAPI_ACCOUNT_MUTATION_TOOLS
+    ):
+        await create_mcp_tool_audit(
+            user_id=user_id,
+            connector_id=str(connector["id"]),
+            connector_name=str(connector["name"]),
+            tool_name=tool_name,
+            arguments=arguments,
+            confirmation_required=True,
+            confirmed=confirmed,
+            status="blocked",
+        )
+        raise PermissionError(
+            "MuAPI account top-ups and API-key creation/deletion are disabled "
+            "from PAMASMMA. Manage billing and keys directly with the provider."
         )
 
     if (

@@ -300,6 +300,24 @@ MCP_CAPABILITY_CATALOG: tuple[dict[str, object], ...] = (
         "reason": "Lets PAMASMMA inspect and operate the user's Render workspace through the official Render MCP server, with encrypted credentials and PAMASMMA's explicit-confirmation boundary.",
     },
     {
+        "id": "open-generative-ai",
+        "remote_endpoints": [{
+            "label": "Open Generative AI via MuAPI MCP",
+            "endpoint": "https://api.muapi.ai/mcp",
+            "auth_mode": "bearer",
+            "notes": "Open Generative AI's MCP integration is served by MuAPI, not by the desktop studio itself. Requires a user-owned MuAPI API key entered in PAMASMMA's encrypted credential field. Image, video and audio generation may consume paid credits. PAMASMMA never tops up credits or invokes paid tools without explicit per-operation approval.",
+        }],
+        "name": "Open Generative AI (MuAPI)",
+        "verified_source": "Open Generative AI upstream README and SamurAIGPT/muapi-mcp-server documentation",
+        "priority": "optional",
+        "roles": ["content-creation", "media-generation", "marketing"],
+        "capabilities": ["model-discovery", "image-generation", "image-editing", "video-generation", "image-to-video", "audio-generation", "lip-sync", "upscaling"],
+        "auth": ["token"],
+        "risk": "high",
+        "connection_state": "discoverable",
+        "reason": "Adds Open Generative AI's image, video and audio model catalogue through the documented hosted MuAPI Streamable HTTP MCP endpoint. Provider credits are external and are never represented as free PAMASMMA capacity.",
+    },
+    {
         "id": "apify",
         "remote_endpoints": [
             {"label": "Apify MCP (public discovery · no auth)", "endpoint": "https://mcp.apify.com?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs", "auth_mode": "none", "notes": "Free unauthenticated discovery-only tool set. It can search Actors and Apify documentation but cannot run Actors or access storage/run data. Use this first to validate MCP connectivity without credentials."},

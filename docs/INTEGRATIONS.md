@@ -34,6 +34,12 @@ The catalog is not an auto-installer. Registry presence is discovery metadata on
 
 The catalog prioritizes integrations that fit PAMASMMA's operating surface: personal assistant, executive operations, marketing, customer support, content creation, relationship management, knowledge and observability.
 
+The Awesome MCP directory search endpoint is backed by the mcpHQ JSON catalogue (`https://mcphq.org/api/servers.json`) and cached briefly by the backend. It is a discovery index, not an authorization source. PAMASMMA marks an entry directly configurable only when it advertises a remote Streamable HTTP endpoint; local stdio entries require a separately managed runtime. See the source directory at https://github.com/mcpHQ/awesome-mcp-servers.
+
+Open Generative AI is represented by the `open-generative-ai` profile, which connects to the separate MuAPI hosted MCP endpoint `https://api.muapi.ai/mcp` using a user-supplied Bearer API key. Generation may consume paid credits. PAMASMMA blocks MuAPI billing top-ups and API-key create/delete tools server-side; the owner must manage account billing directly with MuAPI. See [media-generation-provider-integration.md](./media-generation-provider-integration.md).
+
+OpenMontage is not listed as a remote MCP connector because upstream is a local agent-operated video-production toolkit, not a hosted Streamable HTTP server. Media Studio links to its upstream project and documents the local hand-off procedure in [OPENMONTAGE_LOCAL_RUNTIME.md](./OPENMONTAGE_LOCAL_RUNTIME.md). Render Free is not used for durable video rendering.
+
 Google Workspace is already implemented natively for Gmail and Drive. The Google Workspace MCP profile is an optional expansion path for Calendar, Docs and Sheets. Avoid enabling duplicate permission surfaces without a deliberate reason.
 
 The official MCP Registry supports remote Streamable HTTP servers through the remotes property. PAMASMMA remains compatible with that transport, while treating every remote endpoint and credential as independently governed.
