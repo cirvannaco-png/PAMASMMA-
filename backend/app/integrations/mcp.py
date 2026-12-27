@@ -277,6 +277,9 @@ def _oauth_client(
     callback_state: dict[str, str] = {}
 
     async def redirect_handler(authorization_url: str) -> None:
+        # The provider controls this URL. Validate its scheme, hostname and DNS
+        # destination before handing it to the user's browser.
+        await _validate_public_mcp_url(authorization_url)
         if not flow_id:
             raise PermissionError(
                 "MCP OAuth authorization is required. Start an authorization flow from Integrations."
