@@ -1,13 +1,11 @@
 """Regression coverage for MCP OAuth registration compatibility and flow status."""
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
 
 import app.integrations.mcp as mcp_module
-
-
 
 @pytest.mark.asyncio
 async def test_persisted_hubspot_client_credentials_are_issuer_bound(monkeypatch):
