@@ -243,6 +243,7 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
   _refreshPromise = (async () => {
     try {
+      await waitForApiReady();
       const { response, data } = await fetchAuthJson<AuthTokens>(
         API_BASE + "/auth/token/refresh",
         {
