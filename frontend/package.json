@@ -12,7 +12,8 @@
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:deploy:staging": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env staging",
     "cf:deploy:production": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env production",
-    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "audit": "npm audit --audit-level=low"
   },
   "dependencies": {
     "next": "16.5.2",
@@ -40,7 +41,8 @@
     "eslint-config-next": "16.5.2"
   },
   "overrides": {
-    "@typescript-eslint/visitor-keys": "8.71.0"
+    "@typescript-eslint/visitor-keys": "8.71.0",
+    "terser": "5.51.4"
   },
   "engines": {
     "node": ">=22.19.0"
