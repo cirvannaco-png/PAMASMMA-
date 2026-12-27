@@ -146,7 +146,7 @@ class Settings(BaseSettings):
     google_redirect_uri: str | None = None
     # MCP egress allowlist: exact hostnames approved for outbound tool execution.
     mcp_allowed_hosts: list[str] = []
-    mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/callback"
+    mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/cimd/callback"
     # Optional public HTTPS OAuth Client ID Metadata Document URL. When a provider
     # advertises CIMD support, the MCP SDK uses this instead of dynamic registration.
     mcp_oauth_client_metadata_url: str | None = None
