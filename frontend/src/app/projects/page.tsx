@@ -6,13 +6,14 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { backgroundJobs, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeTask } from "@/lib/api";
+import { backgroundJobs, offlineSync, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeTask } from "@/lib/api";
+import { flushOfflineQueue, queueOfflineOperation, readOfflineCache, saveOfflineCache } from "@/lib/offline";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const { isAuthenticated, isRestoring } = useAuth();
+  const { isAuthenticated, isRestoring, userId } = useAuth();
   const [items, setItems] = useState<PrimeProject[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [tasks, setTasks] = useState<PrimeTask[]>([]);
@@ -29,18 +30,29 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [online, setOnline] = useState(true);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
     const project = items.find((item) => item.id === id);
     if (project) { setProjectDraftName(project.name); setProjectDraftDescription(project.description); setProjectDraftColor(project.color); }
     try {
+      if (!navigator.onLine) {
+        const cached = await readOfflineCache<{ project: PrimeProject; tasks: PrimeTask[] }>(`project:${id}`, userId ?? "");
+        if (!cached) throw new Error("This project has not been cached on this device yet.");
+        setTasks(cached.tasks);
+        setProjectDraftName(cached.project.name);
+        setProjectDraftDescription(cached.project.description);
+        setProjectDraftColor(cached.project.color);
+        return;
+      }
       const result = await projects.get(id);
       setTasks(result.tasks);
+      await saveOfflineCache(`project:${id}`, result, userId ?? "");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to open project.");
     }
-  }, [items]);
+  }, [items, userId]);
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
@@ -48,12 +60,53 @@ export default function ProjectsPage() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
+    const onOffline = () => setOnline(false);
+    const onOnline = async () => {
+      try {
+        const result = await flushOfflineQueue(offlineSync.apply, userId ?? '');
+        if (selected) {
+          const refreshed = await projects.get(selected);
+          setTasks(refreshed.tasks);
+          await saveOfflineCache(`project:${selected}`, refreshed, userId ?? "");
+        }
+        if (result.applied > 0) toast.success(`Synced ${result.applied} offline change(s).`);
+        if (result.conflicts > 0) toast.error(`${result.conflicts} offline change(s) need conflict review.`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Offline changes could not sync.");
+      }
+    };
+    const handleOnline = () => {
+      setOnline(true);
+      void onOnline();
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", handleOnline);
+    if (navigator.onLine) void onOnline();
+    else queueMicrotask(onOffline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [isAuthenticated, selected, userId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     let alive = true;
-    projects.list().then((result) => { if (alive) setItems(result.projects); })
+    const load = async () => {
+      if (!navigator.onLine) {
+        const cached = await readOfflineCache<{ projects: PrimeProject[] }>("projects:list", userId ?? "");
+        if (alive) setItems(cached?.projects ?? []);
+        return;
+      }
+      const result = await projects.list();
+      if (alive) setItems(result.projects);
+      await saveOfflineCache("projects:list", result, userId ?? "");
+    };
+    load()
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load projects."))
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userId]);
 
   async function createProject(event: FormEvent) {
     event.preventDefault();
@@ -108,8 +161,10 @@ export default function ProjectsPage() {
     setSaving(true);
     try {
       const result = await projects.createTask(selected, { title: taskTitle.trim(), description: taskDescription.trim(), priority: taskPriority, due_at: taskDueAt ? new Date(taskDueAt).toISOString() : undefined });
-      setTasks((current) => [...current, result.task]);
+      const nextTasks = [...tasks, result.task];
+      setTasks(nextTasks);
       setItems((current) => current.map((p) => p.id === selected ? { ...p, task_count: p.task_count + 1 } : p));
+      if (selectedProject) await saveOfflineCache(`project:${selected}`, { project: selectedProject, tasks: nextTasks }, userId ?? "");
       setTaskTitle(""); setTaskDescription(""); setTaskPriority("medium"); setTaskDueAt("");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Task creation failed."); }
     finally { setSaving(false); }
@@ -118,8 +173,23 @@ export default function ProjectsPage() {
   async function updateTask(task: PrimeTask, status: PrimeTask["status"]) {
     if (!selected) return;
     try {
+      if (!navigator.onLine) {
+        if (!task.updated_at) throw new Error("This task has no sync version. Reconnect before changing it.");
+        await queueOfflineOperation("project_task_status", {
+          task_id: task.id,
+          status,
+          base_updated_at: task.updated_at,
+        }, userId ?? "");
+        const nextTasks = tasks.map((item) => item.id === task.id ? { ...item, status } : item);
+        setTasks(nextTasks);
+        if (selectedProject) await saveOfflineCache(`project:${selected}`, { project: selectedProject, tasks: nextTasks }, userId ?? "");
+        toast.success("Task change queued securely for sync.");
+        return;
+      }
       const result = await projects.updateTask(selected, task.id, { status });
-      setTasks((current) => current.map((item) => item.id === task.id ? result.task : item));
+      const nextTasks = tasks.map((item) => item.id === task.id ? result.task : item);
+      setTasks(nextTasks);
+      if (selectedProject) await saveOfflineCache(`project:${selected}`, { project: selectedProject, tasks: nextTasks }, userId ?? "");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Task update failed."); }
   }
 
@@ -178,7 +248,7 @@ export default function ProjectsPage() {
           <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl"/><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME / WORKSPACE</p><h1 className="text-2xl font-semibold">Projects</h1></div></div>
           <div className="flex gap-2"><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
         </header>
-        <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL and scoped to the authenticated founder account.</p>
+        <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL. <span className="text-[#D8B76A]">{online ? "Online · sync ready" : "Offline · task status changes are queued locally"}</span></p>
         <div className="grid gap-6 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
           <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
             <h2 className="mb-4 text-sm font-semibold">Create a project</h2>
