@@ -19,7 +19,7 @@ Database = Annotated[AsyncSession | None, Depends(get_db)]
 
 
 class JobCreate(BaseModel):
-    kind: Literal["project_snapshot", "workflow_plan"]
+    kind: Literal["project_snapshot"]
     objective: str = Field(min_length=1, max_length=2000)
     payload: dict = Field(default_factory=dict)
     priority: int = Field(default=50, ge=1, le=100)
