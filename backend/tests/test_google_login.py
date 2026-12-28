@@ -40,6 +40,7 @@ async def test_first_time_google_login_requires_exact_temporary_digit():
 async def test_google_sign_in_stores_one_time_enrollment_gate_state():
     with (
         patch.object(google_login, "settings", _settings()),
+        patch.object(google_login, "_db_engine", return_value=object()),
         patch.object(google_login, "put", new=AsyncMock()) as put,
     ):
         url = await google_login.begin_google_sign_in("5")
@@ -64,6 +65,7 @@ async def test_google_sign_in_stores_one_time_enrollment_gate_state():
 async def test_returning_google_login_does_not_require_enrollment_digit():
     with (
         patch.object(google_login, "settings", _settings()),
+        patch.object(google_login, "_db_engine", return_value=object()),
         patch.object(google_login, "put", new=AsyncMock()) as put,
     ):
         url = await google_login.begin_google_sign_in(None)
