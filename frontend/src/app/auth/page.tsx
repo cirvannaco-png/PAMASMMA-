@@ -32,7 +32,7 @@ export default function AuthPage() {
   // Google returns only a short-lived, single-use ticket. Exchange it for the
   // normal PAMASMMA session before removing all OAuth material from the URL.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.hash.slice(1));
     const ticket = params.get("google_ticket");
     const googleError = params.get("google_error");
     if (googleError) {
