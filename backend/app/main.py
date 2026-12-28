@@ -28,6 +28,7 @@ from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.redis_client import close_redis
 from app.routers.cognitive import router as cognitive_router
+from app.routers.contacts import communications_router, contacts_router
 from app.routers.events import broadcast
 from app.routers.events import router as events_router
 from app.routers.health import router as health_router
@@ -169,6 +170,8 @@ def create_app() -> FastAPI:
     app.include_router(web_intelligence_router, prefix="/api/v1")
     app.include_router(projects_router, prefix="/api/v1")
     app.include_router(jobs_router, prefix="/api/v1")
+    app.include_router(contacts_router, prefix="/api/v1")
+    app.include_router(communications_router, prefix="/api/v1")
     return app
 
 
