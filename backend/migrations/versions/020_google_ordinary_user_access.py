@@ -1,4 +1,4 @@
-"""016 — Google-only ordinary-user accounts and lifetime login allowance."""
+"""020 — Google-only ordinary-user accounts and lifetime login allowance."""
 from alembic import op
 import sqlalchemy as sa
 
