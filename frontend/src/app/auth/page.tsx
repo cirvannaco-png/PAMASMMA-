@@ -38,19 +38,19 @@ export default function AuthPage() {
     return () => { cancelled = true; };
   }, [wakeAttempt]);
 
-  const handleLogin = async () => {
+  const handleLogin = async (submittedToken: string) => {
     if (apiStatus !== "ready") {
       toast.error("PAMASMMA is not ready yet. Wake the API before signing in.");
       return;
     }
-    if (!token.trim()) {
+    if (!submittedToken) {
       toast.error("Enter your founder bootstrap token.");
       return;
     }
     setLoading(true);
     try {
       // Credentials are submitted only after the API readiness probe succeeds.
-      const session = await auth.bootstrapLogin(token.trim());
+      const session = await auth.bootstrapLogin(submittedToken);
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
       toast.success("PAMASMMA access granted");
@@ -138,7 +138,7 @@ export default function AuthPage() {
               )}
             </div>
           )}
-          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(); }}>
+          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const submittedToken = String(new FormData(form).get("token") ?? "").trim(); void handleLogin(submittedToken); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input
               id="founder-token"
@@ -156,7 +156,7 @@ export default function AuthPage() {
             <p id="founder-token-help" className="mt-2 text-[10px] leading-5 text-[#777796]">Maximum 256 characters. Paste the exact production secret; surrounding spaces are trimmed.</p>
             <button
               type="submit"
-              disabled={loading || apiStatus !== "ready" || !token.trim()}
+              disabled={loading || apiStatus !== "ready"}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? "Verifying founder access…" : apiStatus === "waking" ? "Waking up PAMASMMA…" : apiStatus === "failed" ? "API unavailable — retry wake-up" : "Enter PAMASMMA →"}
