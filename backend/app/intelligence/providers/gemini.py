@@ -1,4 +1,5 @@
 """Google Gemini API adapter using the provider-neutral PAMASMMA contract."""
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 
@@ -70,6 +71,35 @@ class GeminiProvider:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
         return payload
 
+    async def _post_with_retry(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        headers: dict[str, str],
+        payload: dict,
+    ) -> httpx.Response:
+        transient_statuses = {429, 500, 502, 503, 504}
+        for attempt in range(3):
+            try:
+                response = await client.post(url, headers=headers, json=payload)
+                response.raise_for_status()
+                return response
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                if status_code not in transient_statuses or attempt == 2:
+                    raise
+                retry_after = exc.response.headers.get("retry-after")
+                try:
+                    delay = min(max(float(retry_after), 0.25), 2.0) if retry_after else 0.6 * (2 ** attempt)
+                except ValueError:
+                    delay = 0.6 * (2 ** attempt)
+                log.warning(
+                    "Gemini returned a transient HTTP status; retrying",
+                    extra={"http_status": status_code, "attempt": attempt + 1},
+                )
+                await asyncio.sleep(delay)
+        raise RuntimeError("Gemini retry loop ended unexpectedly.")
+
     async def generate(self, system_prompt: str, messages: list[dict], max_tokens: int) -> str:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -78,13 +108,11 @@ class GeminiProvider:
         headers = {"x-goog-api-key": self.api_key}
         payload = self._payload(system_prompt, messages, max_tokens)
         if self._client is not None:
-            response = await self._client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
+            response = await self._post_with_retry(self._client, url, headers, payload)
             data = response.json()
         else:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(url, headers=headers, json=payload)
-                response.raise_for_status()
+                response = await self._post_with_retry(client, url, headers, payload)
                 data = response.json()
 
         usage = data.get("usageMetadata")
