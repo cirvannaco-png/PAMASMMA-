@@ -30,7 +30,7 @@ class User(Base):
         index=True,
     )
     username: Mapped[str] = mapped_column(
-        String(100),
+        String(320),
         unique=True,
         nullable=False,
         index=True,
