@@ -26,6 +26,7 @@ def _settings():
 async def test_first_time_google_login_requires_exact_temporary_digit():
     with (
         patch.object(google_login, "settings", _settings()),
+        patch.object(google_login, "_db_engine", return_value=object()),
         patch.object(google_login, "put", new=AsyncMock()) as put,
     ):
         with pytest.raises(HTTPException) as exc:
