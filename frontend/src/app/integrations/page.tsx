@@ -257,11 +257,13 @@ export default function IntegrationsPage() {
   };
 
   return (
-    <main className="pamasmma-page" style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 28 }}>
+    <main className="pamasmma-page pamasmma-integrations" style={{ minHeight: "100vh", background: "#0b1010", color: "#edf1ed", padding: 28 }}>
       <div style={{ maxWidth: 980, margin: "0 auto" }}>
-        <button onClick={() => router.push("/dashboard")} style={{ background: "none", border: 0, color: "#8E80D8", cursor: "pointer", marginBottom: 18 }}>← Dashboard</button>
-        <h1 style={{ fontSize: 24, marginBottom: 8 }}>Integrations</h1>
-        <p style={{ color: "#77779A", marginBottom: 26 }}>Connect Google Workspace and governed MCP application/AI capabilities to PAMASMMA.</p>
+        <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl object-contain" /><div><p className="settings-kicker">PAMASMMA PRIME</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">Integrations</h1></div></div>
+          <button onClick={() => router.push("/jarvis")} style={{ background: "transparent", border: "1px solid rgba(211,224,216,.15)", color: "#aab6b0", cursor: "pointer", padding: "8px 12px", borderRadius: 10 }}>← JARVIS</button>
+        </header>
+        <p className="mb-5 text-xs text-[var(--pm-muted)]">Connected accounts · MCP providers · approvals and audit</p>
 
         <section style={{ border: "1px solid #202040", borderRadius: 12, padding: 20, marginBottom: 18 }}>
           <h2 style={{ fontSize: 16 }}>Google Workspace</h2>
