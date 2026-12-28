@@ -252,12 +252,8 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
 
     # Durable Prime job ledger: idempotent enqueue, leased claim, project
     # snapshot execution and owner-scoped completion survive DB boundaries.
-    from app.background.service import (
-        claim_next_job,
-        complete_job,
-        enqueue_job,
-        execute_job,
-    )
+    from app.background.service import enqueue_job
+    from app.scheduler.qstash_router import _dispatch_one_background_job
 
     job_owner = "durable-prime-job-" + uuid.uuid4().hex
     async with AsyncSessionLocal() as session:
@@ -295,26 +291,20 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert first_job["id"] == duplicate_job["id"]
         await session.commit()
 
-        claimed_job = await claim_next_job(session, worker_id="durable-prime-smoke")
-        assert claimed_job is not None
-        assert claimed_job["id"] == first_job["id"]
-        await session.commit()
-
-        snapshot = await execute_job(session, claimed_job)
-        assert snapshot["project"]["name"] == "Durable Prime snapshot"
-        assert snapshot["tasks"]["total"] == 1
-        assert await complete_job(
-            session,
-            job_id=claimed_job["id"],
-            worker_id="durable-prime-smoke",
-            result=snapshot,
-        )
-        await session.commit()
+        dispatch_result = await _dispatch_one_background_job("durable-prime-smoke")
+        assert dispatch_result["status"] == "processed"
+        assert dispatch_result["job_id"] == str(first_job["id"])
         stored_status = await session.scalar(
             text("SELECT status FROM pamasmma_background_jobs WHERE id=:id"),
             {"id": first_job["id"]},
         )
+        stored_result = await session.scalar(
+            text("SELECT result FROM pamasmma_background_jobs WHERE id=:id"),
+            {"id": first_job["id"]},
+        )
         assert stored_status == "completed"
+        assert stored_result["project"]["name"] == "Durable Prime snapshot"
+        assert stored_result["tasks"]["total"] == 1
         await session.execute(
             text("DELETE FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
             {"id": job_project_id, "user_id": job_owner},
@@ -351,11 +341,11 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
             body="First durable inbound message.",
             contact_id=contact_id,
         )
-        _same_conversation_id, inserted_duplicate = await ingest_message(
+        same_conversation_id, inserted_duplicate = await ingest_message(
             session,
             user_id=comms_user,
             provider="telegram",
-            external_conversation_id="thread-" + uuid.uuid4().hex,
+            external_conversation_id=external_conversation_id,
             provider_message_id=provider_message_id,
             direction="inbound",
             body="First durable inbound message.",
@@ -363,6 +353,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         )
         assert inserted_first is True
         assert inserted_duplicate is False
+        assert same_conversation_id == conversation_id
         unread = await session.scalar(
             text("SELECT unread_count FROM pamasmma_conversations WHERE id=:id"),
             {"id": conversation_id},
