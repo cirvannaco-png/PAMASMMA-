@@ -78,7 +78,7 @@ async def complete_job(db: AsyncSession, *, job_id: uuid.UUID, worker_id: str, r
             updated_at=now(), lease_owner=NULL, lease_until=NULL, error_code=NULL
         WHERE id=:id AND status='running' AND lease_owner=:worker_id
     """), {"id": job_id, "worker_id": worker_id, "result": json.dumps(result)})
-    return changed.rowcount == 1
+    return bool(getattr(changed, 'rowcount', 0) == 1)
 
 
 async def fail_job(db: AsyncSession, *, job_id: uuid.UUID, worker_id: str, attempts: int,
