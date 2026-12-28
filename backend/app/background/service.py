@@ -44,11 +44,18 @@ async def enqueue_job(
 
 async def claim_next_job(db: AsyncSession, *, worker_id: str, lease_seconds: int = 180) -> dict[str, Any] | None:
     now = datetime.now(UTC)
+    await db.execute(text("""
+        UPDATE pamasmma_background_jobs
+        SET status='failed', error_code='lease_expired_max_attempts',
+            completed_at=:now, updated_at=:now, lease_owner=NULL, lease_until=NULL
+        WHERE status='running' AND lease_until < :now AND attempts >= max_attempts
+    """), {"now": now})
     result = await db.execute(text("""
         WITH candidate AS (
           SELECT id FROM pamasmma_background_jobs
-          WHERE (status IN ('queued','retrying') AND run_after <= :now)
-             OR (status='running' AND lease_until < :now)
+          WHERE attempts < max_attempts AND (
+                (status IN ('queued','retrying') AND run_after <= :now)
+             OR (status='running' AND lease_until < :now))
           ORDER BY priority ASC, created_at ASC
           FOR UPDATE SKIP LOCKED LIMIT 1
         )
@@ -107,7 +114,13 @@ async def run_project_snapshot(db: AsyncSession, job: dict[str, Any]) -> dict[st
           count(*) FILTER (WHERE due_at < now() AND status <> 'done') AS overdue
         FROM pamasmma_project_tasks WHERE project_id=:project_id AND user_id=:user_id
     """), {"project_id": project_id, "user_id": job["user_id"]})).mappings().one()
-    return {"project": dict(project), "tasks": dict(counts), "generated_at": datetime.now(UTC).isoformat()}
+    project_data = dict(project)
+    project_data["id"] = str(project_data["id"])
+    project_data["updated_at"] = (
+        project_data["updated_at"].isoformat() if project_data["updated_at"] else None
+    )
+    return {"project": project_data, "tasks": dict(counts),
+            "generated_at": datetime.now(UTC).isoformat()}
 
 
 async def execute_job(db: AsyncSession, job: dict[str, Any]) -> dict[str, Any]:
