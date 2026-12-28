@@ -609,3 +609,36 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
 @media(prefers-reduced-motion:reduce){
  .pamasmma-page button,.pamasmma-jarvis button,.pm-live-mark{animation:none!important;transition:none!important}
 }
+
+
+/* Final fit and finish */
+.prime-nav-cta,.prime-button-primary,.prime-button-secondary{border-radius:11px;transition:background-color .16s ease,border-color .16s ease,transform .16s ease}
+.prime-button-primary:hover,.prime-button-secondary:hover,.prime-nav-cta:hover{transform:translateY(-1px);filter:none}
+.prime-hero h1{font-weight:560;letter-spacing:-.055em}
+.prime-lede{line-height:1.75}
+.pamasmma-jarvis .max-w-4xl{max-width:920px}
+.pamasmma-jarvis .rounded-\[28px\]{border-color:var(--pm-border)!important;background:#141d1a!important;box-shadow:none!important}
+.pamasmma-jarvis .rounded-2xl.border.border-white\/\[.08\]{background:rgba(255,255,255,.018)!important;border-color:var(--pm-border)!important}
+.pamasmma-jarvis .rounded-2xl.border.border-white\/\[.08\]:hover{background:rgba(155,185,170,.055)!important;border-color:var(--pm-border-strong)!important}
+.pamasmma-jarvis form{background:rgba(16,23,22,.96)!important}
+.pamasmma-jarvis form>div>div:nth-of-type(2){border-color:var(--pm-border-strong)!important;background:#131c19!important;box-shadow:0 8px 28px rgba(0,0,0,.18)!important}
+.pamasmma-jarvis form textarea{min-height:58px!important}
+.pamasmma-jarvis form button[aria-label="Start voice conversation"]{color:var(--pm-muted)!important}
+.pamasmma-jarvis .rounded-br-sm{border-radius:16px 16px 4px 16px!important}
+.pamasmma-jarvis .rounded-bl-sm{border-radius:16px 16px 16px 4px!important;background:#151e1b!important;border-color:var(--pm-border)!important}
+.pamasmma-jarvis>section>div>aside{background:#111a17!important;border-color:var(--pm-border)!important}
+.pm-launch,.pm-launch-aurora{background:#0b1010!important}
+.pm-launch-aurora{background:radial-gradient(ellipse at 50% 48%,rgba(155,185,170,.10),transparent 42%),#0b1010!important}
+.pm-launch-orbit{border-color:rgba(155,185,170,.08)!important}
+.pm-launch-orbit-two{border-color:rgba(197,179,141,.07)!important}
+.pm-launch-mark{filter:drop-shadow(0 0 24px rgba(155,185,170,.14))!important}
+.pm-launch-mark-wrap:before{background:rgba(155,185,170,.09)!important;animation-duration:7s!important}
+.pm-launch-pulse{background:var(--pm-accent)!important;box-shadow:0 0 10px rgba(155,185,170,.35)!important}
+.pamasmma-jarvis-sidebar .pm-live-mark{animation:none!important}
+.pamasmma-settings .settings-card h2{letter-spacing:-.02em}
+@media(max-width:767px){
+ .pamasmma-jarvis>section>div>aside{position:fixed!important;top:64px!important;right:0!important;bottom:0!important;width:min(86vw,310px)!important;z-index:35!important;box-shadow:-18px 0 48px rgba(0,0,0,.28)!important}
+ .pamasmma-jarvis .max-w-4xl{width:100%}
+ .pamasmma-jarvis form>div>div:nth-of-type(2){border-radius:15px!important}
+ .pamasmma-jarvis form button[type=submit]{padding-left:15px!important;padding-right:15px!important}
+}
