@@ -64,13 +64,13 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
     session = _session(db)
     try:
         if body.kind == "contact_create":
-            payload = ContactCreatePayload.model_validate(body.payload)
-            if not payload.display_name.strip():
+            contact_payload = ContactCreatePayload.model_validate(body.payload)
+            if not contact_payload.display_name.strip():
                 raise ValueError("Contact name cannot be blank.")
-            normalized = payload.model_dump()
+            normalized = contact_payload.model_dump()
         else:
-            payload = TaskStatusPayload.model_validate(body.payload)
-            normalized = payload.model_dump(mode="json")
+            task_payload = TaskStatusPayload.model_validate(body.payload)
+            normalized = task_payload.model_dump(mode="json")
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid offline operation: {str(exc)[:160]}") from None
 
@@ -107,7 +107,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
         """), {"id": uuid.uuid4(), "user_id": user["user_id"],
                "name": contact_payload.display_name.strip(), "email": contact_payload.email,
                "phone": contact_payload.phone, "organization": contact_payload.organization,
-               "notes": contact_payload.notes, "tags": json.dumps(payload.tags)})).mappings().one()
+               "notes": contact_payload.notes, "tags": json.dumps(contact_payload.tags)})).mappings().one()
         result = {"contact": dict(contact)}
         await session.execute(text("""
             UPDATE pamasmma_sync_operations
