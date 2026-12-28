@@ -74,13 +74,13 @@ def _oauth_registration_guidance() -> str:
     if metadata_url:
         return (
             f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
-            "clients, MCP Dynamic Client Registration, and Client ID Metadata "
-            f"Documents (CIMD) when the provider advertises support. Metadata URL: {metadata_url}."
+            "clients, Client ID Metadata Documents (CIMD), and Dynamic Client "
+            f"Registration (DCR) as a backwards-compatible fallback. Metadata URL: {metadata_url}."
         )
     return (
         f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
-        "clients and MCP Dynamic Client Registration. Client ID Metadata Documents "
-        "can also be enabled when a public HTTPS metadata URL is configured."
+        "clients and Client ID Metadata Documents (CIMD); Dynamic Client "
+        "Registration (DCR) remains available as a backwards-compatible fallback. CIMD requires a public HTTPS metadata URL."
     )
 
 
@@ -1012,12 +1012,12 @@ async def get_oauth_flow_status(
             "client_metadata_url": settings.mcp_oauth_client_metadata_url,
             "registration_methods": [
                 "pre_registered_client",
-                "dynamic_client_registration",
                 *(
                     ["client_id_metadata_document"]
                     if settings.mcp_oauth_client_metadata_url
                     else []
                 ),
+                "dynamic_client_registration",
             ],
         }
     if (
@@ -1035,12 +1035,12 @@ async def get_oauth_flow_status(
         "client_metadata_url": settings.mcp_oauth_client_metadata_url,
         "registration_methods": [
             "pre_registered_client",
-            "dynamic_client_registration",
             *(
                 ["client_id_metadata_document"]
                 if settings.mcp_oauth_client_metadata_url
                 else []
             ),
+            "dynamic_client_registration",
         ],
     }
 
