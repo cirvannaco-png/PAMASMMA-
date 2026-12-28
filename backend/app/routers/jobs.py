@@ -1,4 +1,5 @@
 """Authenticated API for durable background work and execution approvals."""
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
