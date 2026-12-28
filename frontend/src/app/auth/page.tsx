@@ -138,7 +138,7 @@ export default function AuthPage() {
               )}
             </div>
           )}
-          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const submittedToken = String(new FormData(form).get("token") ?? "").trim(); void handleLogin(submittedToken); }}>
+          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(token.trim()); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input
               id="founder-token"
