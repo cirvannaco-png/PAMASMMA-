@@ -2,8 +2,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
-from fastapi import HTTPException
 import pytest
+from fastapi import HTTPException
 from pydantic import SecretStr
 
 import app.auth.google_login as google_login
