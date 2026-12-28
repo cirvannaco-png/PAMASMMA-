@@ -15,6 +15,9 @@ export default function AuthPage() {
   const { isAuthenticated, setAuth } = useAuthStore();
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
+  const [firstAccessCode, setFirstAccessCode] = useState("");
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleCompleting, setGoogleCompleting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<"waking" | "ready" | "failed">("waking");
   const [wakeAttempt, setWakeAttempt] = useState(0);
@@ -24,6 +27,29 @@ export default function AuthPage() {
   useEffect(() => {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, isRestoring, router]);
+
+  // Google returns only a short-lived, single-use ticket. Exchange it for the
+  // normal PAMASMMA session before removing all OAuth material from the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ticket = params.get("google_ticket");
+    const googleError = params.get("google_error");
+    if (googleError) {
+      toast.error(googleError);
+      router.replace("/auth");
+      return;
+    }
+    if (!ticket || googleCompleting) return;
+    setGoogleCompleting(true);
+    void auth.googleComplete(ticket).then((session) => {
+      setAuth(session.user_id, session);
+      toast.success("Google account authenticated");
+      router.replace("/dashboard");
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Google sign-in failed");
+      router.replace("/auth");
+    }).finally(() => setGoogleCompleting(false));
+  }, [router, setAuth]);
 
   // Wake the free API while the founder enters their credential. This is
   // deliberately non-blocking and uses /health/live, not DB/cache probes.
@@ -59,6 +85,18 @@ export default function AuthPage() {
       toast.error(error instanceof Error ? error.message : "Founder authentication failed");
     } finally {
       setLoading(false);
+    }
+  };
+
+
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    try {
+      const result = await auth.googleStart(firstAccessCode.trim() || undefined);
+      window.location.assign(result.authorization_url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to start Google sign-in");
+      setGoogleLoading(false);
     }
   };
 
@@ -138,6 +176,39 @@ export default function AuthPage() {
               )}
             </div>
           )}
+
+          <div className="mt-7 rounded-2xl border border-[#29264F] bg-[#0A0A20] p-5">
+            <div className="font-mono text-[9px] tracking-[0.2em] text-[#8D77FF]">ORDINARY USER ACCESS</div>
+            <h2 className="mt-2 text-lg font-semibold text-[#F0F0F8]">Continue with Google</h2>
+            <p className="mt-2 text-xs leading-6 text-[#9999B8]">
+              First-time users enter the temporary access digit once. Returning users can leave it blank and sign in directly with Google.
+            </p>
+            <label htmlFor="first-access-code" className="mt-4 mb-2 block text-xs text-[#9999B8]">First-time access digit</label>
+            <input
+              id="first-access-code"
+              type="password"
+              value={firstAccessCode}
+              onChange={(event) => setFirstAccessCode(event.target.value.replace(/\\D/g, "").slice(0, 1))}
+              inputMode="numeric"
+              maxLength={1}
+              autoComplete="off"
+              placeholder="Enter 5 only for first login"
+              className="w-full rounded-xl border border-[#25254A] bg-[#07071A] px-4 py-3 text-sm text-[#E6E6F5] outline-none placeholder:text-[#555575] focus:border-[#6B3FFB]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleGoogleLogin()}
+              disabled={googleLoading || googleCompleting}
+              className="mt-4 flex w-full items-center justify-center gap-3 rounded-xl bg-[#F2F0FF] px-4 py-3.5 text-sm font-bold text-[#171329] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-white font-bold text-[#4285F4]">G</span>
+              {googleCompleting ? "Completing Google sign-in…" : googleLoading ? "Opening Google…" : "Continue with Google"}
+            </button>
+            <p className="mt-3 text-[10px] leading-5 text-[#777796]">
+              Google accounts only. Each ordinary account receives two successful logins in total. Session refreshes do not use another login.
+            </p>
+          </div>
+
           <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(token.trim()); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input
