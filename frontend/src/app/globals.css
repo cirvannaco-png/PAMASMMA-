@@ -618,8 +618,8 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
 .prime-lede{line-height:1.75}
 .pamasmma-jarvis .max-w-4xl{max-width:920px}
 .pamasmma-jarvis .rounded-\[28px\]{border-color:var(--pm-border)!important;background:#141d1a!important;box-shadow:none!important}
-.pamasmma-jarvis .rounded-2xl.border.border-white\/\[.08\]{background:rgba(255,255,255,.018)!important;border-color:var(--pm-border)!important}
-.pamasmma-jarvis .rounded-2xl.border.border-white\/\[.08\]:hover{background:rgba(155,185,170,.055)!important;border-color:var(--pm-border-strong)!important}
+.pamasmma-jarvis .relative.mt-7.grid>button{background:rgba(255,255,255,.018)!important;border-color:var(--pm-border)!important}
+.pamasmma-jarvis .relative.mt-7.grid>button:hover{background:rgba(155,185,170,.055)!important;border-color:var(--pm-border-strong)!important}
 .pamasmma-jarvis form{background:rgba(16,23,22,.96)!important}
 .pamasmma-jarvis form>div>div:nth-of-type(2){border-color:var(--pm-border-strong)!important;background:#131c19!important;box-shadow:0 8px 28px rgba(0,0,0,.18)!important}
 .pamasmma-jarvis form textarea{min-height:58px!important}
