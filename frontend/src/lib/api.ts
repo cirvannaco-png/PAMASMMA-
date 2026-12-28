@@ -18,6 +18,8 @@ const API_BASE = configuredApiBase.toLowerCase().endsWith("/api/v1")
 // One bounded request accommodates a sleeping Render Free instance without
 // adding a second readiness wait in front of credential exchange.
 const AUTH_REQUEST_TIMEOUT_MS = 30_000;
+const API_REQUEST_TIMEOUT_MS = 120_000;
+const JARVIS_TURN_TIMEOUT_MS = 150_000;
 const API_WAKE_TIMEOUT_MS = 90_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
@@ -80,16 +82,17 @@ async function waitForApiReady(): Promise<void> {
 
 
 /**
- * Apply a deadline to authentication requests and consume the complete JSON
- * body before clearing it. A response whose headers arrive but whose body
- * stalls must not leave the founder UI waiting forever.
+ * Apply a deadline to API requests and consume the complete JSON body before
+ * clearing it. A response whose headers arrive but whose body stalls must not
+ * leave a workspace or sign-in action waiting forever.
  */
 async function fetchAuthJson<T>(
   input: RequestInfo | URL,
   init: RequestInit = {},
+  timeoutMs = API_REQUEST_TIMEOUT_MS,
 ): Promise<{ response: Response; data: T }> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(input, { ...init, signal: controller.signal });
@@ -98,19 +101,20 @@ async function fetchAuthJson<T>(
       data = (await response.json()) as T;
     } catch {
       if (response.ok) {
-        throw new Error("PAMASMMA authentication returned an invalid response.");
+        throw new Error("PAMASMMA returned an invalid response. Please retry; if this continues, contact support.");
       }
       data = { detail: "Request failed" } as T;
     }
     return { response, data };
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(
-        "PAMASMMA authentication did not respond within 30 seconds after the API became ready. Please retry.",
-      );
+      throw new Error(`PAMASMMA API request timed out after ${Math.round(timeoutMs / 1000)} seconds. Your message may not have been processed; check the conversation before resending.`);
+    }
+    if (error instanceof TypeError) {
+      throw new Error("Could not reach the PAMASMMA API from this browser. Check your connection, then reload PAMASMMA and retry.");
     }
     if (error instanceof Error) throw error;
-    throw new Error("Unable to reach PAMASMMA authentication. Please try again.");
+    throw new Error("Unable to reach the PAMASMMA API. Please try again.");
   } finally {
     clearTimeout(timeoutId);
   }
@@ -153,7 +157,7 @@ async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
   retry = true,
-  timeoutMs?: number,
+  timeoutMs = API_REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   await waitForApiReady();
 
@@ -166,18 +170,17 @@ async function apiFetch<T>(
     headers.Authorization = "Bearer " + _accessToken;
   }
 
-  const request = timeoutMs
-    ? await fetchAuthJson<T>(API_BASE + path, { ...options, headers })
-    : {
-        response: await fetch(API_BASE + path, { ...options, headers }),
-        data: undefined as T | undefined,
-      };
+  const request = await fetchAuthJson<T>(
+    API_BASE + path,
+    { ...options, headers },
+    timeoutMs,
+  );
   const res = request.response;
 
   if (res.status === 401 && retry && _refreshToken) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
-      return apiFetch<T>(path, options, false);
+      return apiFetch<T>(path, options, false, timeoutMs);
     }
 
     clearTokens();
@@ -188,18 +191,14 @@ async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const err = (timeoutMs
-      ? request.data
-      : await res.json().catch(() => ({ detail: "Request failed" }))) as {
-      detail?: string;
-    };
+    const err = request.data as { detail?: string };
     throw Object.assign(
       new Error(err.detail ?? "Request failed"),
       { status: res.status },
     );
   }
 
-  return (timeoutMs ? request.data : await res.json()) as T;
+  return request.data as T;
 }
 
 async function invokeStreamRequest(
@@ -722,6 +721,8 @@ export const jarvis = {
     apiFetch<JarvisTurnResponse>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/turns`,
       { method: "POST", body: JSON.stringify({ content, disabled_layers: disabledLayers }) },
+      true,
+      JARVIS_TURN_TIMEOUT_MS,
     ),
 
   createVoiceSession: (conversationId: string, sdp: string) =>
