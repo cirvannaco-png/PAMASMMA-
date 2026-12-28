@@ -54,11 +54,11 @@ async def test_google_sign_in_stores_one_time_enrollment_gate_state():
     assert params["scope"] == ["openid email profile"]
     assert len(params["state"][0]) >= 32
     put.assert_awaited_once()
-    namespace, state, payload = put.await_args.args
+    namespace, state, payload, ttl = put.await_args.args
     assert namespace == google_login.OAUTH_STATE_NAMESPACE
     assert state == params["state"][0]
     assert '"enrollment_gate_passed": true' in payload
-    assert put.await_args.kwargs["ttl"] == google_login.OAUTH_STATE_TTL_SECONDS
+    assert ttl == google_login.OAUTH_STATE_TTL_SECONDS
 
 
 @pytest.mark.asyncio
