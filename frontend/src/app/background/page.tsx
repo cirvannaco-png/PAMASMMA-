@@ -36,11 +36,16 @@ export default function BackgroundWorkPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    refresh()
+    Promise.all([backgroundJobs.list(), executionApprovals.pending()])
+      .then(([jobResult, approvalResult]) => {
+        if (!active) return;
+        setJobs(jobResult.jobs);
+        setApprovals(approvalResult.approvals);
+      })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load background work."))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [isAuthenticated, refresh]);
+  }, [isAuthenticated]);
 
   async function resolveApproval(id: string, decision: "approve" | "reject") {
     setBusyApproval(id);
