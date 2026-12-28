@@ -178,7 +178,8 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
             UPDATE pamasmma_background_jobs SET status='cancelled',updated_at=now()
             WHERE id=:job_id AND user_id=:user_id AND status='waiting_approval'
         """), {"job_id": approval["job_id"], "user_id": user["user_id"]})
-        raise HTTPException(status_code=409, detail="Approval expired; the workflow was not executed.")
+        return {"approval_id": str(approval_id), "status": "expired",
+                "job_id": str(approval["job_id"]), "execution_enabled": False}
     next_status = "approved" if body.decision == "approve" else "rejected"
     await db.execute(text("""
         UPDATE pamasmma_execution_approvals SET status=:status,resolved_at=now()
