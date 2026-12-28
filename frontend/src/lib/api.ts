@@ -896,3 +896,74 @@ export const executionApprovals = {
       { method: "POST", body: JSON.stringify({ decision }) },
     ),
 };
+
+export interface PrimeContact {
+  id: string;
+  display_name: string;
+  email: string | null;
+  phone: string | null;
+  organization: string | null;
+  notes: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrimeConversation {
+  id: string;
+  provider: string;
+  external_conversation_id: string;
+  title: string;
+  status: "open" | "archived" | "snoozed";
+  unread_count: number;
+  last_message_at: string | null;
+  contact_id: string | null;
+  contact_name: string | null;
+  last_message: string | null;
+  last_direction: "inbound" | "outbound" | null;
+  delivery_status: string | null;
+}
+
+export interface PrimeCommunicationMessage {
+  id: string;
+  direction: "inbound" | "outbound";
+  message_type: string;
+  body: string;
+  attachments: unknown[];
+  delivery_status: string;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export const contacts = {
+  list: (q?: string) => apiFetch<{ contacts: PrimeContact[]; count: number }>(
+    "/contacts" + (q ? "?q=" + encodeURIComponent(q) : ""),
+  ),
+  create: (body: { display_name: string; email?: string; phone?: string; organization?: string; notes?: string; tags?: string[] }) =>
+    apiFetch<{ contact: PrimeContact }>("/contacts", { method: "POST", body: JSON.stringify(body) }),
+  get: (id: string) => apiFetch<{ contact: PrimeContact; identities: Array<{ id: string; provider: string; external_id: string; display_handle: string | null }> }>(
+    "/contacts/" + encodeURIComponent(id),
+  ),
+  update: (id: string, body: Partial<Pick<PrimeContact, "display_name" | "email" | "phone" | "organization" | "notes" | "tags">>) =>
+    apiFetch<{ contact: PrimeContact }>("/contacts/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) }),
+  addIdentity: (id: string, body: { provider: string; external_id: string; display_handle?: string }) =>
+    apiFetch<{ identity: { id: string; provider: string; external_id: string; display_handle: string | null } }>(
+      "/contacts/" + encodeURIComponent(id) + "/identities",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+};
+
+export const communications = {
+  inbox: (provider?: string) => apiFetch<{ conversations: PrimeConversation[]; count: number }>(
+    "/communications/inbox" + (provider ? "?provider=" + encodeURIComponent(provider) : ""),
+  ),
+  messages: (conversationId: string) => apiFetch<{ messages: PrimeCommunicationMessage[] }>(
+    "/communications/" + encodeURIComponent(conversationId) + "/messages",
+  ),
+  saveDraft: (conversationId: string, body: string, message_type: "text" | "email" = "text") =>
+    apiFetch<{ draft: PrimeCommunicationMessage; sent: false; notice: string }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/drafts",
+      { method: "POST", body: JSON.stringify({ body, message_type }) },
+    ),
+};
+
