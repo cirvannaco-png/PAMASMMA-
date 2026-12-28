@@ -33,6 +33,7 @@ from app.integrations.google import (
 )
 from app.integrations.mcp import (
     InvalidMcpToolArguments,
+    _oauth_failure_details,
     begin_oauth_authorization,
     call_tool,
     disconnect_oauth,
@@ -445,11 +446,15 @@ async def mcp_health_check(
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     except Exception as exc:
-        # Never expose remote exception text or response bodies in the public API.
+        # Return a safe protocol-level diagnosis, never the provider response body.
+        category, message, http_status = _oauth_failure_details(exc)
         return {
             "status": "unhealthy",
             "connector_id": connector_id,
             "error_type": type(exc).__name__,
+            "error_category": category,
+            "error_message": message,
+            "http_status": http_status,
         }
 
 
