@@ -855,48 +855,6 @@ export const projects = {
     apiFetch<{ status: string; task_id: string }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
 };
 
-export interface PrimeBackgroundJob {
-  id: string;
-  kind: "project_snapshot" | "workflow_plan";
-  objective: string;
-  status: "queued" | "running" | "waiting_approval" | "retrying" | "completed" | "failed" | "cancelled";
-  priority: number;
-  payload: Record<string, unknown>;
-  result: Record<string, unknown> | null;
-  error_code: string | null;
-  attempts: number;
-  max_attempts: number;
-  created_at: string;
-  updated_at?: string;
-  completed_at?: string | null;
-}
-
-export const backgroundJobs = {
-  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
-    apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
-  list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
-  get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
-  cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
-};
-
-export interface PrimeExecutionApproval {
-  id: string;
-  job_id: string;
-  action_type: string;
-  action_summary: string;
-  expires_at: string;
-  created_at: string;
-}
-
-export const executionApprovals = {
-  pending: () => apiFetch<{ approvals: PrimeExecutionApproval[] }>("/jobs/approvals/pending"),
-  resolve: (id: string, decision: "approve" | "reject") =>
-    apiFetch<{ approval_id: string; status: string; job_id: string; execution_enabled: boolean; notice?: string }>(
-      "/jobs/approvals/" + encodeURIComponent(id) + "/resolve",
-      { method: "POST", body: JSON.stringify({ decision }) },
-    ),
-};
-
 export interface PrimeContact {
   id: string;
   display_name: string;
@@ -967,3 +925,61 @@ export const communications = {
     ),
 };
 
+export interface PrimeBackgroundJob {
+  id: string;
+  kind: "project_snapshot" | "workflow_plan";
+  objective: string;
+  status: "queued" | "running" | "waiting_approval" | "retrying" | "completed" | "failed" | "cancelled";
+  priority: number;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown> | null;
+  error_code: string | null;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  updated_at?: string;
+  completed_at?: string | null;
+}
+
+export const backgroundJobs = {
+  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
+    apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
+  list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
+  get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
+  cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
+};
+
+export interface PrimeSyncOperationResult {
+  operation_id?: string;
+  status: "applied" | "conflict" | "rejected" | "queued";
+  duplicate?: boolean;
+  result?: Record<string, unknown> | null;
+  conflict?: Record<string, unknown> | null;
+}
+
+export const offlineSync = {
+  apply: (body: { operation_id: string; kind: "contact_create" | "project_task_status"; payload: Record<string, unknown> }) =>
+    apiFetch<PrimeSyncOperationResult>("/sync/operations", { method: "POST", body: JSON.stringify(body) }),
+  list: (operation_status?: "queued" | "conflict" | "rejected") =>
+    apiFetch<{ operations: Array<Record<string, unknown>> }>(
+      "/sync/operations" + (operation_status ? "?operation_status=" + operation_status : ""),
+    ),
+};
+
+export interface PrimeExecutionApproval {
+  id: string;
+  job_id: string;
+  action_type: string;
+  action_summary: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export const executionApprovals = {
+  pending: () => apiFetch<{ approvals: PrimeExecutionApproval[] }>("/jobs/approvals/pending"),
+  resolve: (id: string, decision: "approve" | "reject") =>
+    apiFetch<{ approval_id: string; status: string; job_id: string; execution_enabled: boolean; notice?: string }>(
+      "/jobs/approvals/" + encodeURIComponent(id) + "/resolve",
+      { method: "POST", body: JSON.stringify({ decision }) },
+    ),
+};
