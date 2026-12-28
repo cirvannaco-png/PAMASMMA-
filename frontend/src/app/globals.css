@@ -297,3 +297,23 @@ body{
  .glass-card,.pamasmma-page section{transition:border-color .22s ease,box-shadow .22s ease,transform .22s ease}
  .glass-card:hover{border-color:rgba(85,226,220,.25);box-shadow:0 28px 90px rgba(0,0,0,.4),0 0 36px rgba(85,226,220,.045)}
 }
+
+
+/* PAMASMMA Prime launch identity and living brand mark */
+.pm-launch{background:#070914}
+.pm-launch-aurora{background:radial-gradient(ellipse at 50% 44%,rgba(85,226,220,.16),transparent 33%),radial-gradient(ellipse at 50% 52%,rgba(168,140,255,.18),transparent 54%),radial-gradient(ellipse at 50% 100%,rgba(240,201,135,.07),transparent 42%),#070914}
+.pm-launch-mark-wrap{position:relative;isolation:isolate}
+.pm-launch-mark-wrap:before{content:"";position:absolute;inset:12%;z-index:-1;border-radius:50%;background:rgba(168,140,255,.14);filter:blur(48px);animation:pm-mark-breathe 3.2s ease-in-out infinite}
+.pm-launch-mark{filter:drop-shadow(0 0 24px rgba(168,140,255,.24)) drop-shadow(0 0 60px rgba(85,226,220,.12));animation:pm-mark-arrive 1.1s cubic-bezier(.2,.8,.2,1) both,pm-mark-float 4.5s ease-in-out 1.1s infinite}
+.pm-launch-orbit{position:absolute;left:50%;top:45%;width:min(86vw,720px);aspect-ratio:1;border:1px solid rgba(168,140,255,.12);border-radius:50%;transform:translate(-50%,-50%) rotate(-18deg) scaleY(.54);pointer-events:none}
+.pm-launch-orbit-one{animation:pm-orbit-turn 18s linear infinite}
+.pm-launch-orbit-two{width:min(72vw,590px);border-color:rgba(85,226,220,.13);transform:translate(-50%,-50%) rotate(62deg) scaleY(.48);animation:pm-orbit-turn-reverse 24s linear infinite}
+.pm-launch-pulse{box-shadow:0 0 12px rgba(85,226,220,.9);animation:pm-pulse 1.5s ease-in-out infinite}
+.pm-live-mark{animation:pm-mark-breathe 4s ease-in-out infinite}
+@keyframes pm-mark-arrive{from{opacity:0;transform:translateY(12px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes pm-mark-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes pm-mark-breathe{0%,100%{filter:drop-shadow(0 0 18px rgba(168,140,255,.2))}50%{filter:drop-shadow(0 0 34px rgba(85,226,220,.25))}}
+@keyframes pm-orbit-turn{from{rotate:0deg}to{rotate:360deg}}
+@keyframes pm-orbit-turn-reverse{from{rotate:360deg}to{rotate:0deg}}
+@keyframes pm-pulse{0%,100%{opacity:.55;transform:scale(.85)}50%{opacity:1;transform:scale(1.2)}}
+@media(prefers-reduced-motion:reduce){.pm-launch-mark,.pm-launch-orbit,.pm-launch-pulse,.pm-live-mark,.pm-launch-mark-wrap:before{animation:none!important}}

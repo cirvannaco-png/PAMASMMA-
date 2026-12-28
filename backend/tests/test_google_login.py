@@ -102,6 +102,8 @@ class _FakeConnection:
             self.row["google_email"] = params["email"]
             return _FakeResult(None)
         if "INSERT INTO pamasmma_users" in sql:
+            assert "totp_enabled, webauthn_registered" in sql
+            assert "'ordinary', 1, true, false, false" in sql
             if self.row is None:
                 self.row = {
                     "user_key": params["user_key"],

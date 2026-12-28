@@ -61,6 +61,27 @@ async def test_gemini_generate_maps_messages_and_uses_secret_header(monkeypatch)
     assert seen["payload"]["generationConfig"]["maxOutputTokens"] == 500
 
 
+@pytest.mark.asyncio
+async def test_gemini_retries_transient_service_unavailable(monkeypatch):
+    import app.intelligence.providers.gemini as module
+
+    monkeypatch.setattr(module, "get_settings", lambda: Settings())
+    calls = {"count": 0}
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(503, json={"error": {"message": "temporarily unavailable"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Recovered."}]}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GeminiProvider(client=client)
+        result = await provider.generate("System", [{"role": "user", "content": "Hello"}], 100)
+
+    assert result == "Recovered."
+    assert calls["count"] == 2
+
+
 def test_gemini_normalizes_resource_style_model_setting(monkeypatch):
     import app.intelligence.providers.gemini as module
 
