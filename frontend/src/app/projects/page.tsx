@@ -26,7 +26,9 @@ export default function ProjectsPage() {
   const [projectDraftDescription, setProjectDraftDescription] = useState("");
   const [projectDraftColor, setProjectDraftColor] = useState<PrimeProject["color"]>("gold");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);\n  const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);\n  const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
