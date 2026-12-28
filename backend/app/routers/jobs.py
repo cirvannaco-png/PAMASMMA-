@@ -133,7 +133,7 @@ async def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict
             lease_owner=NULL,lease_until=NULL
         WHERE id=:id AND user_id=:user_id AND status IN ('queued','retrying','waiting_approval')
     """), {"id": job_id, "user_id": user["user_id"]})
-    if result.rowcount != 1:
+    if int(getattr(result, 'rowcount', 0) or 0) != 1:
         raise HTTPException(status_code=409, detail="Job is not cancellable in its current state.")
     return {"status": "cancelled", "job_id": str(job_id)}
 
