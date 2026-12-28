@@ -1,5 +1,6 @@
 """Authenticated API for durable background work and execution approvals."""
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -30,6 +31,10 @@ class WorkflowStep(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     depends_on: list[str] = Field(default_factory=list)
     action_class: Literal["read", "internal_write", "external_write", "destructive", "financial"] = "read"
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approve", "reject"]
 
 
 class WorkflowPlanCreate(BaseModel):
@@ -91,9 +96,24 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
         job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
             objective=body.objective, payload=payload)
+        approval = None
+        if elevated:
+            approval = (await db.execute(text("""
+                INSERT INTO pamasmma_execution_approvals
+                  (id,job_id,user_id,action_type,action_summary,expires_at)
+                VALUES (:id,:job_id,:user_id,'workflow_external_execution',:summary,now() + interval '24 hours')
+                RETURNING id,status,expires_at
+            """), {"id": uuid.uuid4(), "job_id": job["id"], "user_id": user["user_id"],
+                   "summary": body.objective[:1000]})).mappings().one()
+            await db.execute(text("""
+                UPDATE pamasmma_background_jobs SET status='waiting_approval',updated_at=now()
+                WHERE id=:job_id AND user_id=:user_id
+            """), {"job_id": job["id"], "user_id": user["user_id"]})
+            job["status"] = "waiting_approval"
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    return {"job": job, "plan": plan, "approval_required_before_external_execution": elevated}
+    return {"job": job, "plan": plan, "approval_required_before_external_execution": elevated,
+            "approval": dict(approval) if approval else None}
 
 
 @router.get("")
@@ -136,6 +156,43 @@ async def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict
     if int(getattr(result, 'rowcount', 0) or 0) != 1:
         raise HTTPException(status_code=409, detail="Job is not cancellable in its current state.")
     return {"status": "cancelled", "job_id": str(job_id)}
+
+
+@router.post("/approvals/{approval_id}/resolve")
+async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
+                           user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable approval storage is unavailable.")
+    approval = (await db.execute(text("""
+        SELECT id,job_id,status,expires_at FROM pamasmma_execution_approvals
+        WHERE id=:id AND user_id=:user_id
+    """), {"id": approval_id, "user_id": user["user_id"]})).mappings().first()
+    if not approval or approval["status"] != "pending":
+        raise HTTPException(status_code=404, detail="Pending approval not found.")
+    if approval["expires_at"] <= datetime.now(UTC):
+        await db.execute(text("""
+            UPDATE pamasmma_execution_approvals SET status='expired',resolved_at=now()
+            WHERE id=:id AND user_id=:user_id
+        """), {"id": approval_id, "user_id": user["user_id"]})
+        await db.execute(text("""
+            UPDATE pamasmma_background_jobs SET status='cancelled',updated_at=now()
+            WHERE id=:job_id AND user_id=:user_id AND status='waiting_approval'
+        """), {"job_id": approval["job_id"], "user_id": user["user_id"]})
+        raise HTTPException(status_code=409, detail="Approval expired; the workflow was not executed.")
+    next_status = "approved" if body.decision == "approve" else "rejected"
+    await db.execute(text("""
+        UPDATE pamasmma_execution_approvals SET status=:status,resolved_at=now()
+        WHERE id=:id AND user_id=:user_id AND status='pending'
+    """), {"id": approval_id, "user_id": user["user_id"], "status": next_status})
+    await db.execute(text("""
+        UPDATE pamasmma_background_jobs SET status=:job_status,updated_at=now()
+        WHERE id=:job_id AND user_id=:user_id AND status='waiting_approval'
+    """), {"job_id": approval["job_id"], "user_id": user["user_id"],
+           "job_status": "queued" if body.decision == "approve" else "cancelled"})
+    return {"approval_id": str(approval_id), "status": next_status,
+            "job_id": str(approval["job_id"]),
+            "execution_enabled": False,
+            "notice": "Approval records the decision. External tool execution is not enabled in this release slice."}
 
 
 @router.get("/approvals/pending")
