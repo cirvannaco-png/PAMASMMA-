@@ -96,6 +96,15 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
         job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
             objective=body.objective, payload=payload)
+        for step in plan:
+            await db.execute(text("""
+                INSERT INTO pamasmma_agent_runs
+                  (id,job_id,user_id,agent_name,step_key,status,input_data)
+                VALUES (:id,:job_id,:user_id,:agent_name,:step_key,'planned',CAST(:input_data AS jsonb))
+                ON CONFLICT (job_id,step_key) DO NOTHING
+            """), {"id": uuid.uuid4(), "job_id": job["id"], "user_id": user["user_id"],
+                   "agent_name": step["agent"], "step_key": step["key"],
+                   "input_data": json.dumps(step)})
         approval = None
         if elevated:
             approval = (await db.execute(text("""
@@ -142,6 +151,23 @@ async def get_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict:
     if not row:
         raise HTTPException(status_code=404, detail="Job not found.")
     return {"job": dict(row)}
+
+
+@router.get("/{job_id}/agents")
+async def list_agent_runs(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.")
+    owned = (await db.execute(text("""
+        SELECT id FROM pamasmma_background_jobs WHERE id=:job_id AND user_id=:user_id
+    """), {"job_id": job_id, "user_id": user["user_id"]})).first()
+    if not owned:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    rows = (await db.execute(text("""
+        SELECT id,agent_name,step_key,status,input_data,output_data,started_at,completed_at,created_at
+        FROM pamasmma_agent_runs WHERE job_id=:job_id AND user_id=:user_id
+        ORDER BY created_at,step_key
+    """), {"job_id": job_id, "user_id": user["user_id"]})).mappings().all()
+    return {"agent_runs": [dict(row) for row in rows]}
 
 
 @router.post("/{job_id}/cancel")
