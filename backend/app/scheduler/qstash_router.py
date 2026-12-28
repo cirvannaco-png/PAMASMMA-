@@ -102,6 +102,44 @@ def _delivery_key(jti: str) -> str:
     return hashlib.sha256(jti.encode("utf-8")).hexdigest()
 
 
+
+
+async def _dispatch_one_background_job(trigger_id: str) -> dict:
+    """Claim and execute one durable job using an existing QStash heartbeat."""
+    if AsyncSessionLocal is None:
+        raise RuntimeError("persistent_job_storage_unavailable")
+    worker_id = f"qstash-{trigger_id}-{token_urlsafe(12)}"
+    async with AsyncSessionLocal() as claim_session:
+        job = await claim_next_job(claim_session, worker_id=worker_id)
+        await claim_session.commit()
+    if job is None:
+        return {"status": "no_work"}
+
+    try:
+        async with AsyncSessionLocal() as work_session:
+            result = await execute_job(work_session, job)
+            completed = await complete_job(
+                work_session, job_id=job["id"], worker_id=worker_id, result=result
+            )
+            if not completed:
+                raise RuntimeError("job_lease_lost")
+            await work_session.commit()
+        return {"status": "processed", "job_id": str(job["id"])}
+    except Exception as exc:
+        log.exception("Background job failed during QStash heartbeat",
+                      extra={"job_id": str(job["id"]), "trigger_id": trigger_id})
+        async with AsyncSessionLocal() as failure_session:
+            await fail_job(
+                failure_session,
+                job_id=job["id"],
+                worker_id=worker_id,
+                attempts=int(job["attempts"]),
+                max_attempts=int(job["max_attempts"]),
+                error_code=(str(exc)[:80] if isinstance(exc, ValueError) else exc.__class__.__name__),
+            )
+            await failure_session.commit()
+        return {"status": "retry_scheduled", "job_id": str(job["id"])}
+
 @router.post("/{job_id}")
 async def run_scheduled_job(job_id: str, request: Request) -> dict:
     if not settings.qstash_scheduler_enabled:
@@ -141,6 +179,15 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
                 raise HTTPException(status_code=409, detail="Scheduled job is already running.")
             try:
                 await job()
+                if job_id == "J7":
+                    try:
+                        dispatch_result = await _dispatch_one_background_job("J7")
+                        log.info("Background job heartbeat processed",
+                                 extra={"trigger_id": "J7", **dispatch_result})
+                    except Exception:
+                        # Keep the existing social-post schedule successful even if
+                        # the background dispatcher is temporarily unavailable.
+                        log.exception("Background job heartbeat failed")
                 completed = await state.complete_claim("qstash_delivery", key, token, _DELIVERY_RETENTION_SECONDS)
                 if not completed:
                     raise HTTPException(status_code=503, detail="Delivery completion could not be recorded.")
