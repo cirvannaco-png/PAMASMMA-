@@ -79,7 +79,6 @@ export default function ProjectsPage() {
         objective: `Generate a current progress and risk snapshot for project: ${selectedProject.name}`,
         payload: { project_id: selectedProject.id },
         priority: 30,
-        idempotency_key: `project-snapshot:${selectedProject.id}:${Date.now()}`,
       });
       setSnapshotJob(result.job);
       toast.success("Project intelligence job queued.");
@@ -90,15 +89,18 @@ export default function ProjectsPage() {
     }
   }
 
+  const snapshotJobId = snapshotJob?.id;
+  const snapshotJobStatus = snapshotJob?.status;
+
   useEffect(() => {
-    if (!snapshotJob || ["completed", "failed", "cancelled"].includes(snapshotJob.status)) return;
+    if (!snapshotJobId || !snapshotJobStatus || ["completed", "failed", "cancelled"].includes(snapshotJobStatus)) return;
     const timer = window.setInterval(() => {
-      backgroundJobs.get(snapshotJob.id)
+      backgroundJobs.get(snapshotJobId)
         .then((result) => setSnapshotJob(result.job))
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [snapshotJob?.id, snapshotJob?.status]);
+  }, [snapshotJobId, snapshotJobStatus]);
 
   async function createTask(event: FormEvent) {
     event.preventDefault();
