@@ -194,12 +194,12 @@ async def google_login_callback(
     )
     try:
         ticket = await complete_google_callback(code, state, error)
-        return RedirectResponse(f"{origin}/auth?google_ticket={ticket}", status_code=303)
+        return RedirectResponse(f"{origin}/auth#google_ticket={ticket}", status_code=303)
     except HTTPException as exc:
         from urllib.parse import quote
 
         message = quote(str(exc.detail))
-        return RedirectResponse(f"{origin}/auth?google_error={message}", status_code=303)
+        return RedirectResponse(f"{origin}/auth#google_error={message}", status_code=303)
 
 
 @router.post("/google/complete")
