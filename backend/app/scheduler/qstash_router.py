@@ -223,7 +223,7 @@ async def dispatch_background_job(request: Request) -> dict:
                 await fail_job(
                     failure_session, job_id=job["id"], worker_id=worker_id,
                     attempts=int(job["attempts"]), max_attempts=int(job["max_attempts"]),
-                    error_code=str(exc)[:80] or "execution_failed",
+                    error_code=(str(exc)[:80] if isinstance(exc, ValueError) else exc.__class__.__name__),
                 )
                 await failure_session.commit()
 
