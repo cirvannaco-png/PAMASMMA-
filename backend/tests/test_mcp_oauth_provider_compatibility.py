@@ -375,3 +375,27 @@ async def test_oauth_authorization_url_rejects_private_destination(monkeypatch):
         )
 
     cache_write.assert_not_awaited()
+
+
+def test_oauth_registration_priority_prefers_cimd_before_legacy_dcr(monkeypatch):
+    monkeypatch.setattr(
+        mcp_module.settings,
+        "mcp_oauth_client_metadata_url",
+        "https://pamasmma.example/api/v1/integrations/mcp/oauth/client-metadata.json",
+    )
+
+    async def cache_get(_key):
+        return None
+
+    monkeypatch.setattr(mcp_module, "cache_get", cache_get)
+
+    import asyncio
+    result = asyncio.run(
+        mcp_module.get_oauth_flow_status("owner-1", "connector-1", "flow-missing")
+    )
+
+    assert result["registration_methods"] == [
+        "pre_registered_client",
+        "client_id_metadata_document",
+        "dynamic_client_registration",
+    ]
