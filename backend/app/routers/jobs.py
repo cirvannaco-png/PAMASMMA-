@@ -199,6 +199,7 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
         FROM pamasmma_execution_approvals a
         JOIN pamasmma_background_jobs j ON j.id=a.job_id AND j.user_id=a.user_id
         WHERE a.id=:id AND a.user_id=:user_id
+        FOR UPDATE OF a,j
     """), {"id": approval_id, "user_id": user["user_id"]})).mappings().first()
     if not approval or approval["status"] != "pending":
         raise HTTPException(status_code=404, detail="Pending approval not found.")
