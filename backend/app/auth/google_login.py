@@ -201,11 +201,12 @@ async def exchange_google_login_ticket(ticket: str) -> dict[str, Any]:
                             INSERT INTO pamasmma_users (
                                 id, user_key, username, google_subject, google_email,
                                 account_type, successful_login_count, is_active,
+                                totp_enabled, webauthn_registered,
                                 created_at, updated_at, last_login_at
                             )
                             VALUES (
                                 uuid_generate_v4(), :user_key, :email, :subject, :email,
-                                'ordinary', 1, true, now(), now(), now()
+                                'ordinary', 1, true, false, false, now(), now(), now()
                             )
                             ON CONFLICT (google_subject) DO UPDATE
                             SET successful_login_count =
