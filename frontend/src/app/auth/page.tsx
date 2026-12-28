@@ -188,7 +188,7 @@ export default function AuthPage() {
               id="first-access-code"
               type="password"
               value={firstAccessCode}
-              onChange={(event) => setFirstAccessCode(event.target.value.replace(/\\D/g, "").slice(0, 1))}
+              onChange={(event) => setFirstAccessCode(event.target.value.replace(/\D/g, "").slice(0, 1))}
               inputMode="numeric"
               maxLength={1}
               autoComplete="off"
