@@ -163,6 +163,10 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_background_jobs",
         "pamasmma_agent_runs",
         "pamasmma_execution_approvals",
+        "pamasmma_contacts",
+        "pamasmma_contact_identities",
+        "pamasmma_conversations",
+        "pamasmma_messages",
     }.issubset(tables)
 
 
@@ -317,6 +321,60 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         await session.execute(
             text("DELETE FROM pamasmma_background_jobs WHERE id=:id AND user_id=:user_id"),
             {"id": first_job["id"], "user_id": job_owner},
+        )
+        await session.commit()
+
+
+    # Unified communications ingestion is provider-neutral and idempotent.
+    from app.communications.store import ingest_message
+
+    comms_user = "durable-comms-" + uuid.uuid4().hex
+    contact_id = uuid.uuid4()
+    provider_message_id = "msg-" + uuid.uuid4().hex
+    external_conversation_id = "thread-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT INTO pamasmma_contacts (id,user_id,display_name)
+                VALUES (:id,:user_id,'Durable inbox contact')
+            """),
+            {"id": contact_id, "user_id": comms_user},
+        )
+        conversation_id, inserted_first = await ingest_message(
+            session,
+            user_id=comms_user,
+            provider="telegram",
+            external_conversation_id=external_conversation_id,
+            provider_message_id=provider_message_id,
+            direction="inbound",
+            body="First durable inbound message.",
+            contact_id=contact_id,
+        )
+        _same_conversation_id, inserted_duplicate = await ingest_message(
+            session,
+            user_id=comms_user,
+            provider="telegram",
+            external_conversation_id=external_conversation_id,
+            provider_message_id=provider_message_id,
+            direction="inbound",
+            body="First durable inbound message.",
+            contact_id=contact_id,
+        )
+        assert inserted_first is True
+        assert inserted_duplicate is False
+        assert _same_conversation_id == conversation_id
+        unread = await session.scalar(
+            text("SELECT unread_count FROM pamasmma_conversations WHERE id=:id"),
+            {"id": conversation_id},
+        )
+        assert unread == 1
+        await session.execute(
+            text("DELETE FROM pamasmma_conversations WHERE id=:id"),
+            {"id": conversation_id},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_contacts WHERE id=:id AND user_id=:user_id"),
+            {"id": contact_id, "user_id": comms_user},
         )
         await session.commit()
 
