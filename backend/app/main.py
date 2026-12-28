@@ -31,8 +31,8 @@ from app.routers.cognitive import router as cognitive_router
 from app.routers.events import broadcast
 from app.routers.events import router as events_router
 from app.routers.health import router as health_router
+from app.routers.contacts import communications_router, contacts_router
 from app.routers.jobs import router as jobs_router
-from app.routers.contacts import contacts_router, communications_router
 from app.routers.projects import router as projects_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
