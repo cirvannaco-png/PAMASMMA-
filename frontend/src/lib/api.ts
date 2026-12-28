@@ -289,6 +289,16 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 
 export const auth = {
   warmup: () => waitForApiReady(),
+  googleStart: (accessCode?: string) =>
+    apiFetch<{ authorization_url: string }>("/auth/google/start", {
+      method: "POST",
+      body: JSON.stringify(accessCode ? { access_code: accessCode } : {}),
+    }, false, AUTH_REQUEST_TIMEOUT_MS),
+  googleComplete: (ticket: string) =>
+    apiFetch<AuthTokens & { user_id: string }>("/auth/google/complete", {
+      method: "POST",
+      body: JSON.stringify({ ticket }),
+    }, false, AUTH_REQUEST_TIMEOUT_MS),
   bootstrapLogin: (token: string) =>
     apiFetch<AuthTokens>(
       "/auth/bootstrap/login",

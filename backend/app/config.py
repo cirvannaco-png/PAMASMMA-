@@ -157,6 +157,12 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: str | None = None
     google_redirect_uri: str | None = None
+    # Separate OpenID Connect callback for PAMASMMA account sign-in.
+    google_auth_redirect_uri: str = "https://pamasmma-api-free.onrender.com/api/v1/auth/google/callback"
+    ordinary_user_enrollment_code: SecretStr = Field(
+        default=SecretStr("5"),
+        validation_alias="PAMASMMA_USER_ENROLLMENT_CODE",
+    )
     # MCP egress allowlist: exact hostnames approved for outbound tool execution.
     mcp_allowed_hosts: list[str] = []
     mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/cimd/callback"
