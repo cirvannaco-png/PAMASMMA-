@@ -5,8 +5,15 @@
 
 import { AuthTokens, ActionLogEntry, CognitiveSystem, Message } from "@/types";
 
-const API_BASE =
+// Render overrides may provide only the API origin; all routes require /api/v1.
+let configuredApiBase =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+while (configuredApiBase.endsWith("/")) {
+  configuredApiBase = configuredApiBase.slice(0, -1);
+}
+const API_BASE = configuredApiBase.toLowerCase().endsWith("/api/v1")
+  ? configuredApiBase
+  : configuredApiBase + "/api/v1";
 
 // One bounded request accommodates a sleeping Render Free instance without
 // adding a second readiness wait in front of credential exchange.
