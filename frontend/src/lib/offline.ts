@@ -1,6 +1,7 @@
 /**
  * Encrypted local queue for explicitly queued offline mutations.
- * Private server responses and conversation histories are never cached here.
+ * Private server responses and conversation histories are never cached here. The device key is
+ * scoped to this browser profile; queued operations also carry an encrypted owner identity.
  */
 import type { PrimeSyncOperationResult } from "@/lib/api";
 
