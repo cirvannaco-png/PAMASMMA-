@@ -74,13 +74,13 @@ def _oauth_registration_guidance() -> str:
     if metadata_url:
         return (
             f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
-            "clients, MCP Dynamic Client Registration, and Client ID Metadata "
-            f"Documents (CIMD) when the provider advertises support. Metadata URL: {metadata_url}."
+            "clients, Client ID Metadata Documents (CIMD), and Dynamic Client "
+            f"Registration (DCR) as a backwards-compatible fallback. Metadata URL: {metadata_url}."
         )
     return (
         f"Exact redirect URI: {callback}. PAMASMMA supports pre-registered "
-        "clients and MCP Dynamic Client Registration. Client ID Metadata Documents "
-        "can also be enabled when a public HTTPS metadata URL is configured."
+        "clients and Client ID Metadata Documents (CIMD); Dynamic Client "
+        "Registration (DCR) remains available as a backwards-compatible fallback. CIMD requires a public HTTPS metadata URL."
     )
 
 
@@ -139,11 +139,38 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             + _oauth_registration_guidance(),
             status,
         )
+    if (
+        "protected resource metadata" in detail
+        or "authorization server metadata" in detail
+        or "metadata discovery" in detail
+        or "well-known" in detail
+    ):
+        return (
+            "oauth_metadata_discovery_failed",
+            "PAMASMMA could not discover valid OAuth metadata for this MCP endpoint. "
+            "Verify that the resource exposes RFC 9728 Protected Resource Metadata "
+            "and that its authorization server exposes RFC 8414 or OpenID Connect "
+            "discovery over public HTTPS.",
+            status,
+        )
+    if (
+        status in {405, 406, 415, 501}
+        or "method not allowed" in detail
+        or "unsupported media type" in detail
+        or "not acceptable" in detail
+    ):
+        return (
+            "unsupported_mcp_transport",
+            "The endpoint did not accept PAMASMMA's Streamable HTTP MCP negotiation. "
+            "Confirm that this URL is the provider's remote MCP endpoint, not its "
+            "website or an ordinary REST API. Other transports require a compatible adapter.",
+            status,
+        )
     if "token" in type(exc).__name__.lower():
         return (
             "token_exchange_failed",
             "The provider did not complete the OAuth token exchange. Verify the app's "
-            "client credentials, callback URL, issuer, and PKCE configuration.",
+            "client credentials, callback URL, issuer, PKCE and token-endpoint authentication method.",
             status,
         )
     # Providers expose different OAuth capabilities. Preserve a safe,
@@ -918,6 +945,26 @@ async def receive_oauth_callback(
     )
     if not connector:
         raise ValueError("MCP OAuth connector is disabled or no longer exists.")
+
+    # Bind the authorization response to the issuer that created this connector's
+    # OAuth client. The optional RFC 9207 issuer value is untrusted input; accepting
+    # a different issuer would permit authorization-server mix-up.
+    client_info_enc = connector.get("oauth_client_info_enc")
+    if issuer and client_info_enc:
+        try:
+            client_info = OAuthClientInformationFull.model_validate_json(
+                decrypt_secret(client_info_enc)
+            )
+        except Exception as exc:
+            raise ValueError(
+                "Stored MCP OAuth client registration is invalid; reconnect the provider."
+            ) from exc
+        expected_issuer = getattr(client_info, "issuer", None)
+        if expected_issuer and issuer != str(expected_issuer):
+            raise ValueError(
+                "MCP OAuth callback issuer does not match the connector's registered authorization server."
+            )
+
     expected_updated_at = str(pending.get("connector_updated_at") or "")
     current_updated_at = (
         connector["updated_at"].isoformat()
@@ -965,12 +1012,12 @@ async def get_oauth_flow_status(
             "client_metadata_url": settings.mcp_oauth_client_metadata_url,
             "registration_methods": [
                 "pre_registered_client",
-                "dynamic_client_registration",
                 *(
                     ["client_id_metadata_document"]
                     if settings.mcp_oauth_client_metadata_url
                     else []
                 ),
+                "dynamic_client_registration",
             ],
         }
     if (
@@ -988,12 +1035,12 @@ async def get_oauth_flow_status(
         "client_metadata_url": settings.mcp_oauth_client_metadata_url,
         "registration_methods": [
             "pre_registered_client",
-            "dynamic_client_registration",
             *(
                 ["client_id_metadata_document"]
                 if settings.mcp_oauth_client_metadata_url
                 else []
             ),
+            "dynamic_client_registration",
         ],
     }
 

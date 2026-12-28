@@ -15,6 +15,7 @@ export default function IntegrationsPage() {
   const [mcp, setMcp] = useState<Array<Record<string, unknown>>>([]);
   const [auditEntries, setAuditEntries] = useState<Array<Record<string, unknown>>>([]);
   const [healthStatuses, setHealthStatuses] = useState<Record<string, string>>({});
+  const [healthDiagnostics, setHealthDiagnostics] = useState<Record<string, string>>({});
   const [toolLists, setToolLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
   const [toolArguments, setToolArguments] = useState<Record<string, string>>({});
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
@@ -368,9 +369,15 @@ export default function IntegrationsPage() {
                       type="button"
                       onClick={() => void integrations.mcpHealthCheck(connectorId).then((result) => {
                         setHealthStatuses((current) => ({ ...current, [connectorId]: result.status }));
+                        const diagnostic = typeof result.error_message === "string"
+                          ? result.error_message
+                          : typeof result.error_category === "string"
+                            ? result.error_category.replaceAll("_", " ")
+                            : "";
+                        setHealthDiagnostics((current) => ({ ...current, [connectorId]: diagnostic }));
                         if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
                         else if (result.status === "authorization_required") toast("Authorize this connector to continue.");
-                        else toast.error(`MCP health: ${result.status}`);
+                        else toast.error(diagnostic || `MCP health: ${result.status}`);
                       }).catch((error) => toast.error(error instanceof Error ? error.message : "Health check failed."))}
                       style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #25254A", background: "#0D0D1B", color: "#A7A2D8", cursor: "pointer", fontSize: 11 }}
                     >
@@ -390,6 +397,11 @@ export default function IntegrationsPage() {
                   {healthStatuses[connectorId] && (
                     <div style={{ color: healthStatuses[connectorId] === "healthy" ? "#55C8A0" : "#D5B46D", fontSize: 11, marginTop: 5 }}>
                       Health: {healthStatuses[connectorId]}
+                    </div>
+                  )}
+                  {healthDiagnostics[connectorId] && (
+                    <div style={{ color: "#B9B3D8", fontSize: 11, marginTop: 5, lineHeight: 1.5 }}>
+                      Diagnostic: {healthDiagnostics[connectorId]}
                     </div>
                   )}
                   <div style={{ marginTop: 12, borderTop: "1px solid #18182F", paddingTop: 10 }}>
