@@ -1,0 +1,149 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  backgroundJobs,
+  executionApprovals,
+  type PrimeBackgroundJob,
+  type PrimeExecutionApproval,
+} from "@/lib/api";
+
+export default function BackgroundWorkPage() {
+  const router = useRouter();
+  const { isAuthenticated, isRestoring } = useAuth();
+  const [jobs, setJobs] = useState<PrimeBackgroundJob[]>([]);
+  const [approvals, setApprovals] = useState<PrimeExecutionApproval[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyApproval, setBusyApproval] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const [jobResult, approvalResult] = await Promise.all([
+      backgroundJobs.list(),
+      executionApprovals.pending(),
+    ]);
+    setJobs(jobResult.jobs);
+    setApprovals(approvalResult.approvals);
+  }, []);
+
+  useEffect(() => {
+    if (!isRestoring && !isAuthenticated) router.replace("/auth");
+  }, [isAuthenticated, isRestoring, router]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    refresh()
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load background work."))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [isAuthenticated, refresh]);
+
+  async function resolveApproval(id: string, decision: "approve" | "reject") {
+    setBusyApproval(id);
+    try {
+      const result = await executionApprovals.resolve(id, decision);
+      toast.success(result.notice || `Approval ${result.status}.`);
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Approval could not be updated.");
+    } finally {
+      setBusyApproval(null);
+    }
+  }
+
+  async function cancelJob(job: PrimeBackgroundJob) {
+    try {
+      await backgroundJobs.cancel(job.id);
+      toast.success("Job cancelled.");
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Job could not be cancelled.");
+    }
+  }
+
+  if (isRestoring || !isAuthenticated) return null;
+
+  return (
+    <main className="min-h-[100dvh] bg-[#09090F] px-4 py-7 text-[#F5F0E8] sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PRIME / EXECUTION</p>
+            <h1 className="mt-1 text-2xl font-semibold">Background work</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#A9A1B2]">Durable jobs, workflow plans and decisions that require elevated authorisation.</p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => void refresh()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C8C0D0]">Refresh</button>
+            <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C8C0D0]">← JARVIS</Link>
+          </div>
+        </header>
+
+        <section className="mb-6 rounded-2xl border border-[#D8B76A]/15 bg-[#14121B] p-4">
+          <p className="text-xs font-semibold text-[#E7CB8F]">Autonomy boundary</p>
+          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">PAMASMMA can persist and validate workflow plans, execute the currently registered project snapshot handler, and record approval decisions. External MCP/Skills execution is not enabled in this first release slice. Approval never silently grants a remote tool permission.</p>
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.75fr)]">
+          <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Job ledger</h2>
+              <span className="font-mono text-[9px] text-[#91899D]">{jobs.length} RECORDS</span>
+            </div>
+            {loading ? <p className="py-8 text-center text-xs text-[#91899D]">Loading jobs…</p> : jobs.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/10 p-7 text-center text-xs text-[#91899D]">No background jobs yet. Open a project and run its project intelligence snapshot to create the first job.</p>
+            ) : (
+              <div className="space-y-3">
+                {jobs.map((job) => (
+                  <article key={job.id} className="rounded-xl border border-white/[.07] bg-[#0D0C13] p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold">{job.objective}</p>
+                        <p className="mt-1 font-mono text-[9px] uppercase tracking-wider text-[#D8B76A]">{job.kind.replaceAll("_", " ")} · {job.status.replaceAll("_", " ")}</p>
+                      </div>
+                      {["queued", "retrying", "waiting_approval"].includes(job.status) && (
+                        <button type="button" onClick={() => void cancelJob(job)} className="rounded-lg border border-red-400/20 px-2.5 py-1.5 text-[9px] text-red-300">Cancel</button>
+                      )}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-3 text-[9px] text-[#91899D]">
+                      <span>Attempts {job.attempts}/{job.max_attempts}</span>
+                      <span>Priority {job.priority}</span>
+                      <span>{new Date(job.created_at).toLocaleString()}</span>
+                    </div>
+                    {job.error_code && <p className="mt-2 text-[10px] text-red-300">{job.error_code}</p>}
+                    {job.result && <pre className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 text-[9px] leading-5 text-[#A9A1B2]">{JSON.stringify(job.result, null, 2)}</pre>}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Approval queue</h2>
+              <span className="font-mono text-[9px] text-[#91899D]">{approvals.length} PENDING</span>
+            </div>
+            {approvals.length === 0 ? <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-[#91899D]">No elevated actions are waiting for approval.</p> : (
+              <div className="space-y-3">
+                {approvals.map((approval) => (
+                  <article key={approval.id} className="rounded-xl border border-white/[.07] bg-[#0D0C13] p-4">
+                    <p className="text-xs font-semibold">{approval.action_summary}</p>
+                    <p className="mt-2 font-mono text-[9px] text-[#D8B76A]">{approval.action_type.replaceAll("_", " ")}</p>
+                    <p className="mt-2 text-[9px] text-[#91899D]">Expires {new Date(approval.expires_at).toLocaleString()}</p>
+                    <div className="mt-4 flex gap-2">
+                      <button type="button" disabled={busyApproval === approval.id} onClick={() => void resolveApproval(approval.id, "approve")} className="flex-1 rounded-lg border border-emerald-400/20 px-3 py-2 text-[10px] text-emerald-300 disabled:opacity-50">Approve plan</button>
+                      <button type="button" disabled={busyApproval === approval.id} onClick={() => void resolveApproval(approval.id, "reject")} className="flex-1 rounded-lg border border-red-400/20 px-3 py-2 text-[10px] text-red-300 disabled:opacity-50">Reject</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
