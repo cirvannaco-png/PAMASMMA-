@@ -14,11 +14,11 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
+from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 from app.config import get_settings
 from app.database import AsyncSessionLocal, close_db, engine, init_db, pg_event_bus
 from app.redis_client import close_redis
 from app.scheduler.jobs import configure_scheduler, scheduler
-from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 
 log = logging.getLogger(__name__)
 settings = get_settings()
