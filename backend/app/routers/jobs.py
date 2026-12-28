@@ -60,6 +60,19 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
 async def create_job(body: JobCreate, user: CurrentUser, db: Database) -> dict:
     if db is None:
         raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    if body.kind == "project_snapshot":
+        raw_project_id = body.payload.get("project_id")
+        try:
+            project_id = uuid.UUID(str(raw_project_id))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(status_code=422, detail="A valid project_id is required.") from None
+        owned_project = await db.scalar(
+            text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+            {"id": project_id, "user_id": user["user_id"]},
+        )
+        if owned_project is None:
+            raise HTTPException(status_code=404, detail="Project not found.")
+
     try:
         job = await enqueue_job(db, user_id=user["user_id"], kind=body.kind,
             objective=body.objective, payload=body.payload, priority=body.priority,
