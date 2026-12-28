@@ -1,0 +1,139 @@
+"""Authenticated API for durable background work and execution approvals."""
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.dependencies import get_current_user
+from app.background.service import enqueue_job
+from app.database import get_db
+
+router = APIRouter(prefix="/jobs", tags=["Background Work"])
+CurrentUser = Annotated[dict, Depends(get_current_user)]
+Database = Annotated[AsyncSession | None, Depends(get_db)]
+
+
+class JobCreate(BaseModel):
+    kind: Literal["project_snapshot", "workflow_plan"]
+    objective: str = Field(min_length=1, max_length=2000)
+    payload: dict = Field(default_factory=dict)
+    priority: int = Field(default=50, ge=1, le=100)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class WorkflowStep(BaseModel):
+    key: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9_.-]+$")
+    agent: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=500)
+    depends_on: list[str] = Field(default_factory=list)
+    action_class: Literal["read", "internal_write", "external_write", "destructive", "financial"] = "read"
+
+
+class WorkflowPlanCreate(BaseModel):
+    objective: str = Field(min_length=1, max_length=2000)
+    steps: list[WorkflowStep] = Field(min_length=1, max_length=30)
+
+
+def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
+    by_key = {step.key: step for step in steps}
+    if len(by_key) != len(steps):
+        raise ValueError("Workflow step keys must be unique.")
+    for step in steps:
+        if any(dep not in by_key or dep == step.key for dep in step.depends_on):
+            raise ValueError("Workflow dependencies must reference another step.")
+    ordered: list[WorkflowStep] = []
+    pending = list(steps)
+    while pending:
+        ready = [step for step in pending if all(dep in {item.key for item in ordered} for dep in step.depends_on)]
+        if not ready:
+            raise ValueError("Workflow dependencies contain a cycle.")
+        ordered.extend(ready)
+        pending = [step for step in pending if step not in ready]
+    elevated = any(step.action_class in {"external_write", "destructive", "financial"} for step in steps)
+    return ([step.model_dump() for step in ordered], elevated)
+
+
+@router.post("", status_code=status.HTTP_202_ACCEPTED)
+async def create_job(body: JobCreate, user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    try:
+        job = await enqueue_job(db, user_id=user["user_id"], kind=body.kind,
+            objective=body.objective, payload=body.payload, priority=body.priority,
+            idempotency_key=body.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"job": job}
+
+
+@router.post("/workflows", status_code=status.HTTP_202_ACCEPTED)
+async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    try:
+        plan, elevated = validate_workflow(body.steps)
+        payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
+        job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
+            objective=body.objective, payload=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"job": job, "plan": plan, "approval_required_before_external_execution": elevated}
+
+
+@router.get("")
+async def list_jobs(user: CurrentUser, db: Database,
+                    limit: int = Query(50, ge=1, le=200)) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    rows = (await db.execute(text("""
+        SELECT id,kind,objective,status,priority,payload,result,error_code,attempts,
+               max_attempts,run_after,created_at,updated_at,started_at,completed_at
+        FROM pamasmma_background_jobs WHERE user_id=:user_id
+        ORDER BY created_at DESC LIMIT :limit
+    """), {"user_id": user["user_id"], "limit": limit})).mappings().all()
+    return {"jobs": [dict(row) for row in rows]}
+
+
+@router.get("/{job_id}")
+async def get_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    row = (await db.execute(text("""
+        SELECT id,kind,objective,status,priority,payload,result,error_code,attempts,
+               max_attempts,run_after,created_at,updated_at,started_at,completed_at
+        FROM pamasmma_background_jobs WHERE id=:id AND user_id=:user_id
+    """), {"id": job_id, "user_id": user["user_id"]})).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return {"job": dict(row)}
+
+
+@router.post("/{job_id}/cancel")
+async def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    result = await db.execute(text("""
+        UPDATE pamasmma_background_jobs SET status='cancelled',updated_at=now(),
+            lease_owner=NULL,lease_until=NULL
+        WHERE id=:id AND user_id=:user_id AND status IN ('queued','retrying','waiting_approval')
+    """), {"id": job_id, "user_id": user["user_id"]})
+    if result.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Job is not cancellable in its current state.")
+    return {"status": "cancelled", "job_id": str(job_id)}
+
+
+@router.get("/approvals/pending")
+async def pending_approvals(user: CurrentUser, db: Database) -> dict:
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    rows = (await db.execute(text("""
+        SELECT id,job_id,action_type,action_summary,expires_at,created_at
+        FROM pamasmma_execution_approvals
+        WHERE user_id=:user_id AND status='pending' AND expires_at > now()
+        ORDER BY created_at
+    """), {"user_id": user["user_id"]})).mappings().all()
+    return {"approvals": [dict(row) for row in rows]}
