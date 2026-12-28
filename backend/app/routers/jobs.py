@@ -168,11 +168,20 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
     if db is None:
         raise HTTPException(status_code=503, detail="Durable approval storage is unavailable.")
     approval = (await db.execute(text("""
-        SELECT id,job_id,status,expires_at FROM pamasmma_execution_approvals
-        WHERE id=:id AND user_id=:user_id
+        SELECT a.id,a.job_id,a.status,a.expires_at,j.status AS job_status
+        FROM pamasmma_execution_approvals a
+        JOIN pamasmma_background_jobs j ON j.id=a.job_id AND j.user_id=a.user_id
+        WHERE a.id=:id AND a.user_id=:user_id
     """), {"id": approval_id, "user_id": user["user_id"]})).mappings().first()
     if not approval or approval["status"] != "pending":
         raise HTTPException(status_code=404, detail="Pending approval not found.")
+    if approval["job_status"] != "waiting_approval":
+        await db.execute(text("""
+            UPDATE pamasmma_execution_approvals SET status='rejected',resolved_at=now()
+            WHERE id=:id AND user_id=:user_id AND status='pending'
+        """), {"id": approval_id, "user_id": user["user_id"]})
+        return {"approval_id": str(approval_id), "status": "stale",
+                "job_id": str(approval["job_id"]), "execution_enabled": False}
     if approval["expires_at"] <= datetime.now(UTC):
         await db.execute(text("""
             UPDATE pamasmma_execution_approvals SET status='expired',resolved_at=now()
