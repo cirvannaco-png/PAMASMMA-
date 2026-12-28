@@ -28,12 +28,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="theme-color" content="#09090F" />
+        <meta name="theme-color" content="#0b1010" />
         <meta name="color-scheme" content="dark" />
         <link rel="icon" type="image/webp" href="/brand/pamasmma-mark.webp" />
         <link rel="apple-touch-icon" type="image/webp" href="/brand/pamasmma-mark.webp" />
       </head>
-      <body className="min-h-screen overflow-x-hidden bg-[#09090F]">
+      <body className="min-h-screen overflow-x-hidden bg-[#0b1010]">
         <PwaRuntime />
         <LaunchSplash />
         {children}
@@ -41,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <InstallPwaButton />
         </div>
         <Toaster position="bottom-right" toastOptions={{ style: {
-          background: "#15151F", color: "#F5F0E8", border: "1px solid rgba(223,189,120,.24)",
+          background: "#17211e", color: "#edf1ed", border: "1px solid rgba(211,224,216,.12)",
           fontFamily: "Inter, sans-serif", fontSize: "13px"
         } }} />
       </body>
