@@ -135,7 +135,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
         UPDATE pamasmma_project_tasks SET status=:status,updated_at=now()
         WHERE id=:task_id AND user_id=:user_id
         RETURNING id,project_id,title,status,priority,updated_at
-    """), {"status": task_payload.status, "task_id": payload.task_id, "user_id": user["user_id"]})).mappings().one()
+    """), {"status": task_payload.status, "task_id": task_payload.task_id, "user_id": user["user_id"]})).mappings().one()
     result = {"task": dict(updated)}
     await session.execute(text("""
         UPDATE pamasmma_sync_operations
