@@ -14,8 +14,9 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
+from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 from app.config import get_settings
-from app.database import close_db, engine, init_db, pg_event_bus
+from app.database import AsyncSessionLocal, close_db, engine, init_db, pg_event_bus
 from app.redis_client import close_redis
 from app.scheduler.jobs import configure_scheduler, scheduler
 
@@ -79,6 +80,53 @@ async def wait_for_schema_head() -> None:
     )
 
 
+
+async def _run_background_jobs(stop_event: asyncio.Event) -> None:
+    """Poll the durable PostgreSQL ledger; leases make retries restart-safe."""
+    if not settings.is_persistent or AsyncSessionLocal is None:
+        log.warning("Background job polling disabled: persistent PostgreSQL is required")
+        return
+    worker_id = f"prime-worker-{id(stop_event)}"
+    while not stop_event.is_set():
+        try:
+            async with AsyncSessionLocal() as claim_session:
+                job = await claim_next_job(claim_session, worker_id=worker_id)
+                await claim_session.commit()
+            if job is None:
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=5)
+                except TimeoutError:
+                    pass
+                continue
+            job_id = job["id"]
+            try:
+                async with AsyncSessionLocal() as work_session:
+                    result = await execute_job(work_session, job)
+                    completed = await complete_job(
+                        work_session, job_id=job_id, worker_id=worker_id, result=result
+                    )
+                    if not completed:
+                        raise RuntimeError("job_lease_lost")
+                    await work_session.commit()
+            except Exception as exc:
+                log.exception("Background job execution failed", extra={"job_id": str(job_id)})
+                async with AsyncSessionLocal() as failure_session:
+                    await fail_job(
+                        failure_session, job_id=job_id, worker_id=worker_id,
+                        attempts=int(job["attempts"]), max_attempts=int(job["max_attempts"]),
+                        error_code=(str(exc)[:80] if isinstance(exc, ValueError) else exc.__class__.__name__),
+                    )
+                    await failure_session.commit()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Background job polling failed")
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=10)
+            except TimeoutError:
+                pass
+
+
 async def run_worker() -> None:
     if not settings.scheduler_enabled:
         raise RuntimeError("SCHEDULER_ENABLED must be true for the PAMASMMA worker.")
@@ -100,11 +148,14 @@ async def run_worker() -> None:
     await pg_event_bus.connect()
     configure_scheduler()
     scheduler.start()
+    background_task = asyncio.create_task(_run_background_jobs(stop_event))
     log.info("PAMASMMA worker started", extra={"version": settings.app_version})
 
     try:
         await stop_event.wait()
     finally:
+        background_task.cancel()
+        await asyncio.gather(background_task, return_exceptions=True)
         if scheduler.running:
             scheduler.shutdown(wait=False)
         await pg_event_bus.disconnect()

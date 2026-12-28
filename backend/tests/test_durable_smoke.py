@@ -160,6 +160,9 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_runtime_state",
         "pamasmma_projects",
         "pamasmma_project_tasks",
+        "pamasmma_background_jobs",
+        "pamasmma_agent_runs",
+        "pamasmma_execution_approvals",
     }.issubset(tables)
 
 
@@ -239,6 +242,82 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
             select(ProjectTask.id).where(ProjectTask.project_id == project_id)
         )
         assert remaining is None
+        await session.commit()
+
+
+    # Durable Prime job ledger: idempotent enqueue, leased claim, project
+    # snapshot execution and owner-scoped completion survive DB boundaries.
+    from app.background.service import (
+        claim_next_job,
+        complete_job,
+        enqueue_job,
+        execute_job,
+    )
+
+    job_owner = "durable-prime-job-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        job_project = await create_project(
+            ProjectCreate(name="Durable Prime snapshot"),
+            {"user_id": job_owner},
+            session,
+        )
+        job_project_id = uuid.UUID(job_project["project"]["id"])
+        await create_task(
+            job_project_id,
+            TaskCreate(title="Validate background execution"),
+            {"user_id": job_owner},
+            session,
+        )
+        await session.commit()
+
+        idempotency_key = "snapshot-" + uuid.uuid4().hex
+        first_job = await enqueue_job(
+            session,
+            user_id=job_owner,
+            kind="project_snapshot",
+            objective="Build a durable project progress snapshot.",
+            payload={"project_id": str(job_project_id)},
+            idempotency_key=idempotency_key,
+        )
+        duplicate_job = await enqueue_job(
+            session,
+            user_id=job_owner,
+            kind="project_snapshot",
+            objective="Duplicate request must reuse the existing job.",
+            payload={"project_id": str(job_project_id)},
+            idempotency_key=idempotency_key,
+        )
+        assert first_job["id"] == duplicate_job["id"]
+        await session.commit()
+
+        claimed_job = await claim_next_job(session, worker_id="durable-prime-smoke")
+        assert claimed_job is not None
+        assert claimed_job["id"] == first_job["id"]
+        await session.commit()
+
+        snapshot = await execute_job(session, claimed_job)
+        assert snapshot["project"]["name"] == "Durable Prime snapshot"
+        assert snapshot["tasks"]["total"] == 1
+        assert await complete_job(
+            session,
+            job_id=claimed_job["id"],
+            worker_id="durable-prime-smoke",
+            result=snapshot,
+        )
+        await session.commit()
+        stored_status = await session.scalar(
+            text("SELECT status FROM pamasmma_background_jobs WHERE id=:id"),
+            {"id": first_job["id"]},
+        )
+        assert stored_status == "completed"
+        await session.execute(
+            text("DELETE FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+            {"id": job_project_id, "user_id": job_owner},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_background_jobs WHERE id=:id AND user_id=:user_id"),
+            {"id": first_job["id"], "user_id": job_owner},
+        )
         await session.commit()
 
     # Founder correction lifecycle must be durable and immediately visible.

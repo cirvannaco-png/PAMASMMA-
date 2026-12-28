@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { projects, type PrimeProject, type PrimeTask } from "@/lib/api";
+import { backgroundJobs, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeTask } from "@/lib/api";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
@@ -27,6 +27,8 @@ export default function ProjectsPage() {
   const [projectDraftColor, setProjectDraftColor] = useState<PrimeProject["color"]>("gold");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -67,6 +69,38 @@ export default function ProjectsPage() {
       toast.error(error instanceof Error ? error.message : "Project creation failed.");
     } finally { setSaving(false); }
   }
+
+  async function generateProjectSnapshot() {
+    if (!selectedProject) return;
+    setSnapshotLoading(true);
+    try {
+      const result = await backgroundJobs.enqueue({
+        kind: "project_snapshot",
+        objective: `Generate a current progress and risk snapshot for project: ${selectedProject.name}`,
+        payload: { project_id: selectedProject.id },
+        priority: 30,
+      });
+      setSnapshotJob(result.job);
+      toast.success("Project intelligence job queued.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not queue project snapshot.");
+    } finally {
+      setSnapshotLoading(false);
+    }
+  }
+
+  const snapshotJobId = snapshotJob?.id;
+  const snapshotJobStatus = snapshotJob?.status;
+
+  useEffect(() => {
+    if (!snapshotJobId || !snapshotJobStatus || ["completed", "failed", "cancelled"].includes(snapshotJobStatus)) return;
+    const timer = window.setInterval(() => {
+      backgroundJobs.get(snapshotJobId)
+        .then((result) => setSnapshotJob(result.job))
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [snapshotJobId, snapshotJobStatus]);
 
   async function createTask(event: FormEvent) {
     event.preventDefault();
@@ -169,6 +203,21 @@ export default function ProjectsPage() {
               </form>
               <div className="mt-5 flex flex-wrap gap-2">{(["active","paused","completed","archived"] as const).map((s)=><button key={s} onClick={()=>updateStatus(selectedProject,s)} className={`rounded-lg border px-3 py-2 text-[10px] ${selectedProject.status===s?"border-[#D8B76A]/50 bg-[#D8B76A]/10 text-[#E7CB8F]":"border-white/10 text-[#A9A1B2]"}`}>{statusLabel[s]}</button>)}</div>
               <div className="my-6 h-px bg-white/[.07]"/>
+              <section className="mt-5 rounded-xl border border-white/[.07] bg-[#0D0C13] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Project intelligence</h3>
+                    <p className="mt-1 text-[10px] leading-5 text-[#91899D]">Queue a durable snapshot of task progress and overdue work.</p>
+                  </div>
+                  <button type="button" onClick={() => void generateProjectSnapshot()} disabled={snapshotLoading} className="rounded-lg border border-[#D8B76A]/30 px-3 py-2 text-[10px] text-[#D8B76A] disabled:opacity-50">{snapshotLoading ? "Queueing…" : "Analyse project"}</button>
+                </div>
+                {snapshotJob && <div className="mt-3 rounded-lg border border-white/[.06] bg-black/10 p-3">
+                  <p className="font-mono text-[9px] uppercase tracking-wider text-[#D8B76A]">{snapshotJob.status.replaceAll("_", " ")}</p>
+                  {snapshotJob.status === "completed" && snapshotJob.result && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[10px] leading-5 text-[#A9A1B2]">{JSON.stringify(snapshotJob.result, null, 2)}</pre>}
+                  {snapshotJob.error_code && <p className="mt-2 text-[10px] text-red-300">{snapshotJob.error_code}</p>}
+                  {["queued", "running", "retrying"].includes(snapshotJob.status) && <p className="mt-2 text-[10px] text-[#91899D]">Waiting for the configured background dispatcher or worker.</p>}
+                </div>}
+              </section>
               <div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Tasks</h3><span className="font-mono text-[10px] text-[#91899D]">{tasks.filter(t=>t.status==="done").length}/{tasks.length} COMPLETE</span></div>
               <form onSubmit={createTask} className="mb-4 grid gap-2 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3 sm:grid-cols-2"><input value={taskTitle} onChange={(e)=>setTaskTitle(e.target.value)} required maxLength={180} placeholder="Task title" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><select value={taskPriority} onChange={(e)=>setTaskPriority(e.target.value as PrimeTask["priority"])} aria-label="Task priority" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="low">Low priority</option><option value="medium">Medium priority</option><option value="high">High priority</option></select><textarea value={taskDescription} onChange={(e)=>setTaskDescription(e.target.value)} rows={2} maxLength={4000} placeholder="Task details (optional)" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><label className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-[10px] text-[#A9A1B2]">Due date <input type="date" value={taskDueAt} onChange={(e)=>setTaskDueAt(e.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-[#F5F0E8]"/></label><button disabled={saving} className="sm:col-span-2 rounded-lg border border-[#D8B76A]/30 px-4 py-2 text-xs text-[#D8B76A] disabled:opacity-50">{saving ? "Saving…" : "Add task +"}</button></form>
               {tasks.length===0 ? <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-[#91899D]">No tasks yet. Add the next concrete action.</p> : <div className="space-y-2">{tasks.map((task)=><div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3"><div className="min-w-0"><p className={`text-sm ${task.status==="done"?"text-[#777080] line-through":"text-[#F5F0E8]"}`}>{task.title}</p><p className="mt-1 text-[10px] text-[#91899D]">{task.priority.toUpperCase()} PRIORITY{task.due_at ? ` · DUE ${new Date(task.due_at).toLocaleDateString()}` : ""}</p>{task.description && <p className="mt-1 max-w-xl text-xs leading-5 text-[#91899D]">{task.description}</p>}</div><div className="flex items-center gap-2"><select aria-label={`Priority for ${task.title}`} value={task.priority} onChange={(e)=>updateTaskPriority(task,e.target.value as PrimeTask["priority"])} className="rounded-lg border border-white/10 bg-[#15131D] px-2 py-2 text-[10px] text-[#D9D2E3]"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select><select value={task.status} onChange={(e)=>updateTask(task,e.target.value as PrimeTask["status"])} className="rounded-lg border border-white/10 bg-[#15131D] px-2 py-2 text-[10px] text-[#D9D2E3]"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select><button type="button" onClick={()=>removeTask(task)} aria-label={`Delete task ${task.title}`} className="rounded-lg border border-red-400/15 px-2 py-2 text-[10px] text-red-300">×</button></div></div>)}</div>}
