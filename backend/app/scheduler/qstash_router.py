@@ -12,8 +12,9 @@ from jwt import PyJWTError
 from sqlalchemy import text
 
 from app import postgres_state as state
+from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 from app.config import get_settings
-from app.database import engine
+from app.database import AsyncSessionLocal, engine
 from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
@@ -165,7 +166,7 @@ async def dispatch_background_job(request: Request) -> dict:
     """QStash-compatible durable job dispatcher for Render Free deployments."""
     if not settings.qstash_scheduler_enabled:
         raise HTTPException(status_code=503, detail="Scheduled job dispatch is disabled.")
-    if engine is None:
+    if engine is None or AsyncSessionLocal is None:
         raise HTTPException(status_code=503, detail="Persistent job storage is unavailable.")
     if not settings.qstash_scheduler_base_url:
         raise HTTPException(status_code=503, detail="Scheduler destination URL is not configured.")
@@ -195,9 +196,6 @@ async def dispatch_background_job(request: Request) -> dict:
         return {"status": "already_completed"}
     if delivery_status != "claimed":
         raise HTTPException(status_code=409, detail="Dispatch delivery is already running.")
-
-    from app.database import AsyncSessionLocal
-    from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 
     worker_id = f"qstash-{delivery_token}"
     try:
