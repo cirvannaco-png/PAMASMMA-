@@ -115,14 +115,14 @@ export default function AuthPage() {
     <main className="pamasmma-page min-h-screen bg-[#04040D] px-6 py-10 text-[#D0D0EC]">
       <div className="mx-auto flex min-h-[80vh] max-w-md items-center">
         <div className="pamasmma-auth-card w-full rounded-3xl border border-[#222243] bg-[#07071A] p-7 shadow-[0_30px_90px_rgba(0,0,0,.35)] sm:p-8">
-          <div className="mb-7 flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA official logo" className="h-12 w-12 rounded-2xl shadow-[0_0_28px_rgba(161,138,255,.18)]" /><div><div className="text-xs font-extrabold tracking-[.24em] text-[#f5f0e8]">PAMASMMA</div><div className="mt-1 font-mono text-[8px] tracking-[.18em] text-[#dfbd78]">PRIME · SECURE FOUNDER SESSION</div></div></div><Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#91879c] hover:text-[#dfbd78]">← PUBLIC GATEWAY</Link>
-          <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
-          <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
+          <div className="mb-7 flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA official logo" className="h-12 w-12 rounded-2xl shadow-[0_0_28px_rgba(161,138,255,.18)]" /><div><div className="text-xs font-extrabold tracking-[.24em] text-[#f5f0e8]">PAMASMMA</div><div className="mt-1 font-mono text-[8px] tracking-[.18em] text-[#dfbd78]">PRIME · SECURE ACCESS</div></div></div><Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#91879c] hover:text-[#dfbd78]">← PUBLIC GATEWAY</Link>
+          <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">SECURE ACCESS</div>
+          <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome to PAMASMMA.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            PAMASMMA starts the API as soon as this page opens. Your founder credential is submitted only after the API reports ready.
+            Ordinary users sign in with Google. Founder access remains separate and is available below.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the production Render API service environment (the API service used by this app) as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+            Founder only — this token is never fetched from the API or exposed in the browser. Copy the existing value from the production Render API service environment (the API service used by this app) as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
           {(
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
@@ -220,7 +220,7 @@ export default function AuthPage() {
               autoComplete="current-password"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="Enter your existing token"
+              placeholder="Founder bootstrap token"
               aria-describedby="founder-token-help"
               className="w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-4 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
             />
