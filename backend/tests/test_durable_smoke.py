@@ -22,6 +22,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
     from app.database import AsyncSessionLocal, engine
     from app.intelligence.registry import get_model_provider
     from app.redis_client import delete_session, get_session, redis_ping, set_session
+    from app.worker import get_schema_head
 
     assert engine is not None
     assert AsyncSessionLocal is not None
@@ -82,7 +83,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "019"
+         ) == get_schema_head()
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
