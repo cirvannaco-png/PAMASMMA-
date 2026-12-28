@@ -50,9 +50,11 @@ export default function ContactsPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    Promise.all([loadContacts(), loadInbox()])
-      .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
-      .finally(() => { if (active) setLoading(false); });
+    queueMicrotask(() => {
+      Promise.all([loadContacts(), loadInbox()])
+        .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
+        .finally(() => { if (active) setLoading(false); });
+    });
     return () => { active = false; };
   }, [isAuthenticated, loadContacts, loadInbox]);
 
