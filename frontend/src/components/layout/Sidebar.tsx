@@ -9,6 +9,7 @@ interface SidebarProps { onLogout:()=>void; onSystemSelect?:(systemId:SystemId)=
 const destinations=[
  {href:"/jarvis",label:"JARVIS",symbol:"✳"},
  {href:"/projects",label:"Projects",symbol:"▦"},
+ {href:"/contacts",label:"Contacts & inbox",symbol:"✉"},
  {href:"/background",label:"Background work",symbol:"◷"},
  {href:"/memory",label:"Memory",symbol:"⌘"},
  {href:"/health",label:"System health",symbol:"◉"},
