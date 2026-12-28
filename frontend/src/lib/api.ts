@@ -82,9 +82,9 @@ async function waitForApiReady(): Promise<void> {
 
 
 /**
- * Apply a deadline to authentication requests and consume the complete JSON
- * body before clearing it. A response whose headers arrive but whose body
- * stalls must not leave the founder UI waiting forever.
+ * Apply a deadline to API requests and consume the complete JSON body before
+ * clearing it. A response whose headers arrive but whose body stalls must not
+ * leave a workspace or sign-in action waiting forever.
  */
 async function fetchAuthJson<T>(
   input: RequestInfo | URL,
