@@ -41,6 +41,7 @@ def _google_config() -> tuple[str, str, str]:
 
 async def begin_google_sign_in(enrollment_code: str | None) -> str:
     """Create a single-use OAuth state and return Google's consent URL."""
+    _db_engine()
     client_id, _client_secret, redirect_uri = _google_config()
     gate_passed = False
     if enrollment_code is not None:
@@ -63,7 +64,6 @@ async def begin_google_sign_in(enrollment_code: str | None) -> str:
         "response_type": "code",
         "scope": "openid email profile",
         "state": state,
-        "nonce": secrets.token_urlsafe(24),
         "prompt": "select_account",
     }
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params)
