@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import uuid
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -97,9 +98,11 @@ async def fail_job(db: AsyncSession, *, job_id: uuid.UUID, worker_id: str, attem
 
 
 async def run_project_snapshot(db: AsyncSession, job: dict[str, Any]) -> dict[str, Any]:
-    project_id = str((job.get("payload") or {}).get("project_id", ""))
-    if not project_id:
-        raise ValueError("project_id_required")
+    raw_project_id = (job.get("payload") or {}).get("project_id")
+    try:
+        project_id = uuid.UUID(str(raw_project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("project_id_required") from None
     project = (await db.execute(text("""
         SELECT id,name,status,description,updated_at FROM pamasmma_projects
         WHERE id=:project_id AND user_id=:user_id
