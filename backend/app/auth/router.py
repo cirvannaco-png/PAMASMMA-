@@ -6,6 +6,7 @@ import hmac
 import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.auth.bootstrap import consume_enrollment_token
@@ -21,6 +22,11 @@ from app.auth.core import (
     revoke_auth_session,
 )
 from app.auth.dependencies import get_current_user
+from app.auth.google_login import (
+    begin_google_sign_in,
+    complete_google_callback,
+    exchange_google_login_ticket,
+)
 from app.auth.service import (
     TotpAlreadyConfiguredError,
     get_auth_status,
@@ -65,6 +71,14 @@ class WebAuthnAuthVerifyRequest(BaseModel):
 
 class TokenRefreshRequest(BaseModel):
     refresh_token: str
+
+
+class GoogleLoginStartRequest(BaseModel):
+    access_code: str | None = Field(default=None, max_length=32)
+
+
+class GoogleLoginCompleteRequest(BaseModel):
+    ticket: str = Field(..., min_length=1, max_length=256)
 
 
 async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
@@ -150,6 +164,56 @@ def _enforce_founder_identity(user_id: str, username: str | None = None) -> None
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Identity not found.")
     if username is not None and username != settings.founder_username:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Identity not found.")
+
+
+@router.post("/google/start")
+async def google_login_start(
+    body: GoogleLoginStartRequest,
+    request: Request,
+) -> dict:
+    """Start Google-only sign-in; first-time accounts must submit the temporary code."""
+    await _enforce_rate_limit(
+        request,
+        "ordinary_google_login",
+        min(settings.rate_limit_auth_per_minute, 5),
+    )
+    return {"authorization_url": await begin_google_sign_in(body.access_code)}
+
+
+@router.get("/google/callback")
+async def google_login_callback(
+    state: str,
+    code: str | None = None,
+    error: str | None = None,
+):
+    """Google OIDC callback; exchange provider response for a one-time app ticket."""
+    origin = (
+        settings.allowed_origins[0].rstrip("/")
+        if settings.allowed_origins
+        else "http://localhost:3000"
+    )
+    try:
+        ticket = await complete_google_callback(code, state, error)
+        return RedirectResponse(f"{origin}/auth?google_ticket={ticket}", status_code=303)
+    except HTTPException as exc:
+        from urllib.parse import quote
+
+        message = quote(str(exc.detail))
+        return RedirectResponse(f"{origin}/auth?google_error={message}", status_code=303)
+
+
+@router.post("/google/complete")
+async def google_login_complete(
+    body: GoogleLoginCompleteRequest,
+    request: Request,
+) -> dict:
+    """Consume a one-time verified Google ticket and issue a PAMASMMA session."""
+    await _enforce_rate_limit(
+        request,
+        "ordinary_google_complete",
+        min(settings.rate_limit_auth_per_minute, 5),
+    )
+    return await exchange_google_login_ticket(body.ticket)
 
 
 @router.get("/status")
