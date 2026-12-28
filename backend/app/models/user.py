@@ -6,7 +6,7 @@ TOTP secret is encrypted at rest via application-layer AES-GCM.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, Text
+from sqlalchemy import Boolean, DateTime, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -35,6 +35,12 @@ class User(Base):
         nullable=False,
         index=True,
     )
+
+    # Google-only ordinary-user identity and lifetime login allowance.
+    google_subject: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    google_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    account_type: Mapped[str] = mapped_column(String(20), default="founder", nullable=False)
+    successful_login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     # TOTP — secret stored AES-GCM encrypted
     totp_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
