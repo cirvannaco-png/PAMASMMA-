@@ -10,12 +10,14 @@ interface SidebarProps { onLogout:()=>void; onSystemSelect?:(systemId:SystemId)=
 const destinations=[
  {href:"/jarvis",label:"JARVIS",symbol:"✳"},
  {href:"/projects",label:"Projects",symbol:"▦"},
+ {href:"/memory",label:"Memory",symbol:"⌘"},
  {href:"/health",label:"System health",symbol:"◉"},
  {href:"/image-studio",label:"Image Studio",symbol:"◈"},
  {href:"/media",label:"Media",symbol:"▧"},
  {href:"/web",label:"Web intelligence",symbol:"◎"},
  {href:"/integrations",label:"Integrations",symbol:"⌘"},
  {href:"/social",label:"Social growth",symbol:"↗"},
+ {href:"/settings",label:"Settings",symbol:"⚙"},
 ];
 export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
  const router=useRouter();
