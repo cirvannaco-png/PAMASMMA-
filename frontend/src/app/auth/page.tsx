@@ -39,7 +39,7 @@ export default function AuthPage() {
       router.replace("/auth");
       return;
     }
-    if (!ticket || googleCompleting) return;
+    if (!ticket) return;
     setGoogleCompleting(true);
     void auth.googleComplete(ticket).then((session) => {
       setAuth(session.user_id, session);
