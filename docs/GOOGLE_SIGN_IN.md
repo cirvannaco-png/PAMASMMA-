@@ -33,7 +33,7 @@ The backend defaults to `5` while the temporary enrollment phase is active. Afte
 
 ## Verification checklist
 
-1. Apply migration `016` to the production PostgreSQL database.
+1. Apply migration `020` to the production PostgreSQL database.
 2. Confirm Google OAuth client ID and secret are present on the API service.
 3. Register the additional callback URI in Google Cloud Console.
 4. Verify a new Google identity without the digit is rejected after callback.
