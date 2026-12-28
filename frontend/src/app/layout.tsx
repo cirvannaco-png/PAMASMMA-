@@ -37,9 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PwaRuntime />
         <LaunchSplash />
         {children}
-        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-white/10 bg-[#11111B]/90 p-3 shadow-2xl backdrop-blur-xl">
-          <InstallPwaButton />
-        </div>
+        <div className="fixed bottom-4 right-4 z-50"><InstallPwaButton /></div>
         <Toaster position="bottom-right" toastOptions={{ style: {
           background: "#17211e", color: "#edf1ed", border: "1px solid rgba(211,224,216,.12)",
           fontFamily: "Inter, sans-serif", fontSize: "13px"
