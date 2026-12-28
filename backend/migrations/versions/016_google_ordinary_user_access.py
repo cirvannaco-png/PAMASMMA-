@@ -9,6 +9,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.alter_column("pamasmma_users", "username", existing_type=sa.String(100), type_=sa.String(320), existing_nullable=False)
     op.add_column(
         "pamasmma_users",
         sa.Column("google_subject", sa.String(255), nullable=True),
@@ -53,6 +54,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.alter_column("pamasmma_users", "username", existing_type=sa.String(320), type_=sa.String(100), existing_nullable=False)
     op.drop_constraint("ck_pamasmma_users_account_type", "pamasmma_users", type_="check")
     op.drop_constraint(
         "ck_pamasmma_users_login_count_nonnegative",
