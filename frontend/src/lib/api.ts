@@ -854,3 +854,27 @@ export const projects = {
   removeTask: (projectId: string, taskId: string) =>
     apiFetch<{ status: string; task_id: string }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
 };
+
+export interface PrimeBackgroundJob {
+  id: string;
+  kind: "project_snapshot" | "workflow_plan";
+  objective: string;
+  status: "queued" | "running" | "waiting_approval" | "retrying" | "completed" | "failed" | "cancelled";
+  priority: number;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown> | null;
+  error_code: string | null;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  updated_at?: string;
+  completed_at?: string | null;
+}
+
+export const backgroundJobs = {
+  enqueue: (body: { kind: PrimeBackgroundJob["kind"]; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
+    apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
+  list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
+  get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
+  cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
+};
