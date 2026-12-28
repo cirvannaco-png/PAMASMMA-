@@ -84,7 +84,7 @@ export default function AuthPage() {
             PAMASMMA starts the API as soon as this page opens. Your founder credential is submitted only after the API reports ready.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the staging Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the production Render API service environment (the API service used by this app) as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
           {(
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
@@ -144,13 +144,16 @@ export default function AuthPage() {
               id="founder-token"
               type="password"
               value={token}
+              maxLength={256}
               onChange={(event) => setToken(event.target.value)}
               autoComplete="current-password"
               autoCapitalize="none"
               spellCheck={false}
               placeholder="Enter your existing token"
+              aria-describedby="founder-token-help"
               className="w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-4 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
             />
+            <p id="founder-token-help" className="mt-2 text-[10px] leading-5 text-[#777796]">Maximum 256 characters. Paste the exact production secret; surrounding spaces are trimmed.</p>
             <button
               type="submit"
               disabled={loading || apiStatus !== "ready" || !token.trim()}
