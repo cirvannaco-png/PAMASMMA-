@@ -110,12 +110,14 @@ export default function ContactsPage() {
     window.addEventListener("online", handleOnline);
     if (navigator.onLine) void onOnline();
     else queueMicrotask(onOffline);
-    Promise.all([
-      navigator.onLine ? Promise.resolve() : loadContacts(),
-      loadInbox(),
-    ])
-      .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
-      .finally(() => { if (active) setLoading(false); });
+    queueMicrotask(() => {
+      Promise.all([
+        navigator.onLine ? Promise.resolve() : loadContacts(),
+        loadInbox(),
+      ])
+        .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
+        .finally(() => { if (active) setLoading(false); });
+    });
     return () => {
       active = false;
       window.removeEventListener("offline", onOffline);
