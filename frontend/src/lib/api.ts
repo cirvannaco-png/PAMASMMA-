@@ -878,3 +878,21 @@ export const backgroundJobs = {
   get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
   cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
 };
+
+export interface PrimeExecutionApproval {
+  id: string;
+  job_id: string;
+  action_type: string;
+  action_summary: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export const executionApprovals = {
+  pending: () => apiFetch<{ approvals: PrimeExecutionApproval[] }>("/jobs/approvals/pending"),
+  resolve: (id: string, decision: "approve" | "reject") =>
+    apiFetch<{ approval_id: string; status: string; job_id: string; execution_enabled: boolean; notice?: string }>(
+      "/jobs/approvals/" + encodeURIComponent(id) + "/resolve",
+      { method: "POST", body: JSON.stringify({ decision }) },
+    ),
+};
