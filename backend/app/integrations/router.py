@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.exceptions import MCPError
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
@@ -445,6 +446,22 @@ async def mcp_health_check(
         }
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
+        # A remote provider failure is not an API outage. Keep this response
+        # inside FastAPI's handled-exception boundary so CORS headers are
+        # preserved and browsers do not misreport the upstream failure as a
+        # network error.
+        return {
+            "status": "unhealthy",
+            "connector_id": connector_id,
+            "error_type": type(exc).__name__,
+            "error_category": "mcp_protocol_error",
+            "error_message": (
+                "The remote MCP server failed during tool discovery. Verify its "
+                "authorization and Streamable HTTP endpoint, then retry."
+            ),
+            "http_status": 502,
+        }
     except Exception as exc:
         # Return a safe protocol-level diagnosis, never the provider response body.
         category, message, http_status = _oauth_failure_details(exc)
@@ -516,6 +533,16 @@ async def mcp_tools(
         raise HTTPException(404, str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(409, str(exc)) from exc
+    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
+        # Convert upstream MCP failures to a handled 502. Unhandled exceptions
+        # escape outside Starlette's CORS middleware and browsers report a
+        # misleading generic network/CORS failure instead of the real cause.
+        raise HTTPException(
+            502,
+            "The remote MCP server failed during tool discovery. PAMASMMA API is "
+            "reachable; verify the connector's authorization and Streamable HTTP "
+            "endpoint, then retry.",
+        ) from exc
 
 
 @router.post("/mcp/{connector_id}/call")

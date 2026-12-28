@@ -714,3 +714,31 @@ async def test_muapi_billing_and_key_mutations_are_blocked_and_audited(
     assert audit.await_args.kwargs["status"] == "blocked"
     assert audit.await_args.kwargs["confirmed"] is True
     client.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_discovery_maps_remote_exception_group_to_safe_502(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.integrations import router
+
+    upstream_error = ExceptionGroup(
+        "remote MCP task failed",
+        [RuntimeError("provider response must not leak to the browser")],
+    )
+    monkeypatch.setattr(
+        router,
+        "discover_tools",
+        AsyncMock(side_effect=upstream_error),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.mcp_tools(
+            "connector-1",
+            {"user_id": "owner-1"},
+        )
+
+    assert exc.value.status_code == 502
+    assert "remote MCP server failed during tool discovery" in exc.value.detail
+    assert "provider response must not leak" not in exc.value.detail
