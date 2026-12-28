@@ -155,6 +155,10 @@ async def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: Database) -> dict
     """), {"id": job_id, "user_id": user["user_id"]})
     if int(getattr(result, 'rowcount', 0) or 0) != 1:
         raise HTTPException(status_code=409, detail="Job is not cancellable in its current state.")
+    await db.execute(text("""
+        UPDATE pamasmma_execution_approvals SET status='rejected',resolved_at=now()
+        WHERE job_id=:job_id AND user_id=:user_id AND status='pending'
+    """), {"job_id": job_id, "user_id": user["user_id"]})
     return {"status": "cancelled", "job_id": str(job_id)}
 
 
