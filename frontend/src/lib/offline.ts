@@ -173,7 +173,7 @@ async function removeOperation(id: string): Promise<void> {
 }
 
 export async function flushOfflineQueue(
-  apply: (operation: OfflineOperation) => Promise<PrimeSyncOperationResult>,
+  apply: (operation: Pick<OfflineOperation, "operation_id" | "kind" | "payload">) => Promise<PrimeSyncOperationResult>,
   currentUserId: string,
 ): Promise<{ applied: number; conflicts: number; remaining: number }> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -193,7 +193,7 @@ export async function flushOfflineQueue(
       kind: item.operation.kind,
       payload: item.operation.payload,
     });
-    if (result.status === "applied" || (result.duplicate && result.status === "applied")) {
+    if (result.status === "applied") {
       await removeOperation(item.record.id);
       applied += 1;
     } else if (result.status === "conflict") {
