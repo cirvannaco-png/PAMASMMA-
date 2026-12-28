@@ -167,6 +167,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_contact_identities",
         "pamasmma_conversations",
         "pamasmma_messages",
+        "pamasmma_sync_operations",
     }.issubset(tables)
 
 
@@ -365,6 +366,94 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         await session.execute(
             text("DELETE FROM pamasmma_contacts WHERE id=:id AND user_id=:user_id"),
             {"id": contact_id, "user_id": comms_user},
+        )
+        await session.commit()
+
+
+    # Offline sync replays idempotently and records stale task edits as conflicts.
+    from app.routers.sync import SyncOperationCreate, apply_sync_operation
+
+    sync_user = "durable-sync-" + uuid.uuid4().hex
+    contact_operation_id = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        contact_operation = SyncOperationCreate(
+            operation_id=contact_operation_id,
+            kind="contact_create",
+            payload={"display_name": "Offline-created contact", "notes": "Created on device"},
+        )
+        applied_contact = await apply_sync_operation(
+            contact_operation, {"user_id": sync_user}, session
+        )
+        assert applied_contact["status"] == "applied"
+        await session.commit()
+        duplicate_contact = await apply_sync_operation(
+            contact_operation, {"user_id": sync_user}, session
+        )
+        assert duplicate_contact["duplicate"] is True
+        assert duplicate_contact["status"] == "applied"
+        await session.execute(
+            text("DELETE FROM pamasmma_contacts WHERE user_id=:user_id"),
+            {"user_id": sync_user},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_sync_operations WHERE user_id=:user_id"),
+            {"user_id": sync_user},
+        )
+        await session.commit()
+
+    async with AsyncSessionLocal() as session:
+        sync_project = await create_project(
+            ProjectCreate(name="Offline sync conflict test"),
+            {"user_id": sync_user},
+            session,
+        )
+        sync_project_id = uuid.UUID(sync_project["project"]["id"])
+        sync_task = await create_task(
+            sync_project_id,
+            TaskCreate(title="Resolve offline version"),
+            {"user_id": sync_user},
+            session,
+        )
+        sync_task_id = uuid.UUID(sync_task["task"]["id"])
+        await session.commit()
+        original_version = await session.scalar(
+            text("SELECT updated_at FROM pamasmma_project_tasks WHERE id=:id"),
+            {"id": sync_task_id},
+        )
+        await session.commit()
+
+        accepted = await apply_sync_operation(
+            SyncOperationCreate(
+                operation_id=uuid.uuid4(),
+                kind="project_task_status",
+                payload={"task_id": str(sync_task_id), "status": "done",
+                         "base_updated_at": original_version.isoformat()},
+            ),
+            {"user_id": sync_user},
+            session,
+        )
+        assert accepted["status"] == "applied"
+        await session.commit()
+
+        stale = await apply_sync_operation(
+            SyncOperationCreate(
+                operation_id=uuid.uuid4(),
+                kind="project_task_status",
+                payload={"task_id": str(sync_task_id), "status": "todo",
+                         "base_updated_at": original_version.isoformat()},
+            ),
+            {"user_id": sync_user},
+            session,
+        )
+        assert stale["status"] == "conflict"
+        await session.commit()
+        await session.execute(
+            text("DELETE FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+            {"id": sync_project_id, "user_id": sync_user},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_sync_operations WHERE user_id=:user_id"),
+            {"user_id": sync_user},
         )
         await session.commit()
 
