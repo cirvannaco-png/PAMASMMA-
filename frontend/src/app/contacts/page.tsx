@@ -9,16 +9,18 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   contacts,
   communications,
+  offlineSync,
   type PrimeContact,
   type PrimeConversation,
   type PrimeCommunicationMessage,
 } from "@/lib/api";
+import { flushOfflineQueue, getQueuedOfflineOperations, queueOfflineOperation, readOfflineCache, saveOfflineCache } from "@/lib/offline";
 
 type View = "contacts" | "inbox";
 
 export default function ContactsPage() {
   const router = useRouter();
-  const { isAuthenticated, isRestoring } = useAuth();
+  const { isAuthenticated, isRestoring, userId } = useAuth();
   const [view, setView] = useState<View>("contacts");
   const [items, setItems] = useState<PrimeContact[]>([]);
   const [threads, setThreads] = useState<PrimeConversation[]>([]);
@@ -32,16 +34,55 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [online, setOnline] = useState(true);
 
   const loadContacts = useCallback(async () => {
-    const result = await contacts.list(query.trim() || undefined);
-    setItems(result.contacts);
-  }, [query]);
+    if (!navigator.onLine) {
+      const cached = await readOfflineCache<{ contacts: PrimeContact[] }>("contacts:all", userId ?? "");
+      const queued = await getQueuedOfflineOperations(userId ?? "");
+      const localContacts: PrimeContact[] = queued
+        .filter((operation) => operation.kind === "contact_create")
+        .map((operation) => {
+          const payload = operation.payload;
+          const now = new Date().toISOString();
+          return {
+            id: `local-${operation.operation_id}`,
+            display_name: String(payload.display_name ?? "Offline contact"),
+            email: typeof payload.email === "string" ? payload.email : null,
+            phone: typeof payload.phone === "string" ? payload.phone : null,
+            organization: typeof payload.organization === "string" ? payload.organization : null,
+            notes: typeof payload.notes === "string" ? payload.notes : "",
+            tags: [],
+            created_at: now,
+            updated_at: now,
+          };
+        });
+      const combined = [...(cached?.contacts ?? []).filter((contact) => !contact.id.startsWith("local-")), ...localContacts];
+      const all = combined.filter((contact, index) => combined.findIndex((item) => item.id === contact.id) === index);
+      setItems(query.trim() ? all.filter((contact) =>
+        [contact.display_name, contact.email, contact.phone, contact.organization]
+          .some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())),
+      ) : all);
+      return;
+    }
+    const result = await contacts.list();
+    setItems(query.trim() ? result.contacts.filter((contact) =>
+      [contact.display_name, contact.email, contact.phone, contact.organization]
+        .some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())),
+    ) : result.contacts);
+    await saveOfflineCache("contacts:all", result, userId ?? "");
+  }, [query, userId]);
 
   const loadInbox = useCallback(async () => {
+    if (!navigator.onLine) {
+      const cached = await readOfflineCache<{ conversations: PrimeConversation[] }>("communications:inbox", userId ?? "");
+      setThreads(cached?.conversations ?? []);
+      return;
+    }
     const result = await communications.inbox();
     setThreads(result.conversations);
-  }, []);
+    await saveOfflineCache("communications:inbox", result, userId ?? "");
+  }, [userId]);
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
@@ -50,26 +91,73 @@ export default function ContactsPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    queueMicrotask(() => {
-      Promise.all([loadContacts(), loadInbox()])
-        .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
-        .finally(() => { if (active) setLoading(false); });
-    });
-    return () => { active = false; };
-  }, [isAuthenticated, loadContacts, loadInbox]);
+    const onOffline = () => setOnline(false);
+    const onOnline = async () => {
+      try {
+        const result = await flushOfflineQueue(offlineSync.apply, userId ?? '');
+        await loadContacts();
+        if (result.applied > 0) toast.success(`Synced ${result.applied} offline change(s).`);
+        if (result.conflicts > 0) toast.error(`${result.conflicts} offline change(s) need conflict review.`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Offline changes could not sync.");
+      }
+    };
+    const handleOnline = () => {
+      setOnline(true);
+      void onOnline();
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", handleOnline);
+    if (navigator.onLine) void onOnline();
+    else queueMicrotask(onOffline);
+    Promise.all([
+      navigator.onLine ? Promise.resolve() : loadContacts(),
+      loadInbox(),
+    ])
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
+      .finally(() => { if (active) setLoading(false); });
+    return () => {
+      active = false;
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [isAuthenticated, userId, loadContacts, loadInbox]);
 
   async function createContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const result = await contacts.create({
+      const payload = {
         display_name: name.trim(),
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         organization: organization.trim() || undefined,
         notes: notes.trim(),
-      });
+      };
+      if (!navigator.onLine) {
+        const operationId = await queueOfflineOperation("contact_create", payload, userId ?? "");
+        const now = new Date().toISOString();
+        const localContact: PrimeContact = {
+          id: `local-${operationId}`,
+          display_name: payload.display_name,
+          email: payload.email ?? null,
+          phone: payload.phone ?? null,
+          organization: payload.organization ?? null,
+          notes: payload.notes,
+          tags: [],
+          created_at: now,
+          updated_at: now,
+        };
+        const nextItems = [...items.filter((item) => !item.id.startsWith("local-")), localContact]
+          .sort((a, b) => a.display_name.localeCompare(b.display_name));
+        setItems(nextItems);
+        await saveOfflineCache("contacts:all", { contacts: nextItems }, userId ?? "");
+        setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
+        toast.success("Saved securely on this device. It will sync when you reconnect.");
+        return;
+      }
+      const result = await contacts.create(payload);
       setItems((current) => [...current, result.contact].sort((a, b) => a.display_name.localeCompare(b.display_name)));
       setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
       toast.success("Contact saved.");
@@ -101,6 +189,7 @@ export default function ContactsPage() {
             <div>
               <p className="font-mono text-[9px] tracking-[.2em] text-[var(--pm-gold)]">PRIME / RELATIONSHIPS</p>
               <h1 className="text-2xl font-semibold">Contacts & communications</h1>
+              <p className="mt-1 text-[10px] text-[var(--pm-subtle)]">{online ? "Online · sync ready" : "Offline · encrypted changes queued locally"}</p>
             </div>
           </div>
           <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)]">← Command centre</Link>
