@@ -105,9 +105,9 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
             VALUES (:id,:user_id,:name,:email,:phone,:organization,:notes,CAST(:tags AS jsonb))
             RETURNING id,display_name,email,phone,organization,notes,tags,created_at,updated_at
         """), {"id": uuid.uuid4(), "user_id": user["user_id"],
-               "name": payload.display_name.strip(), "email": payload.email,
-               "phone": payload.phone, "organization": payload.organization,
-               "notes": payload.notes, "tags": json.dumps(payload.tags)})).mappings().one()
+               "name": contact_payload.display_name.strip(), "email": contact_payload.email,
+               "phone": contact_payload.phone, "organization": contact_payload.organization,
+               "notes": contact_payload.notes, "tags": json.dumps(payload.tags)})).mappings().one()
         result = {"contact": dict(contact)}
         await session.execute(text("""
             UPDATE pamasmma_sync_operations
@@ -119,10 +119,10 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
     task = (await session.execute(text("""
         SELECT id,project_id,title,status,priority,updated_at
         FROM pamasmma_project_tasks WHERE id=:task_id AND user_id=:user_id
-    """), {"task_id": payload.task_id, "user_id": user["user_id"]})).mappings().first()
+    """), {"task_id": task_payload.task_id, "user_id": user["user_id"]})).mappings().first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found for offline sync.")
-    if task["updated_at"] != payload.base_updated_at:
+    if task["updated_at"] != task_payload.base_updated_at:
         conflict = {"server": dict(task), "local": normalized}
         await session.execute(text("""
             UPDATE pamasmma_sync_operations
@@ -135,7 +135,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
         UPDATE pamasmma_project_tasks SET status=:status,updated_at=now()
         WHERE id=:task_id AND user_id=:user_id
         RETURNING id,project_id,title,status,priority,updated_at
-    """), {"status": payload.status, "task_id": payload.task_id, "user_id": user["user_id"]})).mappings().one()
+    """), {"status": task_payload.status, "task_id": payload.task_id, "user_id": user["user_id"]})).mappings().one()
     result = {"task": dict(updated)}
     await session.execute(text("""
         UPDATE pamasmma_sync_operations
