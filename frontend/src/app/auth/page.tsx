@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -18,6 +18,7 @@ export default function AuthPage() {
   const [firstAccessCode, setFirstAccessCode] = useState("");
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleCompleting, setGoogleCompleting] = useState(false);
+  const googleTicketStarted = useRef(false);
   const [loading, setLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<"waking" | "ready" | "failed">("waking");
   const [wakeAttempt, setWakeAttempt] = useState(0);
@@ -39,7 +40,8 @@ export default function AuthPage() {
       router.replace("/auth");
       return;
     }
-    if (!ticket) return;
+    if (!ticket || googleTicketStarted.current) return;
+    googleTicketStarted.current = true;
     setGoogleCompleting(true);
     void auth.googleComplete(ticket).then((session) => {
       setAuth(session.user_id, session);
