@@ -153,91 +153,84 @@ async def exchange_google_login_ticket(ticket: str) -> dict[str, Any]:
     session_id = await create_auth_session(user_id, {"method": "google", "role": "ordinary"})
     try:
         async with _db_engine().begin() as conn:
-            result = await conn.execute(
-                text("""
-                    INSERT INTO pamasmma_users (
-                        id, user_key, username, google_subject, google_email,
-                        account_type, successful_login_count, is_active,
-                        created_at, updated_at, last_login_at
-                    )
-                    VALUES (
-                        uuid_generate_v4(), :user_key, :email, :subject, :email,
-                        'ordinary', 1, true, now(), now(), now()
-                    )
-                    ON CONFLICT (google_subject) DO UPDATE
-                    SET successful_login_count =
-                            pamasmma_users.successful_login_count + 1,
-                        google_email = EXCLUDED.google_email,
-                        last_login_at = now(),
-                        updated_at = now()
-                    WHERE pamasmma_users.account_type = 'ordinary'
-                      AND pamasmma_users.is_active = true
-                      AND pamasmma_users.successful_login_count < :login_limit
-                    RETURNING user_key, successful_login_count
-                """),
-                {
-                    "user_key": user_id,
-                    "email": email,
-                    "subject": subject,
-                    "login_limit": ORDINARY_LOGIN_LIMIT,
-                },
-            )
-            row = result.mappings().first()
-            if row is None:
-                # A new identity is created only after the one-time enrollment
-                # gate; returning identities are handled by the same upsert.
-                exists = await conn.scalar(
-                    text("SELECT 1 FROM pamasmma_users WHERE google_subject=:subject"),
+            existing = (
+                await conn.execute(
+                    text("""
+                        SELECT user_key, account_type, successful_login_count, is_active
+                        FROM pamasmma_users
+                        WHERE google_subject=:subject
+                        FOR UPDATE
+                    """),
                     {"subject": subject},
                 )
-                if exists:
+            ).mappings().first()
+
+            if existing:
+                if (
+                    existing["account_type"] != "ordinary"
+                    or not existing["is_active"]
+                    or existing["successful_login_count"] >= ORDINARY_LOGIN_LIMIT
+                    or existing["user_key"] != user_id
+                ):
                     raise HTTPException(
                         403,
-                        "This account has used its two successful logins. Access is exhausted.",
+                        "This account is inactive, restricted, or has used its two successful logins.",
                     )
+                await conn.execute(
+                    text("""
+                        UPDATE pamasmma_users
+                        SET successful_login_count = successful_login_count + 1,
+                            google_email = :email,
+                            last_login_at = now(),
+                            updated_at = now()
+                        WHERE google_subject = :subject
+                    """),
+                    {"subject": subject, "email": email},
+                )
+            else:
                 if not gate_passed:
                     raise HTTPException(
                         403,
                         "First-time access requires the temporary enrollment code before Google Sign-In.",
                     )
-                # The conflict clause also handles simultaneous first-time
-                # attempts for the same Google subject without exceeding 2.
-                result = await conn.execute(
-                    text("""
-                        INSERT INTO pamasmma_users (
-                            id, user_key, username, google_subject, google_email,
-                            account_type, successful_login_count, is_active,
-                            created_at, updated_at, last_login_at
-                        )
-                        VALUES (
-                            uuid_generate_v4(), :user_key, :email, :subject, :email,
-                            'ordinary', 1, true, now(), now(), now()
-                        )
-                        ON CONFLICT (google_subject) DO UPDATE
-                        SET successful_login_count =
-                                pamasmma_users.successful_login_count + 1,
-                            last_login_at = now(),
-                            updated_at = now()
-                        WHERE pamasmma_users.account_type = 'ordinary'
-                          AND pamasmma_users.is_active = true
-                          AND pamasmma_users.successful_login_count < :login_limit
-                        RETURNING user_key, successful_login_count
-                    """),
-                    {
-                        "user_key": user_id,
-                        "email": email,
-                        "subject": subject,
-                        "login_limit": ORDINARY_LOGIN_LIMIT,
-                    },
-                )
-                row = result.mappings().first()
-                if row is None:
+                # A unique Google subject plus ON CONFLICT serializes simultaneous
+                # first-time attempts; the WHERE clause prevents count > 2.
+                inserted = (
+                    await conn.execute(
+                        text("""
+                            INSERT INTO pamasmma_users (
+                                id, user_key, username, google_subject, google_email,
+                                account_type, successful_login_count, is_active,
+                                created_at, updated_at, last_login_at
+                            )
+                            VALUES (
+                                uuid_generate_v4(), :user_key, :email, :subject, :email,
+                                'ordinary', 1, true, now(), now(), now()
+                            )
+                            ON CONFLICT (google_subject) DO UPDATE
+                            SET successful_login_count =
+                                    pamasmma_users.successful_login_count + 1,
+                                google_email = EXCLUDED.google_email,
+                                last_login_at = now(),
+                                updated_at = now()
+                            WHERE pamasmma_users.account_type = 'ordinary'
+                              AND pamasmma_users.is_active = true
+                              AND pamasmma_users.successful_login_count < :login_limit
+                            RETURNING user_key, successful_login_count
+                        """),
+                        {
+                            "user_key": user_id,
+                            "email": email,
+                            "subject": subject,
+                            "login_limit": ORDINARY_LOGIN_LIMIT,
+                        },
+                    )
+                ).mappings().first()
+                if inserted is None or inserted["user_key"] != user_id:
                     raise HTTPException(
                         403,
-                        "This account has used its two successful logins. Access is exhausted.",
+                        "This account has used its two successful logins or is already restricted.",
                     )
-            if row["user_key"] != user_id:
-                raise HTTPException(403, "Google identity is not linked to this account.")
     except Exception:
         await delete_session(session_id)
         raise
