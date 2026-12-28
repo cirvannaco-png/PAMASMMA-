@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { projects, type PrimeProject, type PrimeTask } from "@/lib/api";
+import { backgroundJobs, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeTask } from "@/lib/api";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
@@ -26,7 +26,7 @@ export default function ProjectsPage() {
   const [projectDraftDescription, setProjectDraftDescription] = useState("");
   const [projectDraftColor, setProjectDraftColor] = useState<PrimeProject["color"]>("gold");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false);\n  const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);\n  const [snapshotLoading, setSnapshotLoading] = useState(false);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -67,6 +67,36 @@ export default function ProjectsPage() {
       toast.error(error instanceof Error ? error.message : "Project creation failed.");
     } finally { setSaving(false); }
   }
+
+  async function generateProjectSnapshot() {
+    if (!selectedProject) return;
+    setSnapshotLoading(true);
+    try {
+      const result = await backgroundJobs.enqueue({
+        kind: "project_snapshot",
+        objective: `Generate a current progress and risk snapshot for project: ${selectedProject.name}`,
+        payload: { project_id: selectedProject.id },
+        priority: 30,
+        idempotency_key: `project-snapshot:${selectedProject.id}:${Date.now()}`,
+      });
+      setSnapshotJob(result.job);
+      toast.success("Project intelligence job queued.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not queue project snapshot.");
+    } finally {
+      setSnapshotLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!snapshotJob || ["completed", "failed", "cancelled"].includes(snapshotJob.status)) return;
+    const timer = window.setInterval(() => {
+      backgroundJobs.get(snapshotJob.id)
+        .then((result) => setSnapshotJob(result.job))
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [snapshotJob?.id, snapshotJob?.status]);
 
   async function createTask(event: FormEvent) {
     event.preventDefault();
