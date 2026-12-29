@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { persona, type PersonaProfile } from "@/lib/api";
 
 const emptyProfile: PersonaProfile = {
-  preferred_name: "", introduction: "", interests: [], goals: [],
+  preferred_name: "", identity_archetype: "self_described", introduction: "", interests: [], values: [], goals: [],
   working_style: "collaborative", communication_style: "balanced",
   response_detail: "balanced", humour: "subtle", boundaries: [], brands: [],
 };
@@ -93,6 +93,11 @@ export default function PersonaPage() {
           <label className="text-xs text-[var(--pm-muted)]">What should PAMASMMA call you?
             <input className="mt-2 w-full rounded-xl border p-3 text-sm" maxLength={100} value={profile.preferred_name} onChange={(e) => update("preferred_name", e.target.value)} placeholder="Your preferred name" />
           </label>
+          <label className="text-xs text-[var(--pm-muted)]">Which identity feels closest?
+            <select className="mt-2 w-full rounded-xl border p-3 text-sm" value={profile.identity_archetype} onChange={(e) => update("identity_archetype", e.target.value as PersonaProfile["identity_archetype"])}>
+              <option value="self_described">I’ll describe myself</option><option value="builder">Builder</option><option value="creator">Creator</option><option value="strategist">Strategist</option><option value="connector">Connector</option><option value="explorer">Explorer</option><option value="operator">Operator</option><option value="learner">Learner</option>
+            </select>
+          </label>
           <label className="text-xs text-[var(--pm-muted)]">How do you like to work?
             <select className="mt-2 w-full rounded-xl border p-3 text-sm" value={profile.working_style} onChange={(e) => update("working_style", e.target.value as PersonaProfile["working_style"])}>
               <option value="structured">Structured and methodical</option><option value="collaborative">Collaborative</option><option value="independent">Independent and focused</option><option value="exploratory">Exploratory and creative</option>
@@ -103,6 +108,9 @@ export default function PersonaPage() {
           </label>
           <label className="text-xs text-[var(--pm-muted)]">Interests (comma separated)
             <input className="mt-2 w-full rounded-xl border p-3 text-sm" value={profile.interests.join(", ")} onChange={(e) => update("interests", listValue(e.target.value))} placeholder="Design, technology, learning…" />
+          </label>
+          <label className="text-xs text-[var(--pm-muted)]">Personal values (comma separated)
+            <input className="mt-2 w-full rounded-xl border p-3 text-sm" value={profile.values.join(", ")} onChange={(e) => update("values", listValue(e.target.value))} placeholder="Integrity, curiosity, independence…" />
           </label>
           <label className="text-xs text-[var(--pm-muted)]">Goals (comma separated)
             <input className="mt-2 w-full rounded-xl border p-3 text-sm" value={profile.goals.join(", ")} onChange={(e) => update("goals", listValue(e.target.value))} placeholder="Build a company, learn…" />
