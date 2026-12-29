@@ -16,6 +16,8 @@ PAMASMMA does not force every remote MCP provider through one authentication met
 
 PAMASMMA prefers Streamable HTTP. If the MCP endpoint itself rejects that transport during session establishment, PAMASMMA can fall back to legacy HTTP+SSE. For a legacy SSE server, enter the exact SSE endpoint URL supplied by its provider (often a path such as `/sse`). OAuth authorization-server errors do not trigger transport fallback, and PAMASMMA never retries a tool invocation over a second transport.
 
+Buffer's authorization-code request must carry the scopes required by the tools. In PAMASMMA, set the OAuth scopes to the least-privilege set needed by the integration. The Buffer preset starts with `posts:read posts:write ideas:read ideas:write account:read assets:read assets:write offline_access`; it deliberately excludes engagement scopes, which Buffer does not make available to App Clients. Reduce this list if the connected workflow needs fewer permissions.
+
 ## Buffer registration recovery
 
 1. In Buffer, open Settings → API → App Clients and create a PAMASMMA client.
