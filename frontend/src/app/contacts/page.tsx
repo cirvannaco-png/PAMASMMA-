@@ -103,6 +103,12 @@ export default function ContactsPage() {
   }
 
   async function openThread(thread: PrimeConversation) {
+    if (selectedThread !== thread.id) {
+      setOutboundBody("");
+      setOutboundSubject("");
+      setConfirmOutbound(false);
+      setSendRequestId("");
+    }
     setSelectedThread(thread.id);
     try {
       const result = await communications.messages(thread.id);
@@ -150,8 +156,10 @@ export default function ContactsPage() {
       setMessages(messageResult.messages);
       toast.success("Message accepted by " + thread.provider + ".");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Message delivery could not be confirmed.");
-      // Keep the same request key after an error. The server blocks duplicate
+      const errorMessage = error instanceof Error ? error.message : "Message delivery could not be confirmed.";
+      toast.error(errorMessage);
+      if (errorMessage.toLowerCase().includes("provider rejected")) setSendRequestId("");
+      // Keep the same request key after uncertain errors. The server blocks duplicate
       // delivery if the provider outcome was uncertain.
       try {
         const result = await communications.messages(thread.id);
