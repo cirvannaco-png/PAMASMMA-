@@ -17,7 +17,8 @@ const destinations=[
  {href:"/media",label:"Media",symbol:"▧"},
  {href:"/web",label:"Web intelligence",symbol:"◎"},
  {href:"/integrations",label:"Integrations",symbol:"⌘"},
- {href:"/social",label:"Social growth",symbol:"↗"},\n {href:"/persona",label:"Your persona",symbol:"✧"},
+ {href:"/social",label:"Social growth",symbol:"↗"},
+ {href:"/persona",label:"Your persona",symbol:"✧"},
  {href:"/settings",label:"Settings",symbol:"⚙"},
 ];
 export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
