@@ -236,6 +236,7 @@ async def save_mcp_connector(
     enabled: bool,
     auth_mode: str = "bearer",
     custom_headers: dict[str, str] | None = None,
+    oauth_scopes: str | None = None,
 ) -> dict[str, Any]:
     validate_mcp_endpoint(endpoint)
     if auth_mode not in {"none", "bearer", "oauth", "custom_headers"}:
@@ -268,8 +269,8 @@ async def save_mcp_connector(
             text(
                 """
                 INSERT INTO pamasmma_mcp_connectors
-                (id,user_id,name,endpoint,bearer_token_enc,custom_headers_enc,enabled,auth_mode,auth_status)
-                VALUES (:id,:user_id,:name,:endpoint,:token,:custom_headers,:enabled,:auth_mode,:auth_status)
+                (id,user_id,name,endpoint,bearer_token_enc,custom_headers_enc,enabled,auth_mode,auth_status,oauth_scopes)
+                VALUES (:id,:user_id,:name,:endpoint,:token,:custom_headers,:enabled,:auth_mode,:auth_status,:oauth_scopes)
                 """
             ),
             {
@@ -285,6 +286,7 @@ async def save_mcp_connector(
                 "enabled": enabled,
                 "auth_mode": auth_mode,
                 "auth_status": auth_status,
+                "oauth_scopes": oauth_scopes,
             },
         )
         await session.commit()
@@ -296,6 +298,7 @@ async def save_mcp_connector(
         "enabled": enabled,
         "auth_mode": auth_mode,
         "auth_status": auth_status,
+        "oauth_scopes": oauth_scopes,
     }
 
 
@@ -306,7 +309,7 @@ async def list_mcp_connectors(user_id: str) -> list[dict[str, Any]]:
             text(
                 """
                 SELECT id::text AS id, name, endpoint, enabled, auth_mode, auth_status,
-                       created_at, updated_at
+                       oauth_scopes, created_at, updated_at
                 FROM pamasmma_mcp_connectors
                 WHERE user_id=:user_id
                 ORDER BY created_at DESC
