@@ -635,15 +635,20 @@ async def _client(
         headers["Authorization"] = (
             f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
         )
-    elif auth_mode == "custom_headers":
-        encrypted_headers = connector.get("custom_headers_enc")
-        if not encrypted_headers:
-            raise ValueError("Custom MCP authentication headers are missing; reconfigure this connector.")
+    encrypted_headers = connector.get("custom_headers_enc")
+    if encrypted_headers:
         try:
             stored_headers = json.loads(decrypt_secret(encrypted_headers))
-            headers.update(normalize_custom_mcp_headers(stored_headers))
+            headers.update(
+                normalize_custom_mcp_headers(
+                    stored_headers,
+                    block_authorization=auth_mode in {"bearer", "oauth"},
+                )
+            )
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ValueError("Stored custom MCP authentication headers are invalid; reconfigure this connector.") from exc
+    elif auth_mode == "custom_headers":
+        raise ValueError("Custom MCP authentication headers are missing; reconfigure this connector.")
 
     if transport_mode == "sse":
         # Legacy SSE uses a GET event stream plus POST message endpoint. Its
