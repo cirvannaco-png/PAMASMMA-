@@ -1,5 +1,6 @@
 """Contracts for Google Workspace and MCP integrations."""
 from enum import StrEnum
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
@@ -39,6 +40,7 @@ class McpConnectorCreate(BaseModel):
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
     oauth_issuer: str | None = Field(default=None, min_length=1, max_length=2000)
+    oauth_scopes: str | None = Field(default=None, max_length=2000)
     oauth_token_endpoint_auth_method: Literal[
         "none", "client_secret_post", "client_secret_basic"
     ] = "client_secret_post"
@@ -51,14 +53,28 @@ class McpConnectorCreate(BaseModel):
             or self.oauth_client_id
             or self.oauth_client_secret
             or self.oauth_issuer
+            or self.oauth_scopes
         ):
-            raise ValueError("Public MCP mode cannot include credentials.")
+            raise ValueError("Public MCP mode cannot include credentials or OAuth scopes.")
         if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer
+            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.oauth_scopes
         ):
-            raise ValueError("OAuth client credentials require auth_mode='oauth'.")
+            raise ValueError("OAuth client credentials and scopes require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
             raise ValueError("Bearer token and OAuth authentication cannot be combined.")
+        if self.oauth_scopes is not None:
+            scope_tokens = self.oauth_scopes.split()
+            if (
+                not scope_tokens
+                or len(scope_tokens) > 64
+                or len(scope_tokens) != len(set(scope_tokens))
+                or any(
+                    not re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,128}", token)
+                    for token in scope_tokens
+                )
+            ):
+                raise ValueError("OAuth scopes must be unique, valid space-separated scope tokens.")
+            self.oauth_scopes = " ".join(scope_tokens)
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
         if (
