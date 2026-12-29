@@ -935,6 +935,7 @@ export interface PrimeCommunicationMessage {
   body: string;
   attachments: unknown[];
   delivery_status: string;
+  metadata: Record<string, unknown>;
   sent_at: string | null;
   created_at: string;
 }
@@ -973,6 +974,11 @@ export const communications = {
     apiFetch<{ message: PrimeCommunicationMessage; status: "sent"; duplicate: boolean }>(
       "/communications/" + encodeURIComponent(conversationId) + "/send",
       { method: "POST", body: JSON.stringify(body) },
+    ),
+  reconcile: (conversationId: string, messageId: string) =>
+    apiFetch<{ message_id: string; status: string; reconciled: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(messageId) + "/reconcile",
+      { method: "POST", body: JSON.stringify({ confirm_not_delivered: true }) },
     ),
 };
 
