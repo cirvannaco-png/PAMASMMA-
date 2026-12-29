@@ -280,7 +280,7 @@ export default function IntegrationsPage() {
     setToolBusy((current) => ({ ...current, [busyKey]: true }));
     try {
       const data = await integrations.mcpReadResource(connectorId, uri);
-      setResourceResults((current) => ({ ...current, [key]: JSON.stringify(data.result, null, 2) }));
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);\n      setResourceResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP resource read failed.");
     } finally {
@@ -330,7 +330,7 @@ export default function IntegrationsPage() {
     setToolBusy((current) => ({ ...current, [busyKey]: true }));
     try {
       const data = await integrations.mcpGetPrompt(connectorId, promptName, args);
-      setPromptResults((current) => ({ ...current, [key]: JSON.stringify(data.result, null, 2) }));
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);\n      setPromptResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP prompt retrieval failed.");
     } finally {
@@ -414,7 +414,7 @@ export default function IntegrationsPage() {
 
         <section style={{ border: "1px solid #202040", borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16 }}>MCP application + AI connector fabric</h2>
-          <p style={{ color: "#77779A", fontSize: 13 }}>Connect remote MCP servers over Streamable HTTP or compatible legacy HTTP+SSE. PAMASMMA negotiates the transport and supports public, Bearer, OAuth and encrypted custom-header credentials. Review tool schemas and approve each invocation; external results remain untrusted.</p>
+          <p style={{ color: "#77779A", fontSize: 13 }}>Connect remote MCP servers over Streamable HTTP or compatible legacy HTTP+SSE. PAMASMMA negotiates the transport and supports public, Bearer, OAuth and encrypted custom-header credentials. Discover tools, resources and prompts. Review tool schemas and approve each invocation; external results remain untrusted.</p>
           <div id="mcp-connect-form" style={{ display: "grid", gap: 8 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
               <button type="button" onClick={applyBufferOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer OAuth preset</button>
@@ -576,8 +576,8 @@ export default function IntegrationsPage() {
                       <span style={{ marginLeft: 8, color: "#68688A", fontSize: 11 }}>Authorize this connector first.</span>
                     )}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
-                      <button type="button" disabled={Boolean(toolBusy[`resources:${connectorId}`])} onClick={() => void toggleMcpResources(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`resources:${connectorId}`] ? "Loading resources…" : Object.prototype.hasOwnProperty.call(resourceLists, connectorId) ? "Hide resources" : "Discover resources"}</button>
-                      <button type="button" disabled={Boolean(toolBusy[`prompts:${connectorId}`])} onClick={() => void toggleMcpPrompts(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`prompts:${connectorId}`] ? "Loading prompts…" : Object.prototype.hasOwnProperty.call(promptLists, connectorId) ? "Hide prompts" : "Discover prompts"}</button>
+                      <button type="button" disabled={Boolean(toolBusy[`resources:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))} onClick={() => void toggleMcpResources(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`resources:${connectorId}`] ? "Loading resources…" : Object.prototype.hasOwnProperty.call(resourceLists, connectorId) ? "Hide resources" : "Discover resources"}</button>
+                      <button type="button" disabled={Boolean(toolBusy[`prompts:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))} onClick={() => void toggleMcpPrompts(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`prompts:${connectorId}`] ? "Loading prompts…" : Object.prototype.hasOwnProperty.call(promptLists, connectorId) ? "Hide prompts" : "Discover prompts"}</button>
                     </div>
                     {Object.prototype.hasOwnProperty.call(resourceLists, connectorId) && (
                       <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
