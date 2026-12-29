@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import get_current_user
 from app.background.service import enqueue_job
 from app.database import get_db
+from app.security.crypto import encrypt_secret
 
 router = APIRouter(prefix="/jobs", tags=["Background Work"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -96,6 +97,8 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
     try:
         plan, elevated = validate_workflow(body.steps)
+        for step in plan:
+            step["arguments_enc"] = encrypt_secret(json.dumps(step.pop("arguments", {})))
         payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
         job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
             objective=body.objective, payload=payload)
