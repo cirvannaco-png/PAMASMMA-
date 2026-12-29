@@ -22,7 +22,7 @@ from app.events.handlers import (
 from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
-from app.knowledge.router import router as knowledge_router
+from app.knowledge.router import router as knowledge_router\nfrom app.persona.router import router as persona_router
 from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -162,7 +162,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(cognitive_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
-    app.include_router(knowledge_router, prefix="/api/v1")
+    app.include_router(knowledge_router, prefix="/api/v1")\n    app.include_router(persona_router, prefix="/api/v1")
     app.include_router(image_studio_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
