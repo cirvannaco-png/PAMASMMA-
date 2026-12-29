@@ -36,6 +36,11 @@ export default function ContactsPage() {
   const [loading, setLoading] = useState(true);
   const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name: string }>>([]);
   const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
+  const [outboundBody, setOutboundBody] = useState("");
+  const [outboundSubject, setOutboundSubject] = useState("");
+  const [confirmOutbound, setConfirmOutbound] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [sendRequestId, setSendRequestId] = useState("");
 
   const loadContacts = useCallback(async () => {
     const result = await contacts.list(query.trim() || undefined);
@@ -98,12 +103,71 @@ export default function ContactsPage() {
   }
 
   async function openThread(thread: PrimeConversation) {
+    if (selectedThread !== thread.id) {
+      setOutboundBody("");
+      setOutboundSubject("");
+      setConfirmOutbound(false);
+      setSendRequestId("");
+    }
     setSelectedThread(thread.id);
     try {
       const result = await communications.messages(thread.id);
       setMessages(result.messages);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load conversation.");
+    }
+  }
+
+  async function reconcileMessage(messageId: string) {
+    const thread = threads.find((item) => item.id === selectedThread);
+    if (!thread) return;
+    const confirmed = window.confirm("Have you checked the connected provider and confirmed this message was NOT delivered? PAMASMMA will only clear the uncertain state after your confirmation.");
+    if (!confirmed) return;
+    try {
+      await communications.reconcile(thread.id, messageId);
+      setSendRequestId("");
+      const [result] = await Promise.all([communications.messages(thread.id), loadInbox()]);
+      setMessages(result.messages);
+      toast.success("Uncertain send reconciled as not delivered. You may now create a new send request.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Message could not be reconciled.");
+    }
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const thread = threads.find((item) => item.id === selectedThread);
+    if (!thread || !outboundBody.trim() || !confirmOutbound) return;
+    const requestId = sendRequestId || crypto.randomUUID();
+    if (!sendRequestId) setSendRequestId(requestId);
+    setSendingMessage(true);
+    try {
+      await communications.send(thread.id, {
+        body: outboundBody.trim(),
+        subject: thread.provider === "gmail" ? outboundSubject.trim() || thread.title || "Message from PAMASMMA" : undefined,
+        confirm_send: true,
+        idempotency_key: requestId,
+      });
+      setOutboundBody("");
+      setOutboundSubject("");
+      setConfirmOutbound(false);
+      setSendRequestId("");
+      const [messageResult] = await Promise.all([communications.messages(thread.id), loadInbox()]);
+      setMessages(messageResult.messages);
+      toast.success("Message accepted by " + thread.provider + ".");
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Message delivery could not be confirmed.";
+      toast.error(errorMessage);
+      if (errorMessage.toLowerCase().includes("provider rejected")) setSendRequestId("");
+      // Keep the same request key after uncertain errors. The server blocks duplicate
+      // delivery if the provider outcome was uncertain.
+      try {
+        const result = await communications.messages(thread.id);
+        setMessages(result.messages);
+        await loadInbox();
+      } catch { /* keep the original delivery error visible */ }
+    } finally {
+      setSendingMessage(false);
     }
   }
 
@@ -199,6 +263,7 @@ export default function ContactsPage() {
                     <span className="truncate text-xs font-semibold">{thread.contact_name || thread.title || thread.provider}</span>
                     <span className="font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{thread.provider}</span>
                   </div>
+                  <p className="mt-1 truncate text-[9px] text-[var(--pm-subtle)]">{thread.provider === "gmail" ? (thread.contact_email || thread.sender_email || "Email recipient not linked") : thread.provider === "whatsapp" ? (thread.contact_phone || "WhatsApp recipient not linked") : ""}</p>
                   <p className="mt-2 truncate text-[11px] text-[var(--pm-muted)]">{thread.last_message || "No messages"}</p>
                   {thread.unread_count > 0 && <span className="mt-2 inline-flex rounded-full bg-[var(--pm-accent-soft)] px-2 py-1 text-[9px]">{thread.unread_count} unread</span>}
                 </button>
@@ -210,11 +275,28 @@ export default function ContactsPage() {
                 <div className="space-y-3">
                   {messages.map((message) => <div key={message.id} className={`max-w-[88%] rounded-2xl border p-3 text-xs leading-5 ${message.direction === "outbound" ? "ml-auto border-[var(--pm-accent)]/20 bg-[var(--pm-accent-soft)]" : "border-white/10 bg-black/10"}`}>
                     <p>{message.body}</p>
-                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}</p>
+                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}{typeof message.metadata?.delivery_state === "string" ? " · " + message.metadata.delivery_state : ""}</p>
+                    {message.direction === "outbound" && message.delivery_status === "queued" && ["sending", "outcome_unknown"].includes(String(message.metadata?.delivery_state || "")) && selectedThread && <button type="button" onClick={() => void reconcileMessage(message.id)} className="mt-2 rounded-lg border border-amber-500/30 px-2 py-1 text-[9px] text-amber-300">I checked provider: not delivered</button>}
                   </div>)}
                 </div>
               )}
-              <p className="mt-5 border-t border-white/[.07] pt-4 text-[10px] leading-5 text-[var(--pm-subtle)]">Message delivery will be enabled only through a verified provider adapter with the correct account permissions and platform policy checks.</p>
+              {(() => {
+                const activeThread = threads.find((thread) => thread.id === selectedThread);
+                if (!activeThread) return null;
+                if (!["gmail", "whatsapp"].includes(activeThread.provider)) {
+                  return <p className="mt-5 border-t border-white/[.07] pt-4 text-[10px] leading-5 text-[var(--pm-subtle)]">Outbound delivery is not enabled for {activeThread.provider}. You can inspect history, but no message will be sent.</p>;
+                }
+                return (
+                  <form onSubmit={sendMessage} className="mt-5 space-y-3 border-t border-white/[.07] pt-4">
+                    <p className="text-[10px] text-[var(--pm-muted)]">Recipient: <span className="font-medium text-[var(--pm-text)]">{activeThread.provider === "gmail" ? (activeThread.contact_email || activeThread.sender_email || "not linked") : (activeThread.contact_phone || "not linked")}</span></p>
+                    {activeThread.provider === "gmail" && <input value={outboundSubject} onChange={(event) => setOutboundSubject(event.target.value)} maxLength={998} placeholder={"Subject · " + (activeThread.title || "New message")} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs" />}
+                    <textarea value={outboundBody} onChange={(event) => setOutboundBody(event.target.value)} required maxLength={activeThread.provider === "whatsapp" ? 4096 : 10000} rows={4} placeholder={activeThread.provider === "whatsapp" ? "Write a WhatsApp message…" : "Write an email…"} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs leading-5" />
+                    <label className="flex items-start gap-2 text-[10px] leading-5 text-[var(--pm-muted)]"><input type="checkbox" checked={confirmOutbound} onChange={(event) => setConfirmOutbound(event.target.checked)} className="mt-1" /><span>I confirm that PAMASMMA should send this message to the external recipient shown by this conversation. This action cannot be recalled.</span></label>
+                    <button type="submit" disabled={sendingMessage || !confirmOutbound || !outboundBody.trim() || (activeThread.provider === "gmail" && !(outboundSubject.trim() || activeThread.title?.trim()))} className="rounded-xl bg-[var(--pm-accent-strong)] px-4 py-3 text-xs font-semibold text-[#15201b] disabled:opacity-40">{sendingMessage ? "Sending…" : "Confirm & send via " + activeThread.provider}</button>
+                    <p className="text-[9px] leading-4 text-[var(--pm-subtle)]">Delivery is recorded only after provider acceptance. If a network failure leaves the result uncertain, PAMASMMA will block automatic resend to prevent duplicate messages.</p>
+                  </form>
+                );
+              })()}
             </section>
           </div>
         )}

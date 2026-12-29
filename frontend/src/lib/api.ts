@@ -612,7 +612,7 @@ export const integrations = {
       "/integrations/mcp/catalog/" + encodeURIComponent(connectionId),
     ),
   gmailMessages: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/messages${q ? `?q=${encodeURIComponent(q)}` : ""}`),
-  gmailSend: (accountId: string, body: { to: string[]; subject: string; body: string; cc?: string[]; bcc?: string[] }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/send`, { method: "POST", body: JSON.stringify(body) }),
+  gmailSend: (accountId: string, body: { to: string[]; subject: string; body: string; cc?: string[]; bcc?: string[]; confirm_send: true }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/send`, { method: "POST", body: JSON.stringify(body) }),
   driveFiles: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/files${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   driveUpload: (accountId: string, body: { name: string; mime_type: string; content_base64: string; parent_id?: string }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/upload`, { method: "POST", body: JSON.stringify(body) }),
   mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "none" | "bearer" | "oauth"; bearer_token?: string; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
@@ -923,6 +923,9 @@ export interface PrimeConversation {
   last_message_at: string | null;
   contact_id: string | null;
   contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  sender_email: string | null;
   last_message: string | null;
   last_direction: "inbound" | "outbound" | null;
   delivery_status: string | null;
@@ -935,6 +938,7 @@ export interface PrimeCommunicationMessage {
   body: string;
   attachments: unknown[];
   delivery_status: string;
+  metadata: Record<string, unknown>;
   sent_at: string | null;
   created_at: string;
 }
@@ -968,6 +972,16 @@ export const communications = {
     apiFetch<{ draft: PrimeCommunicationMessage; sent: false; notice: string }>(
       "/communications/" + encodeURIComponent(conversationId) + "/drafts",
       { method: "POST", body: JSON.stringify({ body, message_type }) },
+    ),
+  send: (conversationId: string, body: { body: string; subject?: string; confirm_send: true; idempotency_key: string }) =>
+    apiFetch<{ message: PrimeCommunicationMessage; status: "sent"; duplicate: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/send",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  reconcile: (conversationId: string, messageId: string) =>
+    apiFetch<{ message_id: string; status: string; reconciled: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(messageId) + "/reconcile",
+      { method: "POST", body: JSON.stringify({ confirm_not_delivered: true }) },
     ),
 };
 
