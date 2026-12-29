@@ -12,12 +12,20 @@ class CloudflareAiProvider:
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         settings = get_settings()
-        if not settings.cloudflare_ai_account_id or not settings.cloudflare_ai_api_token:
+        self.worker_url = settings.browser_worker_url.rstrip("/") if settings.browser_worker_url else None
+        self.worker_token = (
+            settings.browser_worker_token.get_secret_value()
+            if settings.browser_worker_token else None
+        )
+        self.account_id = settings.cloudflare_ai_account_id.strip() if settings.cloudflare_ai_account_id else None
+        self.api_token = (
+            settings.cloudflare_ai_api_token.get_secret_value()
+            if settings.cloudflare_ai_api_token else None
+        )
+        if not (self.worker_url and self.worker_token) and not (self.account_id and self.api_token):
             raise RuntimeError(
-                "CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN are required."
+                "Configure the authenticated Cloudflare inference worker or the direct Workers AI account/token pair."
             )
-        self.account_id = settings.cloudflare_ai_account_id.strip()
-        self.api_token = settings.cloudflare_ai_api_token.get_secret_value()
         self.model = settings.cloudflare_ai_model.strip()
         if not self.account_id or not self.model:
             raise RuntimeError("Cloudflare Workers AI account ID and model must be non-empty.")
@@ -44,6 +52,8 @@ class CloudflareAiProvider:
         return "\n\n".join(sections)
 
     def _url(self) -> str:
+        if self.worker_url and self.worker_token:
+            return self.worker_url + "/v1/infer"
         model_path = quote(self.model, safe="@/")
         return (
             "https://api.cloudflare.com/client/v4/accounts/"
@@ -51,11 +61,27 @@ class CloudflareAiProvider:
         )
 
     async def generate(self, system_prompt: str, messages: list[dict], max_tokens: int) -> str:
-        payload = {
-            "prompt": self._prompt(system_prompt, messages),
-            "max_tokens": max(1, min(max_tokens, 4096)),
+        use_worker = bool(self.worker_url and self.worker_token)
+        prompt_messages = [
+            {"role": "system", "content": system_prompt.strip()},
+            *[
+                {"role": message.get("role"), "content": message.get("content")}
+                for message in messages
+                if message.get("role") in {"user", "assistant"}
+                and isinstance(message.get("content"), str)
+                and message.get("content", "").strip()
+            ],
+        ]
+        if not any(item["role"] == "user" for item in prompt_messages):
+            raise ValueError("Cloudflare Workers AI requires at least one non-empty user message.")
+        payload = (
+            {"model": self.model, "messages": prompt_messages, "max_tokens": max(1, min(max_tokens, 4096))}
+            if use_worker
+            else {"prompt": self._prompt(system_prompt, messages), "max_tokens": max(1, min(max_tokens, 4096))}
+        )
+        headers = {
+            "Authorization": f"Bearer {self.worker_token if use_worker else self.api_token}"
         }
-        headers = {"Authorization": f"Bearer {self.api_token}"}
         if self._client is not None:
             response = await self._client.post(
                 self._url(), headers=headers, json=payload, timeout=self.timeout
@@ -70,6 +96,11 @@ class CloudflareAiProvider:
 
         if not isinstance(data, dict) or data.get("success") is False:
             raise RuntimeError("Cloudflare Workers AI returned an unsuccessful response.")
+        if use_worker:
+            generated = data.get("response")
+            if not isinstance(generated, str) or not generated.strip():
+                raise RuntimeError("Cloudflare AI Gateway returned an empty text response.")
+            return generated.strip()
         result = data.get("result")
         if not isinstance(result, dict):
             raise RuntimeError("Cloudflare Workers AI returned an invalid response.")
