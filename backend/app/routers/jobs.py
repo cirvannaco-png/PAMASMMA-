@@ -137,7 +137,7 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         approval = None
         if elevated:
             action_summary = (body.objective + " | " + "; ".join(
-                f"{step['action_class']} {step['connector_id']}:{step['tool_name']}"
+                f"{step['action_class']} {'PAMASMMA' if str(step['tool_name']).startswith('pamasmma.') else step['connector_id']}:{step['tool_name']}"
                 for step in plan
                 if step["action_class"] in {"external_write", "destructive", "financial"}
             ))[:1000]
