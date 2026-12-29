@@ -42,6 +42,22 @@ async def test_live_public_mcp_provider_initializes_and_lists_tools(provider, en
         async with _connected_mcp_client(connector, "github-actions-mcp-smoke") as client:
             result = await client.list_tools()
             assert result.tools, f"{provider} returned no tools"
+
+            # Resources and prompts are optional MCP capabilities. Exercise
+            # both protocol methods; an explicit JSON-RPC method-not-found is
+            # an acceptable declaration that this provider does not implement
+            # the optional capability.
+            for capability_method in (client.list_resources, client.list_prompts):
+                try:
+                    capability_result = await capability_method()
+                    assert capability_result is not None
+                except Exception as exc:
+                    diagnostic = str(exc).lower()
+                    assert any(
+                        marker in diagnostic
+                        for marker in ("method not found", "unknown method", "not supported", "-32601")
+                    ), f"{provider} returned an unexpected capability error: {type(exc).__name__}"
+
             return [tool.name for tool in result.tools]
 
     names = await asyncio.wait_for(inspect(), timeout=75)
