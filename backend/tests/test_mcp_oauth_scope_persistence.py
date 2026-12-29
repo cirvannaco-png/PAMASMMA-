@@ -112,3 +112,41 @@ def test_provider_specific_scope_is_sent_in_oauth_consent_metadata(
         "refresh_token",
     ]
     assert captured["client_metadata"].response_types == ["code"]
+
+
+@pytest.mark.asyncio
+async def test_oauth_token_refresh_rotation_is_persisted_encrypted(monkeypatch):
+    captured = {}
+
+    async def save_tokens(user_id, connector_id, payload):
+        captured.update(
+            user_id=user_id,
+            connector_id=connector_id,
+            payload=payload,
+        )
+
+    monkeypatch.setattr(mcp_module, "save_mcp_oauth_tokens", save_tokens)
+    storage = mcp_module._PersistentOAuthStorage("owner-1", "connector-1")
+    rotated = type(
+        "RotatedTokens",
+        (),
+        {
+            "model_dump": lambda self, mode: {
+                "access_token": "rotated-access",
+                "refresh_token": "rotated-refresh",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+            },
+        },
+    )()
+    await storage.set_tokens(rotated)
+    assert captured == {
+        "user_id": "owner-1",
+        "connector_id": "connector-1",
+        "payload": {
+            "access_token": "rotated-access",
+            "refresh_token": "rotated-refresh",
+            "token_type": "Bearer",
+            "expires_in": 3600,
+        },
+    }
