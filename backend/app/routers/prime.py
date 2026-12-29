@@ -440,7 +440,7 @@ async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
                     CAST(:metadata AS jsonb))
             ON CONFLICT (user_id,provider,external_message_id) DO NOTHING
             RETURNING id
-        """), {"id": uuid.uuid4(), "user_id": user["user_id"],
+        """), {"id": uuid.uuid4(), "user_id": user["user_id"], "contact_id": contact_id,
                "thread_id": message.get("threadId"), "message_id": message_id,
                "direction": direction, "subject": subject, "body": body_text[:30000],
                "internal_date": message.get("internalDate") or 0,
