@@ -35,10 +35,9 @@ def test_workflow_rejects_duplicate_dependencies() -> None:
         validate_workflow(steps)
 
 
-def test_internal_only_workflow_does_not_require_external_approval() -> None:
+def test_unregistered_internal_write_is_rejected() -> None:
     steps = [
-        WorkflowStep(key="read", agent="researcher", description="Read", connector_id="c1", tool_name="read"),
-        WorkflowStep(key="write", agent="analyst", description="Save", depends_on=["read"], action_class="internal_write", connector_id="c1", tool_name="save"),
+        WorkflowStep(key="write", agent="analyst", description="Save", action_class="internal_write", connector_id="c1", tool_name="save"),
     ]
-    _, elevated = validate_workflow(steps)
-    assert elevated is False
+    with pytest.raises(ValueError, match="Native internal tool"):
+        validate_workflow(steps)
