@@ -2,7 +2,7 @@ name: PAMASMMA CI
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-execution-communications-foundation]
   pull_request:
     branches: [main]
 
