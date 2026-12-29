@@ -35,3 +35,16 @@ def test_persona_limits_brand_count() -> None:
         PersonaProfile.model_validate({
             "brands": [{"name": f"Brand {i}"} for i in range(11)]
         })
+
+
+@pytest.mark.anyio
+async def test_persona_memory_profiles_are_owner_scoped(monkeypatch) -> None:
+    from app.persona import router as persona_router
+
+    monkeypatch.setattr(persona_router, "_memory_profiles", {})
+    await persona_router.save_persona(
+        PersonaProfile(preferred_name="Ari"),
+        {"user_id": "owner-a"},
+    )
+    assert (await persona_router.load_persona_profile("owner-a"))["preferred_name"] == "Ari"
+    assert (await persona_router.load_persona_profile("owner-b"))["preferred_name"] == ""
