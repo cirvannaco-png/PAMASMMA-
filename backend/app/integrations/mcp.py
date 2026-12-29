@@ -819,6 +819,85 @@ async def discover_tools(
         raise
 
 
+async def _authorized_connector_for_discovery(
+    user_id: str,
+    connector_id: str,
+) -> dict[str, Any]:
+    connector = await get_mcp_connector(user_id, connector_id)
+    if not connector:
+        raise ValueError("MCP connector not found or disabled.")
+    if (
+        connector.get("auth_mode") == "oauth"
+        and not connector.get("oauth_tokens_enc")
+    ):
+        raise PermissionError("Authorize this MCP connector before discovering capabilities.")
+    return connector
+
+
+async def discover_resources(
+    user_id: str,
+    connector_id: str,
+) -> list[dict[str, Any]]:
+    """List MCP resources through the negotiated transport with owner authorization."""
+    connector = await _authorized_connector_for_discovery(user_id, connector_id)
+    async with _connected_mcp_client(connector, user_id) as mcp:
+        result = await mcp.list_resources()
+        return [
+            item.model_dump(mode="json") if hasattr(item, "model_dump")
+            else dict(item)
+            for item in result.resources
+        ]
+
+
+async def read_resource(
+    user_id: str,
+    connector_id: str,
+    uri: str,
+) -> dict[str, Any]:
+    """Read one explicitly selected MCP resource; never execute resource writes."""
+    if not uri or len(uri) > 4000:
+        raise ValueError("A valid MCP resource URI is required.")
+    connector = await _authorized_connector_for_discovery(user_id, connector_id)
+    async with _connected_mcp_client(connector, user_id) as mcp:
+        result = await mcp.read_resource(uri)
+        return result.model_dump(mode="json")
+
+
+async def discover_prompts(
+    user_id: str,
+    connector_id: str,
+) -> list[dict[str, Any]]:
+    """List MCP prompts through the negotiated transport with owner authorization."""
+    connector = await _authorized_connector_for_discovery(user_id, connector_id)
+    async with _connected_mcp_client(connector, user_id) as mcp:
+        result = await mcp.list_prompts()
+        return [
+            item.model_dump(mode="json") if hasattr(item, "model_dump")
+            else dict(item)
+            for item in result.prompts
+        ]
+
+
+async def get_prompt(
+    user_id: str,
+    connector_id: str,
+    name: str,
+    arguments: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Render an explicitly selected MCP prompt with bounded arguments."""
+    if not name or len(name) > 255:
+        raise ValueError("A valid MCP prompt name is required.")
+    if arguments is not None and (
+        len(arguments) > 64
+        or any(len(str(key)) > 255 or len(str(value)) > 4000 for key, value in arguments.items())
+    ):
+        raise ValueError("MCP prompt arguments exceed the supported limits.")
+    connector = await _authorized_connector_for_discovery(user_id, connector_id)
+    async with _connected_mcp_client(connector, user_id) as mcp:
+        result = await mcp.get_prompt(name, arguments or {})
+        return result.model_dump(mode="json")
+
+
 async def call_tool(
     user_id: str,
     connector_id: str,
