@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
-import { prime } from "@/lib/api";
+import { integrations, prime } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 
 type Contact = { id: string; display_name: string; email?: string | null; phone?: string | null; organisation?: string | null };
@@ -16,6 +16,8 @@ export default function CommunicationsPage() {
   const { isAuthenticated, isRestoring } = useAuth();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [messages, setMessages] = useState<InboxMessage[]>([]);
+  const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name?: string | null }>>([]);
+  const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -24,9 +26,10 @@ export default function CommunicationsPage() {
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [contactResult, inboxResult] = await Promise.all([prime.contacts(), prime.inbox()]);
+    const [contactResult, inboxResult, integrationResult] = await Promise.all([prime.contacts(), prime.inbox(), integrations.list()]);
     setContacts(contactResult.contacts as Contact[]);
     setMessages(inboxResult.messages as InboxMessage[]);
+    setGoogleAccounts(integrationResult.integrations.filter((item) => item.provider === "google" && item.status === "active").map((item) => ({ id: String(item.id), display_name: item.display_name ? String(item.display_name) : null })));
   }, []);
 
   useEffect(() => {
@@ -40,6 +43,17 @@ export default function CommunicationsPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [isAuthenticated, refresh]);
+
+  async function syncGmail(accountId: string) {
+    setSyncingAccount(accountId);
+    try {
+      const result = await prime.syncGmail(accountId);
+      await refresh();
+      toast.success("Gmail sync: " + result.inserted + " new messages from " + result.fetched + " fetched.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gmail sync failed.");
+    } finally { setSyncingAccount(null); }
+  }
 
   async function addContact(event: FormEvent) {
     event.preventDefault();
@@ -80,7 +94,8 @@ export default function CommunicationsPage() {
             </div>
           </section>
           <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
-            <div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold">Unified inbox</h2><p className="mt-1 text-[10px] text-[#91899D]">Normalised messages from connected providers</p></div><span className="font-mono text-[10px] text-[#91899D]">{messages.length} ITEMS</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold">Unified inbox</h2><p className="mt-1 text-[10px] text-[#91899D]">Normalised messages from connected providers</p></div><span className="font-mono text-[10px] text-[#91899D]">{messages.length} ITEMS</span></div>
+            {googleAccounts.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{googleAccounts.map((account) => <button key={account.id} type="button" disabled={syncingAccount === account.id} onClick={() => void syncGmail(account.id)} className="rounded-lg border border-[#D8B76A]/25 px-3 py-2 text-[10px] text-[#D8B76A] disabled:opacity-50">{syncingAccount === account.id ? "Syncing Gmail…" : "Sync Gmail · " + (account.display_name || "Google account")}</button>)}</div>}
             <div className="mt-4 space-y-2">
               {loading ? <p className="py-5 text-xs text-[#91899D]">Loading inbox…</p> : messages.length === 0 ? <div className="rounded-xl border border-dashed border-white/10 p-6"><p className="text-sm font-medium">Your inbox is empty.</p><p className="mt-2 text-xs leading-5 text-[#91899D]">The shared message schema and authenticated ingestion boundary are ready. Provider-specific OAuth, polling/webhooks and send/reply adapters still need to be connected before messages arrive automatically.</p></div> : messages.map((message) => <article key={message.id} className="rounded-xl border border-white/[.07] bg-[#0D0C13] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="rounded-md border border-[#D8B76A]/20 px-2 py-1 font-mono text-[9px] uppercase text-[#D8B76A]">{message.provider}</span><span className="text-xs font-medium">{message.contact_name || "Unknown contact"}</span></div><span className="text-[9px] text-[#91899D]">{new Date(message.received_at).toLocaleString()}</span></div>{message.subject && <h3 className="mt-3 text-sm font-semibold">{message.subject}</h3>}<p className="mt-2 whitespace-pre-wrap break-words text-xs leading-6 text-[#B8B1C0]">{message.body}</p><p className="mt-3 text-[9px] uppercase tracking-wider text-[#91899D]">{message.direction} · {message.status}</p></article>)}
             </div>
