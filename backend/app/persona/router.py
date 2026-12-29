@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 from typing import Annotated, Literal
-from fastapi import APIRouter, Depends, HTTPException
+
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
