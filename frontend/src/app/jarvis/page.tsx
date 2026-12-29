@@ -39,6 +39,7 @@ export default function JarvisPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring, logout } = useAuth();
   const [conversations, setConversations] = useState<JarvisConversation[]>([]);
+  const [conversationSearch, setConversationSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<JarvisMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -124,7 +125,7 @@ export default function JarvisPage() {
         const result = await jarvis.listConversations();
         if (active) setConversations(result.conversations);
       } catch (error) {
-        if (active) toast.error(error instanceof Error ? error.message : "Could not load JARVIS conversations.");
+        if (active) toast.error(error instanceof Error ? error.message : "Could not load PAMASMMA conversations.");
       } finally {
         if (active) setLoading(false);
       }
@@ -147,6 +148,7 @@ export default function JarvisPage() {
   }, []);
 
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
+  const filteredConversations = conversations.filter((item) => item.title.toLowerCase().includes(conversationSearch.trim().toLowerCase()));
 
   const openConversation = async (conversationId: string) => {
     if (sending) return;
@@ -216,7 +218,7 @@ export default function JarvisPage() {
       }
       setVoiceStatus("Listening");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "JARVIS could not process the voice request.");
+      toast.error(error instanceof Error ? error.message : "PAMASMMA could not process the voice request.");
       if (channel.readyState === "open") {
         channel.send(JSON.stringify({
           type: "session.commentary.append",
@@ -366,10 +368,10 @@ export default function JarvisPage() {
       voiceSessionIdRef.current = liveSession.session_id;
       voiceConversationIdRef.current = conversationId;
       await peer.setRemoteDescription({ type: "answer", sdp: liveSession.sdp });
-      setVoiceStatus("Connecting to JARVIS voice…");
+      setVoiceStatus("Connecting to PAMASMMA voice…");
     } catch (error) {
       cleanupVoice();
-      toast.error(error instanceof Error ? error.message : "Could not start JARVIS voice.");
+      toast.error(error instanceof Error ? error.message : "Could not start PAMASMMA voice.");
     } finally {
       setVoiceStarting(false);
     }
@@ -429,7 +431,7 @@ export default function JarvisPage() {
         ),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "JARVIS could not complete the turn.";
+      const message = error instanceof Error ? error.message : "PAMASMMA could not complete the turn.";
       setDraft(content);
       setSendError(message);
       toast.error(message);
@@ -465,14 +467,14 @@ export default function JarvisPage() {
           <Link href="/jarvis" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/[.10] px-3 py-3 text-xs font-semibold text-[#D9CCFF]"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/15 text-base">✳</span> Prime Command Centre <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D8B76A]" /></Link>
           <Link href="/projects" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">▦</span> Projects & Workspaces</Link>
           <Link href="/memory" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8B76A]/10 text-[#E8D19B]">⌘</span> Memory & Knowledge</Link>
-          <Link href="/web" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/10 text-[#C4B5FD]">◎</span> Web Intelligence</Link>
           <Link href="/integrations" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8B76A]/10 text-[#E8D19B]">⌘</span> Integrations & MCP</Link>
           <Link href="/image-studio" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#A78BFA]/10 text-[#C4B5FD]">✧</span> Image Studio</Link>
           <Link href="/social" onClick={() => setMobileNavOpen(false)} className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">↗</span> Social workspace</Link>
           <Link href="/settings" onClick={() => setMobileNavOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs text-[#B5ADBF] transition hover:bg-white/[.05] hover:text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[.05]">⚙</span> Settings & Governance</Link>
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4"><div className="mb-3 flex items-center justify-between px-1"><p className="font-mono text-[8px] tracking-[.22em] text-[#82798D]">RECENT CONVERSATIONS</p><span className="font-mono text-[8px] text-[#655D70]">{conversations.length}</span></div>
-          {loading && conversations.length === 0 ? <p className="px-2 py-3 text-xs text-[#81798C]">Loading history…</p> : conversations.length === 0 ? <p className="px-2 py-3 text-xs leading-5 text-[#81798C]">Your conversations will appear here.</p> : conversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => { void openConversation(conversation.id); setMobileNavOpen(false); }} disabled={sending || voiceConnected || voiceStarting} aria-current={selectedId === conversation.id ? "page" : undefined} title={conversation.title} className={`mb-1 w-full rounded-lg border px-3 py-3 text-left text-xs transition disabled:opacity-50 ${selectedId === conversation.id ? "border-[#D8B76A]/25 bg-[#D8B76A]/[.08] text-[#E8D19B]" : "border-transparent text-[#AAA2B5] hover:border-white/[.06] hover:bg-white/[.035]"}`}><span className="block truncate">{conversation.title}</span><span className="mt-1 block font-mono text-[8px] text-[#655D70]">{conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleDateString() : "NEW"}</span></button>)}
+          <input type="search" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Search conversations…" aria-label="Search previous conversations" className="mb-3 w-full rounded-lg border border-white/[.08] bg-black/20 px-3 py-2.5 text-xs text-[#F5F0E8] outline-none placeholder:text-[#71697D] focus:border-[#D8B76A]/40" />
+          {loading && conversations.length === 0 ? <p className="px-2 py-3 text-xs text-[#81798C]">Loading history…</p> : filteredConversations.length === 0 ? <p className="px-2 py-3 text-xs leading-5 text-[#81798C]">{conversationSearch.trim() ? "No conversations match your search." : "Your conversations will appear here."}</p> : filteredConversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => { void openConversation(conversation.id); setMobileNavOpen(false); }} disabled={sending || voiceConnected || voiceStarting} aria-current={selectedId === conversation.id ? "page" : undefined} title={conversation.title} className={`mb-1 w-full rounded-lg border px-3 py-3 text-left text-xs transition disabled:opacity-50 ${selectedId === conversation.id ? "border-[#D8B76A]/25 bg-[#D8B76A]/[.08] text-[#E8D19B]" : "border-transparent text-[#AAA2B5] hover:border-white/[.06] hover:bg-white/[.035]"}`}><span className="block truncate">{conversation.title}</span><span className="mt-1 block font-mono text-[8px] text-[#655D70]">{conversation.last_message_at ? new Date(conversation.last_message_at).toLocaleDateString() : "NEW"}</span></button>)}
         </div>
         <div className="border-t border-white/[.07] p-4"><div className="mb-3 flex items-center gap-2 rounded-lg bg-[#75D7B0]/[.06] px-3 py-2 font-mono text-[8px] tracking-[.12em] text-[#75D7B0]"><span className="h-1.5 w-1.5 rounded-full bg-[#75D7B0]" /> FOUNDER SESSION AUTHENTICATED</div><button type="button" onClick={() => void logout()} className="w-full rounded-lg px-3 py-2 text-left font-mono text-[9px] tracking-widest text-[#81798C] transition hover:bg-white/[.04] hover:text-[#F5F0E8]">LOG OUT ↗</button></div>
       </aside>
@@ -509,9 +511,9 @@ export default function JarvisPage() {
             <LayerRow name="Memory retrieval" state={cognition?.memory_count ? "active" : "idle"} active={!!cognition?.memory_count} detail={cognition ? `${cognition.memory_count ?? 0} memories used in last turn` : "Scoped memory is retrieved when relevant"} />
             <div className="mb-2 mt-5 font-mono text-[8px] tracking-[.18em] text-[#81798C]">CONNECTED CAPABILITIES</div>
             <LayerRow name="Web research" state={cognition?.evidence_status === "requires_external_evidence" ? "not used" : cognition ? "trace" : "awaiting trace"} active={!!cognition && cognition.evidence_status !== "requires_external_evidence"} detail={cognition?.evidence_status ?? "Tavily search is invoked for current-information requests"} />
-            <LayerRow name="MCP integrations" state="separate" active={false} detail="Separate integration workspace; JARVIS has no direct action tools" />
+            <LayerRow name="MCP integrations" state="separate" active={false} detail="Separate integration workspace; PAMASMMA has no direct action tools" />
             <LayerRow name="Image Studio" state="available" active={false} detail="Creative workspace available from navigation" />
-            <div className="mt-auto rounded-xl border border-white/[.07] bg-black/20 p-3"><p className="font-mono text-[8px] tracking-[.15em] text-[#81798C]">GOVERNANCE</p><p className="mt-2 text-[10px] leading-5 text-[#A9A1B2]">JARVIS is read-only. External writes, destructive actions and account operations are not exposed through this command surface.</p></div>
+            <div className="mt-auto rounded-xl border border-white/[.07] bg-black/20 p-3"><p className="font-mono text-[8px] tracking-[.15em] text-[#81798C]">GOVERNANCE</p><p className="mt-2 text-[10px] leading-5 text-[#A9A1B2]">PAMASMMA is read-only. External writes, destructive actions and account operations are not exposed through this command surface.</p></div>
           </aside>
         </div>
       </section>
