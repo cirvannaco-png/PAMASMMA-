@@ -5,11 +5,13 @@ never evaluates Python, imports arbitrary modules, or executes user-supplied SQL
 """
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +56,7 @@ def list_internal_tools() -> list[dict[str, str]]:
 
 
 class _ProjectRecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     project_id: uuid.UUID
     kind: Literal["goal", "milestone", "budget", "decision", "risk", "dependency"]
     title: str = Field(min_length=1, max_length=180)
@@ -61,7 +64,7 @@ class _ProjectRecordInput(BaseModel):
     status: str = Field(default="open", max_length=24)
     amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
-    target_date: Any = None
+    target_date: datetime | None = None
     depends_on_id: uuid.UUID | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -181,7 +184,7 @@ async def call_internal_tool(
             "kind": fields.kind, "title": fields.title.strip(), "description": fields.description,
             "status": fields.status, "amount": fields.amount, "currency": fields.currency,
             "target_date": fields.target_date, "depends_on_id": fields.depends_on_id,
-            "metadata": __import__("json").dumps(fields.metadata, default=str),
+            "metadata": json.dumps(fields.metadata, default=str),
         })).mappings().one()
         item = dict(row)
         for key in ("id", "project_id", "depends_on_id"):
