@@ -51,5 +51,7 @@ async def run_browser(body: BrowserRunRequest, current_user: CurrentUser) -> dic
         )
     except BrowserAccessError as exc:
         message = str(exc)
+        if "rate-limited" in message:
+            raise HTTPException(status_code=429, detail=message, headers={"Retry-After": "20"}) from exc
         status_code = 503 if "not configured" in message or "unavailable" in message else 422
         raise HTTPException(status_code=status_code, detail=message) from exc
