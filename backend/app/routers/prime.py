@@ -375,7 +375,6 @@ async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
         sender = headers.get("from", "")
         recipient = headers.get("to", "")
         direction = "outbound" if owner_email and owner_email in sender.lower() else "inbound"
-        peer = recipient if direction == "outbound" else sender
         subject = headers.get("subject")
         body_text = _gmail_plain_text(payload) or str(message.get("snippet") or "")
         result = await db.execute(text("""
