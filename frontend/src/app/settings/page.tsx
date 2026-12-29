@@ -42,7 +42,7 @@ export default function SettingsPage() {
               <h1 className="mt-1 text-2xl font-semibold tracking-tight">Settings</h1>
             </div>
           </div>
-          <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)] transition hover:bg-white/[.04]">← JARVIS</Link>
+          <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)] transition hover:bg-white/[.04]">← PAMASMMA</Link>
         </header>
 
         <section className="settings-card mb-5 p-4 sm:p-5" aria-labelledby="reasoning-title">

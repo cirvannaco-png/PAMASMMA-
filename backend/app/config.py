@@ -85,10 +85,15 @@ class Settings(BaseSettings):
     # Optional Cloudflare Workers AI fallback. Disabled unless explicitly enabled.
     cloudflare_ai_account_id: str | None = None
     cloudflare_ai_api_token: SecretStr | None = None
-    cloudflare_ai_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
     cloudflare_ai_gateway_id: str = "pamasmma"
     cloudflare_ai_timeout_seconds: int = 60
     cloudflare_ai_fallback_enabled: bool = False
+
+    # Isolated Cloudflare Browser Run and Workers AI edge gateway.
+    browser_worker_url: str | None = None
+    browser_worker_token: SecretStr | None = None
+    browser_timeout_seconds: int = Field(default=45, ge=10, le=60)
 
     # Optional external public-web search provider; never exposed to clients.
     tavily_api_key: SecretStr | None = None
@@ -273,8 +278,17 @@ class Settings(BaseSettings):
         cloudflare_ai_values = (self.cloudflare_ai_account_id, self.cloudflare_ai_api_token)
         if any(cloudflare_ai_values) and not all(cloudflare_ai_values):
             raise ValueError("CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN must be configured together.")
-        if self.cloudflare_ai_fallback_enabled and not all(cloudflare_ai_values):
-            raise ValueError("Cloudflare AI fallback requires CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN.")
+        browser_values = (self.browser_worker_url, self.browser_worker_token)
+        if any(browser_values) and not all(browser_values):
+            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
+        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
+            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
+        if self.cloudflare_ai_fallback_enabled and not (
+            all(cloudflare_ai_values) or all(browser_values)
+        ):
+            raise ValueError(
+                "Cloudflare AI fallback requires the authenticated edge worker or direct Workers AI credentials."
+            )
         if self.gemini_thinking_level not in {"low", "medium", "high"}:
             raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
         if any(

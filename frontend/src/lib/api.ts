@@ -818,6 +818,27 @@ export const webIntelligence = {
 };
 
 
+export const browserAutomation = {
+  run: (body: {
+    url: string;
+    allowed_domains?: string[];
+    steps?: Array<
+      | { type: "click_link"; selector: string }
+      | { type: "extract"; selector?: string }
+      | { type: "wait"; ms: number }
+      | { type: "scroll" }
+    >;
+  }) => apiFetch<{
+    url: string;
+    title: string;
+    status: number | null;
+    text: string;
+    extracted: Array<{ selector: string; text: string }>;
+    links: Array<{ text: string; href: string }>;
+  }>("/browser/run", { method: "POST", body: JSON.stringify(body) }, true, 60_000),
+};
+
+
 
 export interface PrimeProject {
   id: string;
