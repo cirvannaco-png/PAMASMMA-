@@ -834,6 +834,21 @@ async def _authorized_connector_for_discovery(
     return connector
 
 
+def _serialize_mcp_payload(value: Any, *, label: str) -> dict[str, Any]:
+    """Return JSON-safe MCP content with a strict response-size ceiling."""
+    payload = value.model_dump(mode="json") if hasattr(value, "model_dump") else value
+    try:
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"MCP {label} response was not valid JSON data.") from exc
+    if len(encoded.encode("utf-8")) > 1_000_000:
+        raise ValueError(f"MCP {label} response exceeds the 1 MiB response limit.")
+    decoded = json.loads(encoded)
+    if not isinstance(decoded, dict):
+        raise ValueError(f"MCP {label} response has an unexpected shape.")
+    return decoded
+
+
 async def discover_resources(
     user_id: str,
     connector_id: str,
@@ -842,9 +857,10 @@ async def discover_resources(
     connector = await _authorized_connector_for_discovery(user_id, connector_id)
     async with _connected_mcp_client(connector, user_id) as mcp:
         result = await mcp.list_resources()
+        if len(result.resources) > 500:
+            raise ValueError("MCP resource catalogue exceeds the 500-item limit.")
         return [
-            item.model_dump(mode="json") if hasattr(item, "model_dump")
-            else dict(item)
+            _serialize_mcp_payload(item, label="resource metadata")
             for item in result.resources
         ]
 
@@ -860,7 +876,7 @@ async def read_resource(
     connector = await _authorized_connector_for_discovery(user_id, connector_id)
     async with _connected_mcp_client(connector, user_id) as mcp:
         result = await mcp.read_resource(uri)
-        return result.model_dump(mode="json")
+        return _serialize_mcp_payload(result, label="resource read")
 
 
 async def discover_prompts(
@@ -871,9 +887,10 @@ async def discover_prompts(
     connector = await _authorized_connector_for_discovery(user_id, connector_id)
     async with _connected_mcp_client(connector, user_id) as mcp:
         result = await mcp.list_prompts()
+        if len(result.prompts) > 500:
+            raise ValueError("MCP prompt catalogue exceeds the 500-item limit.")
         return [
-            item.model_dump(mode="json") if hasattr(item, "model_dump")
-            else dict(item)
+            _serialize_mcp_payload(item, label="prompt metadata")
             for item in result.prompts
         ]
 
@@ -895,7 +912,7 @@ async def get_prompt(
     connector = await _authorized_connector_for_discovery(user_id, connector_id)
     async with _connected_mcp_client(connector, user_id) as mcp:
         result = await mcp.get_prompt(name, arguments or {})
-        return result.model_dump(mode="json")
+        return _serialize_mcp_payload(result, label="prompt result")
 
 
 async def call_tool(
