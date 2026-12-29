@@ -779,3 +779,53 @@ async def test_mcp_tool_discovery_maps_remote_exception_group_to_safe_502(monkey
     assert exc.value.status_code == 502
     assert "remote MCP server failed during tool discovery" in exc.value.detail
     assert "provider response must not leak" not in exc.value.detail
+
+
+def test_mcp_custom_header_authentication_contract_accepts_provider_api_key():
+    connector = McpConnectorCreate(
+        name="Custom API header MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="custom_headers",
+        custom_headers={"X-API-Key": "provider-secret"},
+    )
+    assert connector.auth_mode == "custom_headers"
+    assert connector.custom_headers == {"X-API-Key": "provider-secret"}
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({"Host": "attacker.example"}, "managed by PAMASMMA"),
+        ({"Content-Type": "text/plain"}, "managed by PAMASMMA"),
+        ({"X-API-Key": "first", "x-api-key": "second"}, "unique"),
+        ({"X-API-Key": "token\\r\\nAuthorization: Bearer injected"}, "control character"),
+        ({}, "at least one HTTP header"),
+    ],
+)
+def test_mcp_custom_headers_reject_transport_overrides_and_header_injection(headers, message):
+    with pytest.raises(ValueError, match=message):
+        McpConnectorCreate(
+            name="Invalid custom-header MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            custom_headers=headers,
+        )
+
+
+def test_mcp_custom_headers_cannot_be_combined_with_other_authentication():
+    with pytest.raises(ValueError, match="cannot be combined"):
+        McpConnectorCreate(
+            name="Mixed authentication MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            bearer_token="do-not-combine",
+            custom_headers={"X-API-Key": "provider-secret"},
+        )
+
+
+def test_mcp_provider_adapter_keeps_vendor_requirements_out_of_generic_gateway():
+    from app.integrations.mcp_provider_adapters import get_mcp_provider_adapter
+
+    assert get_mcp_provider_adapter("https://mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://tenant.mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://custom.example/mcp") is None
