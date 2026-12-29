@@ -163,9 +163,11 @@ async def gmail_send(
     body: GoogleSendEmail,
     current_user: CurrentUser,
 ) -> dict:
+    if not body.confirm_send:
+        raise HTTPException(409, "Explicit confirmation is required before sending an email.")
     return await send_message(
         await _account_token(current_user, account_id),
-        body.model_dump(),
+        body.model_dump(exclude={"confirm_send"}),
     )
 
 
