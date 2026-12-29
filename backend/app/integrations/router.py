@@ -42,7 +42,7 @@ from app.integrations.mcp import (
     receive_oauth_callback,
     registry_search,
 )
-from app.integrations.mcp_catalog import (
+from app.integrations.mcp_capabilities import (\n    discover_prompts,\n    discover_resources,\n    get_prompt,\n    read_resource,\n)\nfrom app.integrations.mcp_catalog import (
     get_mcp_connection_profile,
     recommended_mcp_connections,
 )
@@ -528,6 +528,72 @@ async def mcp_tools(
         _category, message, _http_status = _mcp_failure_details(exc)
         raise HTTPException(502, message) from exc
 
+
+
+@router.get("/mcp/{connector_id}/resources")
+async def mcp_resources(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"resources": await discover_resources(current_user["user_id"], connector_id)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/resources/read")
+async def mcp_resource_read(
+    connector_id: str,
+    body: McpResourceRead,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"result": await read_resource(current_user["user_id"], connector_id, body.uri)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.get("/mcp/{connector_id}/prompts")
+async def mcp_prompts(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"prompts": await discover_prompts(current_user["user_id"], connector_id)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/prompts/get")
+async def mcp_prompt_get(
+    connector_id: str,
+    body: McpPromptGet,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"result": await get_prompt(current_user["user_id"], connector_id, body.name, body.arguments)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
 
 @router.post("/mcp/{connector_id}/call")
 async def mcp_call(
