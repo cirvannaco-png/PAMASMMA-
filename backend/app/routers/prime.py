@@ -302,6 +302,13 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                         if next_amount is None or next_currency is None:
                             raise ValueError("budget_requires_amount_and_currency")
                     if values.get("depends_on_id"):
+                        dependency = await db.scalar(text("""
+                            SELECT id FROM pamasmma_project_intelligence
+                            WHERE id=:id AND project_id=:project_id AND user_id=:user_id
+                        """), {"id": values["depends_on_id"], "project_id": current["project_id"],
+                               "user_id": user["user_id"]})
+                        if dependency is None:
+                            raise ValueError("dependency_not_in_project")
                         if await _dependency_would_cycle(db, current["project_id"], user["user_id"],
                                                          mutation.entity_id, values["depends_on_id"]):
                             raise ValueError("dependency_cycle")
