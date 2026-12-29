@@ -20,6 +20,8 @@ export default function IntegrationsPage() {
   const [toolArguments, setToolArguments] = useState<Record<string, string>>({});
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
   const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});
+  const [capabilityResults, setCapabilityResults] = useState<Record<string, { resources: Array<Record<string, unknown>>; prompts: Array<Record<string, unknown>> }>>({});
+  const [capabilityBusy, setCapabilityBusy] = useState<Record<string, boolean>>({});
   const [recommended, setRecommended] = useState<Array<Record<string, unknown>>>([]);
   const [awesomeQuery, setAwesomeQuery] = useState("");
   const [awesomeResults, setAwesomeResults] = useState<Array<Record<string, unknown>>>([]);
@@ -248,6 +250,26 @@ export default function IntegrationsPage() {
       toast.error(error instanceof Error ? error.message : "MCP tool discovery failed.");
     } finally {
       setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+
+  const inspectMcpCapabilities = async (connectorId: string) => {
+    setCapabilityBusy((current) => ({ ...current, [connectorId]: true }));
+    try {
+      const [resources, prompts] = await Promise.all([
+        integrations.mcpResources(connectorId),
+        integrations.mcpPrompts(connectorId),
+      ]);
+      setCapabilityResults((current) => ({
+        ...current,
+        [connectorId]: { resources: resources.resources, prompts: prompts.prompts },
+      }));
+      toast.success(`Discovered ${resources.resources.length} resources and ${prompts.prompts.length} prompts.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP resource/prompt discovery failed.");
+    } finally {
+      setCapabilityBusy((current) => ({ ...current, [connectorId]: false }));
     }
   };
 
@@ -485,6 +507,25 @@ export default function IntegrationsPage() {
                     >
                       {toolBusy[`discover:${connectorId}`] ? "Discovering tools…" : Object.prototype.hasOwnProperty.call(toolLists, connectorId) ? "Hide tools" : "Discover tools"}
                     </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(capabilityBusy[connectorId] || (connectorAuthMode === "oauth" && authStatus !== "connected"))}
+                      onClick={() => void inspectMcpCapabilities(connectorId)}
+                      style={{ marginLeft: 7, padding: "7px 10px", borderRadius: 7, border: "1px solid #5E4C28", background: "#211A0D", color: "#E7C98C", cursor: "pointer", fontSize: 11 }}
+                    >
+                      {capabilityBusy[connectorId] ? "Inspecting…" : "Discover resources & prompts"}
+                    </button>
+                    {capabilityResults[connectorId] && (
+                      <details style={{ marginTop: 10, color: "#D5B46D", fontSize: 11 }}>
+                        <summary style={{ cursor: "pointer" }}>
+                          MCP capabilities · {capabilityResults[connectorId].resources.length} resources · {capabilityResults[connectorId].prompts.length} prompts
+                        </summary>
+                        <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 280, overflow: "auto", background: "#04040D", padding: 8, borderRadius: 6, color: "#D0D0EC" }}>
+                          {JSON.stringify(capabilityResults[connectorId], null, 2)}
+                        </pre>
+                      </details>
+                    )}
                     {connectorAuthMode === "oauth" && authStatus !== "connected" && (
                       <span style={{ marginLeft: 8, color: "#68688A", fontSize: 11 }}>Authorize this connector first.</span>
                     )}
