@@ -14,8 +14,13 @@ PAMASMMA does not force every remote MCP provider through one authentication met
 
 ## Buffer registration recovery
 
-1. In Buffer, open Settings → API → App Clients and create a PAMASMMA client.\n2. Add the exact callback URL displayed in PAMASMMA Integrations. The production callback currently configured is `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`; do not substitute a guessed URL or add a trailing slash.\n3. Copy the issued client ID and client secret into the Buffer OAuth preset in PAMASMMA. Keep the token endpoint authentication method at `client_secret_post` unless Buffer's client metadata explicitly specifies otherwise.\n4. Use the exact issuer `https://auth.buffer.com`. Authorize, then verify that PAMASMMA reports connected and discovers Buffer tools before enabling write workflows.\n5. If using a personal API token instead, choose the Buffer API-token fallback and store it only in PAMASMMA's encrypted bearer-token field. This credential reaches the whole Buffer account and is not equivalent to per-user OAuth consent.
-\n## Repairing existing failed connectors
+1. In Buffer, open Settings → API → App Clients and create a PAMASMMA client.
+2. Add the exact callback URL displayed in PAMASMMA Integrations. The production callback currently configured is `https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback`; do not substitute a guessed URL or add a trailing slash.
+3. Copy the issued client ID and client secret into the Buffer OAuth preset in PAMASMMA. Keep the token endpoint authentication method at `client_secret_post` unless Buffer's client metadata explicitly specifies otherwise.
+4. Use the exact issuer `https://auth.buffer.com`. Authorize, then verify that PAMASMMA reports connected and discovers Buffer tools before enabling write workflows.
+5. If using a personal API token instead, choose the Buffer API-token fallback and store it only in PAMASMMA's encrypted bearer-token field. This credential reaches the whole Buffer account and is not equivalent to per-user OAuth consent.
+
+## Repairing existing failed connectors
 
 Authentication mode is stored with each connector. Changing the recommended profile does not mutate an existing connector. For an old connector configured with the wrong mode:
 
