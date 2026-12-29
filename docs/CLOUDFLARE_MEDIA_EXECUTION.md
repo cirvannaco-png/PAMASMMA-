@@ -36,14 +36,21 @@ authorization.
 
 ## OpenGenerative AI
 
-The upstream Open Generative AI project is MIT-licensed, but its documented
-cloud generation path is MuAPI-specific and its local inference path is
-packaged for a desktop application. It is not a drop-in Cloudflare Worker or
-generic MCP service. PAMASMMA should adapt its studio UI to a server-side
-provider contract, remove browser-local API-key storage and MuAPI assumptions,
-and map each supported model to a verified ComfyUI workflow or Hugging Face
-Space. Keep provider credentials encrypted server-side. Require explicit
-approval for any provider operation that can consume paid credits.
+The upstream Open Generative AI project is MIT-licensed and is a studio
+application, not a model runtime. Its hosted generation path is MuAPI-specific;
+the upstream desktop app also supports local inference engines on the user's
+own machine. PAMASMMA's existing provider profile uses the separate remote MCP
+endpoint `https://api.muapi.ai/mcp`, authenticated with the owner's
+MuAPI-issued bearer key stored in PAMASMMA's encrypted connector credentials.
+Cloudflare can route and queue approved jobs, but it does not provide the model
+inference behind that endpoint.
+
+Do not embed the upstream client unchanged: it stores keys in browser
+localStorage and assumes MuAPI upload/prediction APIs. Any future studio UI
+adaptation must call PAMASMMA server-side adapters and keep keys out of the
+browser. Verify every model's API contract and pricing; do not claim that the
+open-source UI makes hosted inference free. Require explicit per-job approval
+for any provider operation that can consume paid credits.
 
 ## OpenMontage
 
