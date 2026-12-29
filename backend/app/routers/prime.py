@@ -217,14 +217,26 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
             results.append({"idempotency_key": mutation.idempotency_key,
                             "status": previous["status"], "result": previous["result"], "replayed": True})
             continue
-        await db.execute(text("""
+        inserted_mutation = await db.scalar(text("""
             INSERT INTO pamasmma_offline_mutations
               (id,user_id,idempotency_key,entity_type,entity_id,operation,base_version,payload)
             VALUES (:id,:user_id,:key,:entity_type,:entity_id,:operation,:base_version,CAST(:payload AS jsonb))
+            ON CONFLICT (user_id,idempotency_key) DO NOTHING
+            RETURNING id
         """), {"id": uuid.uuid4(), "user_id": user["user_id"], "key": mutation.idempotency_key,
                "entity_type": mutation.entity_type, "entity_id": mutation.entity_id,
                "operation": mutation.operation, "base_version": mutation.base_version,
                "payload": json.dumps(mutation.payload, default=str)})
+        if inserted_mutation is None:
+            previous = (await db.execute(text("""
+                SELECT status,result FROM pamasmma_offline_mutations
+                WHERE user_id=:user_id AND idempotency_key=:key
+            """), {"user_id": user["user_id"], "key": mutation.idempotency_key})).mappings().first()
+            results.append({"idempotency_key": mutation.idempotency_key,
+                            "status": previous["status"] if previous else "conflict",
+                            "result": previous["result"] if previous else {"code": "idempotency_race"},
+                            "replayed": True})
+            continue
         state, output = "rejected", {"code": "unsupported_mutation"}
         if mutation.operation == "create":
             try:
