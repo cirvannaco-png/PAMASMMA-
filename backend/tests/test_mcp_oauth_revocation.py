@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 import app.integrations.mcp as broker
+from mcp.shared.auth import OAuthToken
 
 
 @pytest.mark.asyncio
@@ -145,3 +146,25 @@ async def test_revoke_mcp_oauth_grant_skips_when_not_connected(monkeypatch):
     )
 
     assert result == "not_connected"
+
+
+
+@pytest.mark.asyncio
+async def test_persistent_oauth_storage_saves_refresh_token_for_sdk_refresh(monkeypatch):
+    captured = {}
+    save_tokens = AsyncMock(
+        side_effect=lambda _user_id, _connector_id, payload: captured.update(payload)
+    )
+    monkeypatch.setattr(broker, "save_mcp_oauth_tokens", save_tokens)
+    storage = broker._PersistentOAuthStorage("owner-1", "connector-1")
+    tokens = OAuthToken(
+        access_token="short-lived-access",
+        refresh_token="long-lived-refresh",
+        expires_in=60,
+    )
+
+    await storage.set_tokens(tokens)
+
+    assert captured["access_token"] == "short-lived-access"
+    assert captured["refresh_token"] == "long-lived-refresh"
+    save_tokens.assert_awaited_once()
