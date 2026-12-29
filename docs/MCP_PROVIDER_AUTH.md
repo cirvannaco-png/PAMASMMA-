@@ -40,3 +40,6 @@ Authentication mode is stored with each connector. Changing the recommended prof
 6. Test with a read-only tool before enabling write-capable workflows.
 
 Do not bypass provider consent, disable TLS validation, or relax PAMASMMA's private-network egress protections. A provider restriction is not an OAuth bug that can safely be bypassed.
+
+
+OAuth scopes are configured per connector in Integrations and sent as the authorization request's `scope` parameter. Use the provider's exact documented scope identifiers and request only the permissions needed by the tools you intend to use. PAMASMMA does not infer scopes or treat a successful OAuth login as approval for write actions; every remote tool invocation still requires explicit confirmation.
