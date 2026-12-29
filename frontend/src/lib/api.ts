@@ -872,7 +872,7 @@ export interface PrimeBackgroundJob {
 }
 
 export const backgroundJobs = {
-  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
+  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string; scheduled_at?: string }) =>
     apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
   list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
   get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
