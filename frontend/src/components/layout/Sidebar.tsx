@@ -7,7 +7,7 @@ import type { SystemId } from "@/types";
 
 interface SidebarProps { onLogout:()=>void; onSystemSelect?:(systemId:SystemId)=>void }
 const destinations=[
- {href:"/jarvis",label:"JARVIS",symbol:"✳"},
+ {href:"/jarvis",label:"PAMASMMA",symbol:"✳"},
  {href:"/projects",label:"Projects",symbol:"▦"},
  {href:"/contacts",label:"Contacts & inbox",symbol:"✉"},
  {href:"/background",label:"Background work",symbol:"◷"},
@@ -15,7 +15,7 @@ const destinations=[
  {href:"/health",label:"System health",symbol:"◉"},
  {href:"/image-studio",label:"Image Studio",symbol:"◈"},
  {href:"/media",label:"Media",symbol:"▧"},
- {href:"/web",label:"Web intelligence",symbol:"◎"},
+
  {href:"/integrations",label:"Integrations",symbol:"⌘"},
  {href:"/social",label:"Social growth",symbol:"↗"},
  {href:"/persona",label:"Your persona",symbol:"✧"},
