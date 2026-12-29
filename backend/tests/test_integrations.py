@@ -779,3 +779,134 @@ async def test_mcp_tool_discovery_maps_remote_exception_group_to_safe_502(monkey
     assert exc.value.status_code == 502
     assert "remote MCP server failed during tool discovery" in exc.value.detail
     assert "provider response must not leak" not in exc.value.detail
+
+
+def test_mcp_custom_header_authentication_contract_accepts_provider_api_key():
+    connector = McpConnectorCreate(
+        name="Custom API header MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="custom_headers",
+        custom_headers={"X-API-Key": "provider-secret"},
+    )
+    assert connector.auth_mode == "custom_headers"
+    assert connector.custom_headers == {"X-API-Key": "provider-secret"}
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({"Host": "attacker.example"}, "managed by PAMASMMA"),
+        ({"Content-Type": "text/plain"}, "managed by PAMASMMA"),
+        ({"X-API-Key": "first", "x-api-key": "second"}, "unique"),
+        ({"X-API-Key": "token\r\nAuthorization: Bearer injected"}, "control character"),
+        ({}, "at least one HTTP header"),
+    ],
+)
+def test_mcp_custom_headers_reject_transport_overrides_and_header_injection(headers, message):
+    with pytest.raises(ValueError, match=message):
+        McpConnectorCreate(
+            name="Invalid custom-header MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            custom_headers=headers,
+        )
+
+
+def test_mcp_custom_headers_cannot_be_combined_with_other_authentication():
+    with pytest.raises(ValueError, match="cannot be combined"):
+        McpConnectorCreate(
+            name="Mixed authentication MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            bearer_token="do-not-combine",
+            custom_headers={"X-API-Key": "provider-secret"},
+        )
+
+
+def test_mcp_provider_adapter_keeps_vendor_requirements_out_of_generic_gateway():
+    from app.integrations.mcp_provider_adapters import get_mcp_provider_adapter
+
+    assert get_mcp_provider_adapter("https://mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://tenant.mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://custom.example/mcp") is None
+
+
+@pytest.mark.asyncio
+async def test_mcp_custom_headers_are_encrypted_at_rest_and_not_returned(monkeypatch):
+    import json
+
+    import app.integrations.store as store
+
+    captured = {}
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def execute(self, _statement, params):
+            captured.update(params)
+
+        async def commit(self):
+            captured["committed"] = True
+
+    monkeypatch.setattr(store, "AsyncSessionLocal", FakeSession)
+    monkeypatch.setattr(store, "encrypt_secret", lambda value: "enc:" + value)
+
+    connector = await store.save_mcp_connector(
+        "owner-1",
+        "Vendor MCP",
+        "https://mcp.vendor.example/mcp",
+        None,
+        True,
+        "custom_headers",
+        {"X-API-Key": "provider-secret"},
+    )
+
+    assert captured["custom_headers"] == "enc:" + json.dumps({"X-API-Key": "provider-secret"})
+    assert captured["committed"] is True
+    assert "provider-secret" not in str(connector)
+    assert connector["auth_mode"] == "custom_headers"
+
+
+@pytest.mark.asyncio
+async def test_mcp_custom_headers_are_sent_without_bearer_reencoding(monkeypatch):
+    import json
+
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "header-connector",
+        "endpoint": "https://mcp.vendor.example/mcp",
+        "auth_mode": "custom_headers",
+        "custom_headers_enc": "encrypted-headers",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(broker, "_validate_public_mcp_url", AsyncMock())
+    monkeypatch.setattr(
+        broker,
+        "decrypt_secret",
+        lambda _value: json.dumps({"X-API-Key": "provider-secret"}),
+    )
+    captured = {}
+
+    class FakeHTTPClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(broker.httpx2, "AsyncClient", FakeHTTPClient)
+    monkeypatch.setattr(
+        broker,
+        "streamable_http_client",
+        lambda *_args, **_kwargs: object(),
+    )
+
+    http_client, _transport = await broker._client(connector, "owner-1")
+
+    assert isinstance(http_client, FakeHTTPClient)
+    assert captured["headers"] == {"X-API-Key": "provider-secret"}
+    assert captured["auth"] is None
+    assert captured["follow_redirects"] is False
+    assert captured["trust_env"] is False
