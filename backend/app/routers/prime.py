@@ -1,6 +1,7 @@
 """Prime project intelligence, contacts, unified inbox and offline sync APIs."""
 from __future__ import annotations
 
+import base64
 import json
 import uuid
 from datetime import UTC, datetime
@@ -14,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.database import get_db
+from app.integrations.google import get_message as google_get_message, list_messages as google_list_messages
+from app.integrations.store import google_access_token, list_integrations
 
 router = APIRouter(prefix="/prime", tags=["PAMASMMA Prime"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -321,6 +324,75 @@ async def list_contacts(user: CurrentUser, db: Database,
         item["updated_at"] = item["updated_at"].isoformat()
         contacts.append(item)
     return {"contacts": contacts, "count": len(contacts)}
+
+
+def _gmail_plain_text(payload: dict) -> str:
+    body = payload.get("body") or {}
+    data = body.get("data")
+    if data:
+        try:
+            encoded = str(data)
+            encoded += "=" * (-len(encoded) % 4)
+            return base64.urlsafe_b64decode(encoded).decode("utf-8", errors="replace")
+        except (ValueError, TypeError):
+            return ""
+    for part in payload.get("parts") or []:
+        if part.get("mimeType") == "text/plain":
+            text_body = _gmail_plain_text(part)
+            if text_body:
+                return text_body
+    for part in payload.get("parts") or []:
+        text_body = _gmail_plain_text(part)
+        if text_body:
+            return text_body
+    return ""
+
+
+@router.post("/inbox/sync/gmail/{account_id}")
+async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
+                           query: str | None = Query(default="in:anywhere -in:spam -in:trash", max_length=500),
+                           max_results: int = Query(30, ge=1, le=100)) -> dict:
+    """Synchronise a bounded Gmail window into the normalised owner-scoped inbox."""
+    if db is None:
+        raise HTTPException(503, "Persistent unified inbox storage is unavailable.")
+    try:
+        token = await google_access_token(user["user_id"], account_id)
+        accounts = await list_integrations(user["user_id"])
+        account = next((item for item in accounts if str(item.get("id")) == account_id), None)
+        owner_email = str((account or {}).get("display_name") or "").lower()
+        listing = await google_list_messages(token, query, max_results)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    items = listing.get("messages") or []
+    inserted = 0
+    for item in items:
+        message_id = str(item.get("id") or "")
+        if not message_id:
+            continue
+        message = await google_get_message(token, message_id)
+        payload = message.get("payload") or {}
+        headers = {str(h.get("name", "")).lower(): str(h.get("value", "")) for h in payload.get("headers", [])}
+        sender = headers.get("from", "")
+        recipient = headers.get("to", "")
+        direction = "outbound" if owner_email and owner_email in sender.lower() else "inbound"
+        peer = recipient if direction == "outbound" else sender
+        subject = headers.get("subject")
+        body_text = _gmail_plain_text(payload) or str(message.get("snippet") or "")
+        result = await db.execute(text("""
+            INSERT INTO pamasmma_communications
+              (id,user_id,provider,external_thread_id,external_message_id,direction,subject,body,received_at,metadata)
+            VALUES (:id,:user_id,'gmail',:thread_id,:message_id,:direction,:subject,:body,
+                    to_timestamp(CAST(:internal_date AS double precision)/1000.0),
+                    CAST(:metadata AS jsonb))
+            ON CONFLICT (user_id,provider,external_message_id) DO NOTHING
+            RETURNING id
+        """), {"id": uuid.uuid4(), "user_id": user["user_id"],
+               "thread_id": message.get("threadId"), "message_id": message_id,
+               "direction": direction, "subject": subject, "body": body_text[:30000],
+               "internal_date": message.get("internalDate") or 0,
+               "metadata": json.dumps({"from": sender, "to": recipient, "labels": message.get("labelIds", [])})})
+        inserted += 1 if result.scalar_one_or_none() else 0
+    return {"provider": "gmail", "fetched": len(items), "inserted": inserted}
 
 
 @router.get("/inbox")
