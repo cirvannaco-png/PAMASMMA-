@@ -92,6 +92,11 @@ class Settings(BaseSettings):
     # Optional external public-web search provider; never exposed to clients.
     tavily_api_key: SecretStr | None = None
 
+    # Isolated Cloudflare Browser Run worker; credentials remain server-side.
+    browser_worker_url: str | None = None
+    browser_worker_token: SecretStr | None = None
+    browser_timeout_seconds: int = Field(default=45, ge=10, le=60)
+
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
     anthropic_max_tokens: int = 2048
