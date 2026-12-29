@@ -524,26 +524,6 @@ export const knowledge = {
     ),
 };
 
-export const browserAutomation = {
-  run: (body: {
-    url: string;
-    allowed_domains?: string[];
-    steps?: Array<
-      | { type: "click_link"; selector: string }
-      | { type: "extract"; selector?: string }
-      | { type: "wait"; ms: number }
-      | { type: "scroll" }
-    >;
-  }) => apiFetch<{
-    url: string;
-    title: string;
-    status: number | null;
-    text: string;
-    extracted: Array<{ selector: string; text: string }>;
-    links: Array<{ text: string; href: string }>;
-  }>("/browser/run", { method: "POST", body: JSON.stringify(body) }, true, 60_000),
-};
-
 export const health = {
   check: async () => {
     await waitForApiReady();
@@ -635,7 +615,7 @@ export const integrations = {
   gmailSend: (accountId: string, body: { to: string[]; subject: string; body: string; cc?: string[]; bcc?: string[]; confirm_send: true }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/send`, { method: "POST", body: JSON.stringify(body) }),
   driveFiles: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/files${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   driveUpload: (accountId: string, body: { name: string; mime_type: string; content_base64: string; parent_id?: string }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/upload`, { method: "POST", body: JSON.stringify(body) }),
-  mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "none" | "bearer" | "oauth"; bearer_token?: string; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
+  mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "none" | "bearer" | "oauth" | "custom_headers"; bearer_token?: string; custom_headers?: Record<string, string>; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; oauth_scopes?: string; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
   mcpSetEnabled: (connectorId: string, enabled: boolean) => apiFetch<{ connector_id: string; enabled: boolean }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/enabled?enabled=${enabled}`, { method: "PATCH" }),
   mcpOAuthConfig: () => apiFetch<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[]; dynamic_registration_supported_by_client: boolean; client_metadata_supported_by_client: boolean }>("/integrations/mcp/oauth/config"),
   mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string; message?: string; category?: string; callback_url?: string; client_metadata_url?: string | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
@@ -643,7 +623,7 @@ export const integrations = {
     apiFetch<{ status: string; stage?: string; connector_id: string; category?: string; error_type?: string; message?: string; callback_url?: string; client_metadata_url?: string | null; registration_methods?: string[] }>(
       `/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/status?flow_id=${encodeURIComponent(flowId)}`,
     ),
-  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
+  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string; remote_revocation?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
   mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; error_type?: string; error_category?: string; error_message?: string; http_status?: number | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
   mcpRemove: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
   mcpAudit: (limit = 50, connectorId?: string) => {
@@ -652,6 +632,10 @@ export const integrations = {
     return apiFetch<{ entries: Array<Record<string, unknown>>; count: number }>(`/integrations/mcp/audit?${params.toString()}`);
   },
   mcpTools: (connectorId: string) => apiFetch<{ tools: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/tools`),
+  mcpResources: (connectorId: string) => apiFetch<{ resources: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources`),
+  mcpReadResource: (connectorId: string, uri: string) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources/read`, { method: "POST", body: JSON.stringify({ uri }) }),
+  mcpPrompts: (connectorId: string) => apiFetch<{ prompts: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts`),
+  mcpGetPrompt: (connectorId: string, name: string, arguments_: Record<string, string>) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts/get`, { method: "POST", body: JSON.stringify({ name, arguments: arguments_ }) }),
 };
 
 
@@ -831,6 +815,27 @@ export const webIntelligence = {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
+};
+
+
+export const browserAutomation = {
+  run: (body: {
+    url: string;
+    allowed_domains?: string[];
+    steps?: Array<
+      | { type: "click_link"; selector: string }
+      | { type: "extract"; selector?: string }
+      | { type: "wait"; ms: number }
+      | { type: "scroll" }
+    >;
+  }) => apiFetch<{
+    url: string;
+    title: string;
+    status: number | null;
+    text: string;
+    extracted: Array<{ selector: string; text: string }>;
+    links: Array<{ text: string; href: string }>;
+  }>("/browser/run", { method: "POST", body: JSON.stringify(body) }, true, 60_000),
 };
 
 
