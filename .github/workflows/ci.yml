@@ -1,8 +1,9 @@
 name: PAMASMMA CI
+# Include Prime 2.4 durable execution and offline-sync validation.
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-foundation-rebased]
   pull_request:
     branches: [main]
 
