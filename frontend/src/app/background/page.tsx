@@ -22,6 +22,7 @@ export default function BackgroundWorkPage() {
   const [busyApproval, setBusyApproval] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string } | null>(null);
   const [workflowObjective, setWorkflowObjective] = useState("");
+  const [workflowScheduledAt, setWorkflowScheduledAt] = useState("");
   const [workflowJson, setWorkflowJson] = useState('[{"key":"research","agent":"researcher","description":"Gather the requested information","action_class":"read","connector_id":"","tool_name":"","arguments":{}}]');
   const [workflowBusy, setWorkflowBusy] = useState(false);
 
@@ -69,8 +70,9 @@ export default function BackgroundWorkPage() {
     }
     setWorkflowBusy(true);
     try {
-      const result = await backgroundJobs.createWorkflow({ objective: workflowObjective.trim(), steps: steps as never });
+      const result = await backgroundJobs.createWorkflow({ objective: workflowObjective.trim(), steps: steps as never, scheduled_at: workflowScheduledAt ? new Date(workflowScheduledAt).toISOString() : undefined });
       setWorkflowObjective("");
+      setWorkflowScheduledAt("");
       toast.success(result.approval_required_before_external_execution ? "Workflow queued for approval." : "Workflow queued.");
       await refresh();
     } catch (error) {
@@ -129,6 +131,7 @@ export default function BackgroundWorkPage() {
           <form onSubmit={createWorkflow} className="mt-4 space-y-3">
             <input value={workflowObjective} onChange={(e)=>setWorkflowObjective(e.target.value)} required maxLength={2000} placeholder="What should the workflow accomplish?" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 text-sm"/>
             <textarea value={workflowJson} onChange={(e)=>setWorkflowJson(e.target.value)} rows={8} spellCheck={false} aria-label="Workflow steps JSON" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 font-mono text-[10px] leading-5 text-[#CFC6D8]"/>
+            <label className="flex flex-wrap items-center gap-3 text-[10px] text-[#91899D]">Schedule for (optional) <input type="datetime-local" value={workflowScheduledAt} onChange={(e)=>setWorkflowScheduledAt(e.target.value)} className="rounded-lg border border-white/10 bg-[#0D0C13] px-3 py-2 text-xs text-[#F5F0E8]"/></label>
             <button disabled={workflowBusy} className="rounded-xl bg-[#D8B76A] px-4 py-3 text-xs font-semibold text-[#17130B] disabled:opacity-50">{workflowBusy ? "Queueing…" : "Validate & queue workflow"}</button>
           </form>
         </section>
