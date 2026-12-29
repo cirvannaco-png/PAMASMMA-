@@ -665,7 +665,7 @@ async def discover_tools(
     except Exception as exc:
         category, _safe_message, http_status = _mcp_failure_details(exc)
         try:
-            exc._pamasmma_mcp_stage = stage
+            exc.__dict__["_pamasmma_mcp_stage"] = stage
         except Exception:
             pass
         log.error(
