@@ -19,7 +19,12 @@ export default function IntegrationsPage() {
   const [toolLists, setToolLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
   const [toolArguments, setToolArguments] = useState<Record<string, string>>({});
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
-  const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});\n  const [resourceLists, setResourceLists] = useState<Record<string, Array<Record<string, unknown>>>>({});\n  const [resourceResults, setResourceResults] = useState<Record<string, string>>({});\n  const [promptLists, setPromptLists] = useState<Record<string, Array<Record<string, unknown>>>>({});\n  const [promptArguments, setPromptArguments] = useState<Record<string, string>>({});\n  const [promptResults, setPromptResults] = useState<Record<string, string>>({});
+  const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});
+  const [resourceLists, setResourceLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
+  const [resourceResults, setResourceResults] = useState<Record<string, string>>({});
+  const [promptLists, setPromptLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
+  const [promptArguments, setPromptArguments] = useState<Record<string, string>>({});
+  const [promptResults, setPromptResults] = useState<Record<string, string>>({});
   const [recommended, setRecommended] = useState<Array<Record<string, unknown>>>([]);
   const [awesomeQuery, setAwesomeQuery] = useState("");
   const [awesomeResults, setAwesomeResults] = useState<Array<Record<string, unknown>>>([]);
