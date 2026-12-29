@@ -969,6 +969,11 @@ export const communications = {
       "/communications/" + encodeURIComponent(conversationId) + "/drafts",
       { method: "POST", body: JSON.stringify({ body, message_type }) },
     ),
+  send: (conversationId: string, body: { body: string; subject?: string; confirm_send: true; idempotency_key: string }) =>
+    apiFetch<{ message: PrimeCommunicationMessage; status: "sent"; duplicate: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/send",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
 };
 
 
