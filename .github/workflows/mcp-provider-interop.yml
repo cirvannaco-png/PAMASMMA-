@@ -1,0 +1,35 @@
+name: MCP Provider Interoperability
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-provider-interop
+  cancel-in-progress: false
+
+jobs:
+  public-provider-smoke:
+    name: Public MCP provider smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Exercise PAMASMMA's governed remote MCP transport
+        working-directory: backend
+        env:
+          APP_ENV: test
+        run: python scripts/mcp_provider_smoke.py
