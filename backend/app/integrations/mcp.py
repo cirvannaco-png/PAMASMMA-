@@ -1,5 +1,6 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 import ipaddress
 import logging
 import re
@@ -17,6 +18,7 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from jsonschema import validate as validate_json_schema
 from mcp import Client
 from mcp.client.auth import AuthorizationCodeResult, OAuthClientProvider
+from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 from pydantic import AnyUrl
@@ -599,10 +601,29 @@ async def _validate_mcp_request_target(request: Any) -> None:
     await _validate_public_mcp_url(str(request.url))
 
 
+def _pinned_httpx_client_factory(
+    *,
+    headers: dict[str, Any] | None = None,
+    auth: Any = None,
+    timeout: Any = None,
+) -> httpx2.AsyncClient:
+    """Create an HTTP client for legacy SSE while preserving DNS pinning and auth."""
+    return httpx2.AsyncClient(
+        headers=headers,
+        auth=auth,
+        timeout=timeout or httpx2.Timeout(30, read=300),
+        follow_redirects=False,
+        trust_env=False,
+        transport=_McpPinnedTransport(),
+        event_hooks={"request": [_validate_mcp_request_target]},
+    )
+
+
 async def _client(
     connector: dict[str, Any],
     user_id: str,
     oauth_flow_id: str | None = None,
+    transport_mode: str = "streamable_http",
 ):
     await _validate_public_mcp_url(str(connector["endpoint"]))
     headers: dict[str, str] = {}
@@ -615,20 +636,95 @@ async def _client(
             f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
         )
 
-    http_client = httpx2.AsyncClient(
+    if transport_mode == "sse":
+        # Legacy SSE uses a GET event stream plus POST message endpoint. Its
+        # factory must use the same pinned transport and OAuth auth handler.
+        return None, sse_client(
+            connector["endpoint"],
+            headers=headers,
+            auth=auth,
+            timeout=30,
+            sse_read_timeout=300,
+            httpx_client_factory=_pinned_httpx_client_factory,
+        )
+
+    http_client = _pinned_httpx_client_factory(
         headers=headers,
         auth=auth,
         timeout=httpx2.Timeout(30, read=300),
-        follow_redirects=False,
-        trust_env=False,
-        transport=_McpPinnedTransport(),
-        event_hooks={"request": [_validate_mcp_request_target]},
     )
     transport = streamable_http_client(
         connector["endpoint"],
         http_client=http_client,
     )
     return http_client, transport
+
+
+def _is_transport_compatibility_error(exc: BaseException) -> bool:
+    """Only fall back to legacy SSE for clear HTTP transport-negotiation failures."""
+    unsupported_statuses = {404, 405, 406, 415, 501}
+    for item in _exception_chain(exc):
+        response = getattr(item, "response", None)
+        status = getattr(response, "status_code", None)
+        if status in unsupported_statuses:
+            return True
+        detail = str(item).lower()
+        if any(
+            marker in detail
+            for marker in (
+                "method not allowed",
+                "unsupported media type",
+                "not acceptable",
+                "unsupported mcp transport",
+            )
+        ):
+            return True
+    return False
+
+
+@asynccontextmanager
+async def _connected_mcp_client(
+    connector: dict[str, Any],
+    user_id: str,
+    oauth_flow_id: str | None = None,
+):
+    """Open Streamable HTTP first, then legacy SSE only when negotiation is rejected.
+
+    Fallback happens only while establishing the session. Errors from tool calls
+    are never replayed over another transport, preventing duplicate side effects.
+    """
+    for transport_mode in ("streamable_http", "sse"):
+        http_client, transport = await _client(
+            connector,
+            user_id,
+            oauth_flow_id,
+            transport_mode=transport_mode,
+        )
+        stack = AsyncExitStack()
+        try:
+            if http_client is not None:
+                await stack.enter_async_context(http_client)
+            mcp = await stack.enter_async_context(Client(transport))
+        except Exception as exc:
+            await stack.aclose()
+            if (
+                transport_mode == "streamable_http"
+                and _is_transport_compatibility_error(exc)
+            ):
+                log.info(
+                    "MCP Streamable HTTP rejected; retrying legacy SSE",
+                    extra={
+                        "connector_id": str(connector["id"]),
+                        "error_type": type(exc).__name__,
+                    },
+                )
+                continue
+            raise
+        try:
+            yield mcp
+        finally:
+            await stack.aclose()
+        return
 
 
 async def discover_tools(
@@ -648,20 +744,20 @@ async def discover_tools(
 
     stage = "transport_setup"
     try:
-        http_client, transport = await _client(connector, user_id, oauth_flow_id)
         stage = "session_initialization"
-        async with http_client:
-            async with Client(transport) as mcp:
-                stage = "tool_discovery"
-                result = await mcp.list_tools()
-                return [
-                    {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "input_schema": tool.input_schema,
-                    }
-                    for tool in result.tools
-                ]
+        async with _connected_mcp_client(
+            connector, user_id, oauth_flow_id
+        ) as mcp:
+            stage = "tool_discovery"
+            result = await mcp.list_tools()
+            return [
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
+                }
+                for tool in result.tools
+            ]
     except Exception as exc:
         category, _safe_message, http_status = _mcp_failure_details(exc)
         try:
@@ -760,57 +856,30 @@ async def call_tool(
             "tools are permitted."
         )
 
-    http_client, transport = await _client(connector, user_id)
-    async with http_client:
-        async with Client(transport) as mcp:
-            listed = await mcp.list_tools()
-            tool = next(
-                (candidate for candidate in listed.tools if candidate.name == tool_name),
-                None,
-            )
-            if tool is None:
-                raise ValueError("MCP tool is not present in the connector's current tool list.")
+    async with _connected_mcp_client(connector, user_id) as mcp:
+        listed = await mcp.list_tools()
+        tool = next(
+            (candidate for candidate in listed.tools if candidate.name == tool_name),
+            None,
+        )
+        if tool is None:
+            raise ValueError("MCP tool is not present in the connector's current tool list.")
 
-            raw_tool = (
-                tool.model_dump(mode="json", by_alias=True)
-                if hasattr(tool, "model_dump")
-                else {}
-            )
-            annotations = raw_tool.get("annotations") if isinstance(raw_tool, dict) else {}
-            if not isinstance(annotations, dict):
-                annotations = {}
+        raw_tool = (
+            tool.model_dump(mode="json", by_alias=True)
+            if hasattr(tool, "model_dump")
+            else {}
+        )
+        annotations = raw_tool.get("annotations") if isinstance(raw_tool, dict) else {}
+        if not isinstance(annotations, dict):
+            annotations = {}
 
-            input_schema = getattr(tool, "input_schema", None)
-            if isinstance(input_schema, dict):
-                try:
-                    validate_json_schema(instance=arguments, schema=input_schema)
-                except JSONSchemaValidationError as exc:
-                    audit_id = await create_mcp_tool_audit(
-                        user_id=user_id,
-                        connector_id=str(connector["id"]),
-                        connector_name=str(connector["name"]),
-                        tool_name=tool_name,
-                        arguments=arguments,
-                        confirmation_required=True,
-                        confirmed=False,
-                        status="blocked",
-                    )
-                    log.warning(
-                        "MCP tool call blocked by input validation",
-                        extra={
-                            "user_id": user_id,
-                            "connector_id": str(connector["id"]),
-                            "tool_name": tool_name,
-                            "audit_id": audit_id,
-                        },
-                    )
-                    raise InvalidMcpToolArguments(
-                        "MCP tool arguments do not match the discovered input schema."
-                    ) from exc
-
-            confirmation_required = requires_confirmation(tool_name, annotations)
-            if confirmation_required and not confirmed:
-                await create_mcp_tool_audit(
+        input_schema = getattr(tool, "input_schema", None)
+        if isinstance(input_schema, dict):
+            try:
+                validate_json_schema(instance=arguments, schema=input_schema)
+            except JSONSchemaValidationError as exc:
+                audit_id = await create_mcp_tool_audit(
                     user_id=user_id,
                     connector_id=str(connector["id"]),
                     connector_name=str(connector["name"]),
@@ -820,86 +889,111 @@ async def call_tool(
                     confirmed=False,
                     status="blocked",
                 )
-                raise PermissionError(
-                    "This MCP tool is not explicitly known to be read-only. "
-                    "Explicit confirmation is required."
+                log.warning(
+                    "MCP tool call blocked by input validation",
+                    extra={
+                        "user_id": user_id,
+                        "connector_id": str(connector["id"]),
+                        "tool_name": tool_name,
+                        "audit_id": audit_id,
+                    },
                 )
+                raise InvalidMcpToolArguments(
+                    "MCP tool arguments do not match the discovered input schema."
+                ) from exc
 
-            # Persist the invocation record before allowing any external side effect.
-            audit_id = await create_mcp_tool_audit(
+        confirmation_required = requires_confirmation(tool_name, annotations)
+        if confirmation_required and not confirmed:
+            await create_mcp_tool_audit(
                 user_id=user_id,
                 connector_id=str(connector["id"]),
                 connector_name=str(connector["name"]),
                 tool_name=tool_name,
                 arguments=arguments,
-                confirmation_required=confirmation_required,
-                confirmed=confirmed,
-                status="started",
+                confirmation_required=True,
+                confirmed=False,
+                status="blocked",
             )
-            started_at = time.monotonic()
-            try:
-                result = await mcp.call_tool(tool_name, arguments)
-            except Exception as exc:
-                try:
-                    await finish_mcp_tool_audit(
-                        user_id=user_id,
-                        audit_id=audit_id,
-                        status="failed",
-                        duration_ms=int((time.monotonic() - started_at) * 1000),
-                        error_type=type(exc).__name__,
-                    )
-                except Exception as audit_exc:
-                    log.error(
-                        "Could not finalize failed MCP audit record",
-                        extra={
-                            "audit_id": audit_id,
-                            "error_type": type(audit_exc).__name__,
-                        },
-                    )
-                raise
+            raise PermissionError(
+                "This MCP tool is not explicitly known to be read-only. "
+                "Explicit confirmation is required."
+            )
 
-            content = [
-                item.model_dump(mode="json")
-                if hasattr(item, "model_dump")
-                else str(item)
-                for item in result.content
-            ]
-            result_payload = {
-                "content": content,
-                "structured_content": result.structured_content,
-                "is_error": bool(getattr(result, "isError", False)),
-            }
-            is_error = result_payload["is_error"]
-            audit_status = "recorded"
+        # Persist the invocation record before allowing any external side effect.
+        audit_id = await create_mcp_tool_audit(
+            user_id=user_id,
+            connector_id=str(connector["id"]),
+            connector_name=str(connector["name"]),
+            tool_name=tool_name,
+            arguments=arguments,
+            confirmation_required=confirmation_required,
+            confirmed=confirmed,
+            status="started",
+        )
+        started_at = time.monotonic()
+        try:
+            result = await mcp.call_tool(tool_name, arguments)
+        except Exception as exc:
             try:
                 await finish_mcp_tool_audit(
                     user_id=user_id,
                     audit_id=audit_id,
-                    status="failed" if is_error else "succeeded",
+                    status="failed",
                     duration_ms=int((time.monotonic() - started_at) * 1000),
-                    result=result_payload,
-                    error_type="MCPToolResultError" if is_error else None,
+                    error_type=type(exc).__name__,
                 )
             except Exception as audit_exc:
-                # The external operation already ran; do not induce a duplicate by
-                # failing the response solely because final audit persistence failed.
-                audit_status = "completion_pending_reconciliation"
                 log.error(
-                    "MCP result returned but audit finalization failed",
+                    "Could not finalize failed MCP audit record",
                     extra={
                         "audit_id": audit_id,
                         "error_type": type(audit_exc).__name__,
                     },
                 )
+            raise
 
-            return {
-                **result_payload,
-                "audit_id": audit_id,
-                "audit_status": audit_status,
-                "source": "mcp_external",
-                "trusted": False,
-                "confirmation_required": confirmation_required,
-            }
+        content = [
+            item.model_dump(mode="json")
+            if hasattr(item, "model_dump")
+            else str(item)
+            for item in result.content
+        ]
+        result_payload = {
+            "content": content,
+            "structured_content": result.structured_content,
+            "is_error": bool(getattr(result, "isError", False)),
+        }
+        is_error = result_payload["is_error"]
+        audit_status = "recorded"
+        try:
+            await finish_mcp_tool_audit(
+                user_id=user_id,
+                audit_id=audit_id,
+                status="failed" if is_error else "succeeded",
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                result=result_payload,
+                error_type="MCPToolResultError" if is_error else None,
+            )
+        except Exception as audit_exc:
+            # The external operation already ran; do not induce a duplicate by
+            # failing the response solely because final audit persistence failed.
+            audit_status = "completion_pending_reconciliation"
+            log.error(
+                "MCP result returned but audit finalization failed",
+                extra={
+                    "audit_id": audit_id,
+                    "error_type": type(audit_exc).__name__,
+                },
+            )
+
+        return {
+            **result_payload,
+            "audit_id": audit_id,
+            "audit_status": audit_status,
+            "source": "mcp_external",
+            "trusted": False,
+            "confirmation_required": confirmation_required,
+        }
 
 
 
