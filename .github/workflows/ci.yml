@@ -3,7 +3,7 @@ name: PAMASMMA CI
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-final]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-final, feat/prime-native-internal-tools]
   pull_request:
     branches: [main]
 
