@@ -86,16 +86,17 @@ class Settings(BaseSettings):
     cloudflare_ai_account_id: str | None = None
     cloudflare_ai_api_token: SecretStr | None = None
     cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+    cloudflare_ai_gateway_id: str = "pamasmma"
     cloudflare_ai_timeout_seconds: int = 60
     cloudflare_ai_fallback_enabled: bool = False
 
-    # Optional external public-web search provider; never exposed to clients.
-    tavily_api_key: SecretStr | None = None
-
-    # Isolated Cloudflare Browser Run worker; credentials remain server-side.
+    # Isolated Cloudflare Browser Run and Workers AI edge gateway.
     browser_worker_url: str | None = None
     browser_worker_token: SecretStr | None = None
     browser_timeout_seconds: int = Field(default=45, ge=10, le=60)
+
+    # Optional external public-web search provider; never exposed to clients.
+    tavily_api_key: SecretStr | None = None
 
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
@@ -237,11 +238,6 @@ class Settings(BaseSettings):
         r2_values = (self.r2_account_id, self.r2_bucket_name, self.r2_access_key_id, self.r2_secret_access_key)
         if any(r2_values) and not all(r2_values):
             raise ValueError("R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY must be configured together.")
-        browser_values = (self.browser_worker_url, self.browser_worker_token)
-        if any(browser_values) and not all(browser_values):
-            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
-        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
-            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
         if self.persistence_mode not in {"postgres", "memory"}:
             raise ValueError("PERSISTENCE_MODE must be 'postgres' or 'memory'.")
         if not self.secret_key:
@@ -282,12 +278,16 @@ class Settings(BaseSettings):
         cloudflare_ai_values = (self.cloudflare_ai_account_id, self.cloudflare_ai_api_token)
         if any(cloudflare_ai_values) and not all(cloudflare_ai_values):
             raise ValueError("CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN must be configured together.")
+        browser_values = (self.browser_worker_url, self.browser_worker_token)
+        if any(browser_values) and not all(browser_values):
+            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
+        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
+            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
         if self.cloudflare_ai_fallback_enabled and not (
-            all(cloudflare_ai_values)
-            or (self.browser_worker_url and self.browser_worker_token)
+            all(cloudflare_ai_values) or all(browser_values)
         ):
             raise ValueError(
-                "Cloudflare AI fallback requires the authenticated browser worker or direct Workers AI credentials."
+                "Cloudflare AI fallback requires the authenticated edge worker or direct Workers AI credentials."
             )
         if self.gemini_thinking_level not in {"low", "medium", "high"}:
             raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
