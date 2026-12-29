@@ -18,7 +18,8 @@ export default function BackgroundWorkPage() {
   const [jobs, setJobs] = useState<PrimeBackgroundJob[]>([]);
   const [approvals, setApprovals] = useState<PrimeExecutionApproval[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyApproval, setBusyApproval] = useState<string | null>(null);\n  const [metrics, setMetrics] = useState<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string } | null>(null);
+  const [busyApproval, setBusyApproval] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string } | null>(null);
 
   const refresh = useCallback(async () => {
     const [jobResult, approvalResult, metricsResult] = await Promise.all([
