@@ -28,7 +28,7 @@ export default function BackgroundWorkPage() {
   const [nativeTools, setNativeTools] = useState<Array<{ name: string; action_class: string; description: string }>>([]);
 
   const refresh = useCallback(async () => {
-    const [jobResult, approvalResult, metricsResult] = await Promise.all([
+    const [jobResult, approvalResult, metricsResult, nativeToolsResult] = await Promise.all([
       backgroundJobs.list(),
       executionApprovals.pending(),
       backgroundJobs.metrics(),
