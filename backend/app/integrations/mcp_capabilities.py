@@ -73,7 +73,9 @@ async def get_prompt(
             None,
         )
         if prompt is None:
-            raise ValueError("Prompt is not present in this connector's current prompt list.")
+            raise ValueError(
+                "Prompt is not present in this connector's current prompt list."
+            )
         declared = {
             item.name: item for item in (prompt.arguments or [])
         }
