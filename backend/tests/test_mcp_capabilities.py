@@ -87,6 +87,16 @@ async def test_prompts_can_be_listed_and_rendered(connected_client):
     )
 
 
+def test_mcp_capability_payloads_are_json_safe_and_size_bounded():
+    assert broker._serialize_mcp_payload(
+        _Dumpable(value="safe"), label="test"
+    ) == {"value": "safe"}
+    with pytest.raises(ValueError, match="1 MiB"):
+        broker._serialize_mcp_payload(
+            {"value": "x" * 1_000_001}, label="test"
+        )
+
+
 @pytest.mark.asyncio
 async def test_oauth_resources_and_prompts_require_authorization(monkeypatch):
     monkeypatch.setattr(
