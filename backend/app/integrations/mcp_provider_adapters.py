@@ -29,7 +29,11 @@ _BLOCKED_CUSTOM_HEADERS = {
 }
 
 
-def normalize_custom_mcp_headers(headers: object) -> dict[str, str]:
+def normalize_custom_mcp_headers(
+    headers: object,
+    *,
+    block_authorization: bool = False,
+) -> dict[str, str]:
     """Validate user-provided HTTP headers without allowing transport overrides."""
     if not isinstance(headers, dict) or not headers:
         raise ValueError("Custom-header authentication requires at least one HTTP header.")
@@ -47,6 +51,8 @@ def normalize_custom_mcp_headers(headers: object) -> dict[str, str]:
             raise ValueError(f"Invalid custom MCP header name: {raw_name!r}.")
         if lowered in _BLOCKED_CUSTOM_HEADERS:
             raise ValueError(f"The {name} header is managed by PAMASMMA's MCP transport.")
+        if block_authorization and lowered == "authorization":
+            raise ValueError("The Authorization header is managed by the selected Bearer/OAuth authentication mode.")
         if lowered in seen:
             raise ValueError("Custom MCP header names must be unique, ignoring case.")
         if not raw_value or len(raw_value) > 8192:
