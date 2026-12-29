@@ -162,6 +162,16 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
             completed.append({"key": step_key, "status": "completed", "result": prior["output_data"]})
             continue
         if prior and prior["status"] == "running":
+            await db.execute(text("""
+                UPDATE pamasmma_agent_runs
+                SET status='failed',
+                    output_data=CAST(:output AS jsonb),
+                    completed_at=now()
+                WHERE job_id=:job_id AND user_id=:user_id AND step_key=:step_key
+                  AND status='running'
+            """), {"output": json.dumps({"error": "outcome_unknown", "replay_blocked": True}),
+                   "job_id": job["id"], "user_id": job["user_id"], "step_key": step_key})
+            await db.commit()
             raise RuntimeError("workflow_step_outcome_unknown")
         if prior and prior["status"] in {"failed", "skipped"}:
             raise RuntimeError("workflow_step_previously_failed")
