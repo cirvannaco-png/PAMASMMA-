@@ -1,6 +1,4 @@
 """Provider scope normalization, persistence and consent metadata regressions."""
-from unittest.mock import AsyncMock
-
 import pytest
 
 import app.integrations.mcp as mcp_module
