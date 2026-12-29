@@ -434,8 +434,12 @@ async def mcp_oauth_disconnect(
     current_user: CurrentUser,
 ) -> dict:
     try:
-        await disconnect_oauth(current_user["user_id"], connector_id)
-        return {"status": "disconnected", "connector_id": connector_id}
+        result = await disconnect_oauth(current_user["user_id"], connector_id)
+        return {
+            "status": "disconnected",
+            "connector_id": connector_id,
+            "remote_revocation": result.get("remote_revocation", "unknown"),
+        }
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
 
