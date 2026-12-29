@@ -274,8 +274,8 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
            "job_status": "queued" if body.decision == "approve" else "cancelled"})
     return {"approval_id": str(approval_id), "status": next_status,
             "job_id": str(approval["job_id"]),
-            "execution_enabled": False,
-            "notice": "Approval records the decision. External tool execution is not enabled in this release slice."}
+            "execution_enabled": body.decision == "approve",
+            "notice": "Approved workflow is queued for governed execution." if body.decision == "approve" else "Workflow rejected; no external action will run."}
 
 
 @router.get("/approvals/pending")
