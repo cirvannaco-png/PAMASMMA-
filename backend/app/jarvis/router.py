@@ -18,7 +18,6 @@ from app.config import get_settings
 from app.database import get_db
 from app.intelligence.engine import CognitiveEngine
 from app.jarvis.scope import jarvis_memory_scope
-from app.persona.router import load_persona_profile
 from app.jarvis.service import (
     ConversationNotFound,
     DelegationAlreadyInProgress,
@@ -38,6 +37,7 @@ from app.jarvis.service import (
     register_voice_session,
 )
 from app.jarvis.system import JarvisSystem
+from app.persona.router import load_persona_profile
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/jarvis", tags=["JARVIS"])
