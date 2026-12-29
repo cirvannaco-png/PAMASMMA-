@@ -184,7 +184,7 @@ export default function IntegrationsPage() {
         oauth_token_endpoint_auth_method: oauthTokenMethod,
         enabled: true,
       });
-      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{\n  \"X-API-Key\": \"\"\n}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
+      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
       await load();
       toast.success("MCP connector registered.");
     } catch (error) {
