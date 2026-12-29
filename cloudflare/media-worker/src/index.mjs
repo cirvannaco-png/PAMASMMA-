@@ -57,8 +57,8 @@ export default {
     if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
         typeof payload.job_id !== "string" || !JOB_ID.test(payload.job_id) ||
         typeof payload.kind !== "string" || !ALLOWED_KINDS.has(payload.kind) ||
-        typeof payload.owner_ref !== "string" || payload.owner_ref.length > 160 ||
-        typeof payload.payload_ref !== "string" || payload.payload_ref.length > 1024) {
+        typeof payload.owner_ref !== "string" || payload.owner_ref.length < 1 || payload.owner_ref.length > 160 ||
+        typeof payload.payload_ref !== "string" || payload.payload_ref.length < 1 || payload.payload_ref.length > 1024) {
       return json({ error: "invalid_job_contract" }, 422);
     }
     const message = {
