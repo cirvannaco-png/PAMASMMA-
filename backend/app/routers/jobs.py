@@ -66,7 +66,7 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
         elif not step.connector_id or not step.tool_name:
             raise ValueError("Every remote workflow step must bind to an enabled MCP connector and tool.")
         elif step.action_class == "internal_write":
-            raise ValueError("Internal writes must use a registered PAMASMMA native tool.")
+            raise ValueError("Native internal tool is not registered for this action.")
         if len(set(step.depends_on)) != len(step.depends_on):
             raise ValueError("Workflow dependencies must not contain duplicates.")
         if any(dep not in by_key or dep == step.key for dep in step.depends_on):
