@@ -5,13 +5,13 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 
 function validHost(value) {
   if (typeof value !== "string" || value.length > 253) throw new Error("Invalid allowed domain.");
-  const host = value.trim().toLowerCase().replace(/\\.$/, "");
+  const host = value.trim().toLowerCase().replace(/\.$/, "");
   if (!host || host.includes("/") || host.includes(":") || host.includes("@") ||
       host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(host) || host.includes("..")) {
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes("..")) {
     throw new Error("Only public DNS hostnames are permitted.");
   }
-  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(host)) {
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) {
     throw new Error("Invalid public hostname.");
   }
   return host;
