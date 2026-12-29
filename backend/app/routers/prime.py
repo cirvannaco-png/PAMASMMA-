@@ -6,6 +6,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from email.utils import parseaddr
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -423,12 +424,18 @@ async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
         sender = headers.get("from", "")
         recipient = headers.get("to", "")
         direction = "outbound" if owner_email and owner_email in sender.lower() else "inbound"
+        peer_email = parseaddr(sender if direction == "inbound" else recipient)[1].lower()
+        contact_id = await db.scalar(text("""
+            SELECT id FROM pamasmma_contacts
+            WHERE user_id=:user_id AND lower(email)=:email
+            ORDER BY created_at LIMIT 1
+        """), {"user_id": user["user_id"], "email": peer_email}) if peer_email else None
         subject = headers.get("subject")
         body_text = _gmail_plain_text(payload) or str(message.get("snippet") or "")
         result = await db.execute(text("""
             INSERT INTO pamasmma_communications
-              (id,user_id,provider,external_thread_id,external_message_id,direction,subject,body,received_at,metadata)
-            VALUES (:id,:user_id,'gmail',:thread_id,:message_id,:direction,:subject,:body,
+              (id,user_id,contact_id,provider,external_thread_id,external_message_id,direction,subject,body,received_at,metadata)
+            VALUES (:id,:user_id,:contact_id,'gmail',:thread_id,:message_id,:direction,:subject,:body,
                     to_timestamp(CAST(:internal_date AS double precision)/1000.0),
                     CAST(:metadata AS jsonb))
             ON CONFLICT (user_id,provider,external_message_id) DO NOTHING
