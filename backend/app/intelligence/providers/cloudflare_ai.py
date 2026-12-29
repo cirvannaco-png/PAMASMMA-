@@ -33,14 +33,14 @@ class CloudflareAiProvider:
             result.append({"role": "system", "content": system_prompt.strip()})
         has_user = False
         for message in messages:
-            role = message.get("role")
-            content = message.get("content")
-            if role not in {"user", "assistant", "model", "system"}:
+            role_value: object = message.get("role")
+            content_value: object = message.get("content")
+            if not isinstance(role_value, str) or role_value not in {"user", "assistant", "model", "system"}:
                 continue
-            if not isinstance(content, str) or not content.strip():
+            if not isinstance(content_value, str) or not content_value.strip():
                 continue
-            normalized_role = "assistant" if role == "model" else role
-            result.append({"role": normalized_role, "content": content.strip()})
+            normalized_role = "assistant" if role_value == "model" else role_value
+            result.append({"role": normalized_role, "content": content_value.strip()})
             has_user = has_user or normalized_role == "user"
         if not has_user:
             raise ValueError("Cloudflare Workers AI requires at least one non-empty user message.")
@@ -97,7 +97,7 @@ class CloudflareAiProvider:
             generated = data.get("response")
             if not isinstance(generated, str) or not generated.strip():
                 raise RuntimeError("Cloudflare AI Gateway returned no user-facing text content.")
-            return generated.strip()
+            return str(generated).strip()
         result = data.get("result")
         if not isinstance(result, dict):
             raise RuntimeError("Cloudflare AI Gateway returned an invalid response.")
@@ -128,7 +128,7 @@ class CloudflareAiProvider:
                     "total_tokens": usage.get("total_tokens"),
                 },
             )
-        return generated.strip()
+        return str(generated).strip()
 
     async def stream(
         self,
