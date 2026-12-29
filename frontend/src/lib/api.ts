@@ -980,8 +980,10 @@ export interface PersonaBrandProfile {
 
 export interface PersonaProfile {
   preferred_name: string;
+  identity_archetype: "self_described" | "builder" | "creator" | "strategist" | "connector" | "explorer" | "operator" | "learner";
   introduction: string;
   interests: string[];
+  values: string[];
   goals: string[];
   working_style: "structured" | "collaborative" | "independent" | "exploratory";
   communication_style: "direct" | "warm" | "analytical" | "expressive" | "balanced";
