@@ -18,15 +18,17 @@ export default function BackgroundWorkPage() {
   const [jobs, setJobs] = useState<PrimeBackgroundJob[]>([]);
   const [approvals, setApprovals] = useState<PrimeExecutionApproval[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyApproval, setBusyApproval] = useState<string | null>(null);
+  const [busyApproval, setBusyApproval] = useState<string | null>(null);\n  const [metrics, setMetrics] = useState<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string } | null>(null);
 
   const refresh = useCallback(async () => {
-    const [jobResult, approvalResult] = await Promise.all([
+    const [jobResult, approvalResult, metricsResult] = await Promise.all([
       backgroundJobs.list(),
       executionApprovals.pending(),
+      backgroundJobs.metrics(),
     ]);
     setJobs(jobResult.jobs);
     setApprovals(approvalResult.approvals);
+    setMetrics(metricsResult);
   }, []);
 
   useEffect(() => {
@@ -36,11 +38,12 @@ export default function BackgroundWorkPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    Promise.all([backgroundJobs.list(), executionApprovals.pending()])
-      .then(([jobResult, approvalResult]) => {
+    Promise.all([backgroundJobs.list(), executionApprovals.pending(), backgroundJobs.metrics()])
+      .then(([jobResult, approvalResult, metricsResult]) => {
         if (!active) return;
         setJobs(jobResult.jobs);
         setApprovals(approvalResult.approvals);
+        setMetrics(metricsResult);
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load background work."))
       .finally(() => { if (active) setLoading(false); });
@@ -89,7 +92,16 @@ export default function BackgroundWorkPage() {
 
         <section className="mb-6 rounded-2xl border border-[#D8B76A]/15 bg-[#14121B] p-4">
           <p className="text-xs font-semibold text-[#E7CB8F]">Autonomy boundary</p>
-          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">PAMASMMA can persist and validate workflow plans, execute the currently registered project snapshot handler, and record approval decisions. External MCP/Skills execution is not enabled in this first release slice. Approval never silently grants a remote tool permission.</p>
+          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">The worker executes project snapshots and explicitly bound MCP workflow steps. Read-only calls are checked against tool annotations; external writes require a recorded approval. If a remote action's outcome becomes uncertain after interruption, PAMASMMA blocks automatic replay. Native internal tools and Skills execution are not yet registered.</p>
+        </section>
+
+        <section className="mb-6 grid gap-3 sm:grid-cols-4">
+          {[
+            ["Queued", metrics?.counts.queued ?? 0],
+            ["Running", metrics?.counts.running ?? 0],
+            ["Active leases", metrics?.leases.active ?? 0],
+            ["Expired leases", metrics?.leases.expired ?? 0],
+          ].map(([label, value]) => <article key={String(label)} className="rounded-xl border border-white/[.07] bg-[#14121B] p-4"><p className="text-[10px] text-[#91899D]">{label}</p><p className="mt-2 font-mono text-xl text-[#E7CB8F]">{value}</p></article>)}
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.75fr)]">
