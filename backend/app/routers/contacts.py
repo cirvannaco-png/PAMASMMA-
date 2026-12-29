@@ -58,6 +58,10 @@ class MessageSend(BaseModel):
     idempotency_key: str = Field(min_length=16, max_length=100)
 
 
+class MessageReconcile(BaseModel):
+    confirm_not_delivered: bool = False
+
+
 def _require_db(db: AsyncSession | None) -> AsyncSession:
     if db is None:
         raise HTTPException(status_code=503, detail="Persistent contact storage is unavailable.")
@@ -214,7 +218,7 @@ async def conversation_messages(conversation_id: uuid.UUID, user: CurrentUser,
     if not exists:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     rows = (await session.execute(text("""
-        SELECT id,direction,message_type,body,attachments,delivery_status,sent_at,created_at
+        SELECT id,direction,message_type,body,attachments,delivery_status,metadata,sent_at,created_at
         FROM pamasmma_messages WHERE conversation_id=:id AND user_id=:user_id
         ORDER BY created_at DESC LIMIT :limit
     """), {"id": conversation_id, "user_id": user["user_id"], "limit": limit})).mappings().all()
@@ -290,6 +294,22 @@ async def send_conversation_message(
                 "This send request already exists with status "
                 f"{existing['delivery_status']}. Do not resend with a new key until you "
                 "have checked the provider and conversation history."
+            ),
+        )
+
+    uncertain = (await session.execute(text("""
+        SELECT id,created_at FROM pamasmma_messages
+        WHERE user_id=:user_id AND conversation_id=:conversation_id
+          AND direction='outbound' AND delivery_status='queued'
+          AND metadata->>'delivery_state' IN ('sending','outcome_unknown')
+        ORDER BY created_at DESC LIMIT 1
+    """), {"user_id": user["user_id"], "conversation_id": conversation_id})).mappings().first()
+    if uncertain:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A previous message has an uncertain delivery outcome. Check the provider, "
+                "then explicitly reconcile it as not delivered before sending another message."
             ),
         )
 
@@ -426,3 +446,43 @@ async def send_conversation_message(
     """), {"sent_at": sent_at, "conversation_id": conversation_id, "user_id": user["user_id"]})
     await session.commit()
     return {"message": dict(row), "status": "sent", "duplicate": False}
+
+
+@communications_router.post("/{conversation_id}/messages/{message_id}/reconcile")
+async def reconcile_uncertain_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: MessageReconcile,
+    user: CurrentUser,
+    db: Database,
+) -> dict:
+    """Clear an uncertain send only after the owner confirms it was not delivered."""
+    session = _require_db(db)
+    if not body.confirm_not_delivered:
+        raise HTTPException(
+            status_code=409,
+            detail="Explicit confirmation that the provider did not deliver this message is required.",
+        )
+    row = (await session.execute(text("""
+        SELECT id,delivery_status,metadata
+        FROM pamasmma_messages
+        WHERE id=:message_id AND conversation_id=:conversation_id AND user_id=:user_id
+          AND direction='outbound'
+        FOR UPDATE
+    """), {"message_id": message_id, "conversation_id": conversation_id,
+           "user_id": user["user_id"]})).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Outbound message not found.")
+    metadata = row["metadata"] or {}
+    if row["delivery_status"] != "queued" or metadata.get("delivery_state") not in {"sending", "outcome_unknown"}:
+        raise HTTPException(status_code=409, detail="Only messages with an uncertain delivery outcome can be reconciled.")
+    await session.execute(text("""
+        UPDATE pamasmma_messages
+        SET delivery_status='failed',
+            metadata=metadata || CAST(:metadata AS jsonb)
+        WHERE id=:message_id AND conversation_id=:conversation_id AND user_id=:user_id
+    """), {"message_id": message_id, "conversation_id": conversation_id, "user_id": user["user_id"],
+           "metadata": json.dumps({"delivery_state": "reconciled_not_delivered",
+                                   "reconciled_at": datetime.now(UTC).isoformat()})})
+    await session.commit()
+    return {"message_id": str(message_id), "status": "failed", "reconciled": True}
