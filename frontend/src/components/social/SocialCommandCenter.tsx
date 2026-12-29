@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
 
 import { social } from "@/lib/api";
-import { PostizContentStudio } from "@/components/social/PostizContentStudio";
+import { BufferStudio } from "@/components/social/BufferStudio";
 
 type Account = {
   id: string;
@@ -900,7 +900,7 @@ export function SocialCommandCenter() {
           </div>
         )}
 
-        {tab === "content" && <PostizContentStudio />}
+        {tab === "content" && <BufferStudio />}
 
         {tab === "engagement" && (
           <div>
