@@ -306,6 +306,8 @@ async def send_conversation_message(
     whatsapp_token: str | None = None
     whatsapp_phone_number_id: str | None = None
     whatsapp_recipient: str | None = None
+    provider_account_id: str | None = None
+    whatsapp_account_id: str | None = None
     subject = (body.subject or str(conversation["title"] or "")).strip()
     if provider == "gmail":
         account_id, _, _thread_id = external_id.partition(":")
@@ -316,6 +318,7 @@ async def send_conversation_message(
             raise HTTPException(status_code=422, detail="Add a valid email address to the linked contact before sending.")
         if not subject:
             raise HTTPException(status_code=422, detail="An email subject is required.")
+        provider_account_id = account_id
         try:
             from app.integrations.store import google_access_token
             gmail_token = await google_access_token(str(user["user_id"]), account_id)
@@ -337,6 +340,8 @@ async def send_conversation_message(
         if not account:
             raise HTTPException(status_code=424, detail="No active WhatsApp Business account is connected for this conversation.")
         whatsapp_token = decrypt_secret(str(account["access_token_enc"]))
+        whatsapp_account_id = str(account["id"])
+        provider_account_id = whatsapp_account_id
         recipient_value = whatsapp_recipient
         message_type = "text"
 
@@ -346,7 +351,7 @@ async def send_conversation_message(
         "provider": provider,
         "delivery_state": "sending",
         "recipient": recipient_value,
-        "account_id": account_id if provider == "gmail" else str(account["id"]),
+        "account_id": provider_account_id,
     }
     queued = (await session.execute(text("""
         INSERT INTO pamasmma_messages
@@ -370,7 +375,7 @@ async def send_conversation_message(
             provider_result = await get_provider(Platform.WHATSAPP).publish(
                 str(whatsapp_token),
                 PublishCommand(
-                    account_id=str(account["id"]),
+                    account_id=str(whatsapp_account_id),
                     text=body.body,
                     platform_options={"to": recipient_value},
                 ),
