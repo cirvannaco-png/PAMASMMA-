@@ -3,8 +3,10 @@ from app.routers.jobs import WorkflowStep, validate_workflow
 
 
 def test_native_tool_registry_is_explicit_and_permission_typed() -> None:
-    assert get_internal_tool("pamasmma.contacts.search").action_class == "read"
-    assert get_internal_tool("pamasmma.projects.create_intelligence_record").action_class == "internal_write"
+    contacts = get_internal_tool("pamasmma.contacts.search")
+    create_record = get_internal_tool("pamasmma.projects.create_intelligence_record")
+    assert contacts is not None and contacts.action_class == "read"
+    assert create_record is not None and create_record.action_class == "internal_write"
     assert get_internal_tool("pamasmma.anything.execute") is None
     assert {item["name"] for item in list_internal_tools()} >= {
         "pamasmma.projects.get_summary",
