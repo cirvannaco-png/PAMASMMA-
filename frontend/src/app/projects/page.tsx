@@ -103,7 +103,7 @@ export default function ProjectsPage() {
   }
 
   useEffect(() => {
-    if (!selected || !isAuthenticated) { setRecords([]); return; }
+    if (!selected || !isAuthenticated) return;
     let active = true;
     prime.projectRecords(selected).then((result) => { if (active) setRecords(result.records); })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load project intelligence."));
