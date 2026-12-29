@@ -112,6 +112,22 @@ export default function ContactsPage() {
     }
   }
 
+  async function reconcileMessage(messageId: string) {
+    const thread = threads.find((item) => item.id === selectedThread);
+    if (!thread) return;
+    const confirmed = window.confirm("Have you checked the connected provider and confirmed this message was NOT delivered? PAMASMMA will only clear the uncertain state after your confirmation.");
+    if (!confirmed) return;
+    try {
+      await communications.reconcile(thread.id, messageId);
+      setSendRequestId("");
+      const [result] = await Promise.all([communications.messages(thread.id), loadInbox()]);
+      setMessages(result.messages);
+      toast.success("Uncertain send reconciled as not delivered. You may now create a new send request.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Message could not be reconciled.");
+    }
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const thread = threads.find((item) => item.id === selectedThread);
@@ -250,7 +266,8 @@ export default function ContactsPage() {
                 <div className="space-y-3">
                   {messages.map((message) => <div key={message.id} className={`max-w-[88%] rounded-2xl border p-3 text-xs leading-5 ${message.direction === "outbound" ? "ml-auto border-[var(--pm-accent)]/20 bg-[var(--pm-accent-soft)]" : "border-white/10 bg-black/10"}`}>
                     <p>{message.body}</p>
-                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}</p>
+                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}{typeof message.metadata?.delivery_state === "string" ? " · " + message.metadata.delivery_state : ""}</p>
+                    {message.direction === "outbound" && message.delivery_status === "queued" && ["sending", "outcome_unknown"].includes(String(message.metadata?.delivery_state || "")) && selectedThread && <button type="button" onClick={() => void reconcileMessage(message.id)} className="mt-2 rounded-lg border border-amber-500/30 px-2 py-1 text-[9px] text-amber-300">I checked provider: not delivered</button>}
                   </div>)}
                 </div>
               )}
