@@ -942,3 +942,84 @@ async def test_mcp_custom_headers_are_sent_without_bearer_reencoding(monkeypatch
     assert captured["auth"] is None
     assert captured["follow_redirects"] is False
     assert captured["trust_env"] is False
+
+
+def test_mcp_oauth_scopes_are_normalized_and_accepted():
+    connector = McpConnectorCreate(
+        name="Scoped OAuth MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="oauth",
+        oauth_scopes="posts:read   posts:write offline_access",
+    )
+    assert connector.oauth_scopes == "posts:read posts:write offline_access"
+
+
+@pytest.mark.parametrize("auth_mode", ["none", "bearer", "custom_headers"])
+def test_mcp_oauth_scopes_require_oauth_authentication(auth_mode):
+    with pytest.raises(ValueError, match="OAuth scopes require auth_mode='oauth'"):
+        McpConnectorCreate(
+            name="Incorrectly scoped MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode=auth_mode,
+            bearer_token="token" if auth_mode == "bearer" else None,
+            custom_headers={"X-API-Key": "key"} if auth_mode == "custom_headers" else None,
+            oauth_scopes="read",
+        )
+
+
+@pytest.mark.parametrize(
+    "scopes",
+    [
+        "posts:read posts:read",
+        'posts:read bad"scope',
+        "scope\\token",
+        "scope\\nInjected",
+        " ".join(f"scope{i}" for i in range(65)),
+        "   ",
+    ],
+)
+def test_mcp_oauth_scopes_reject_duplicates_invalid_tokens_and_excessive_lists(scopes):
+    with pytest.raises(ValueError, match="OAuth scopes must be unique"):
+        McpConnectorCreate(
+            name="Invalid scope MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="oauth",
+            oauth_scopes=scopes,
+        )
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_scopes_are_persisted_and_listed(monkeypatch):
+    import app.integrations.store as store
+
+    captured = {}
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def execute(self, _statement, params):
+            captured.update(params)
+
+        async def commit(self):
+            captured["committed"] = True
+
+    monkeypatch.setattr(store, "AsyncSessionLocal", FakeSession)
+
+    connector = await store.save_mcp_connector(
+        "owner-1",
+        "Scoped OAuth MCP",
+        "https://mcp.vendor.example/mcp",
+        None,
+        True,
+        "oauth",
+        None,
+        "posts:read   posts:write",
+    )
+
+    assert captured["oauth_scopes"] == "posts:read posts:write"
+    assert captured["committed"] is True
+    assert connector["oauth_scopes"] == "posts:read posts:write"
