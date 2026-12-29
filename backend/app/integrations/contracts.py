@@ -2,6 +2,8 @@
 from enum import StrEnum
 from typing import Literal
 
+import re
+
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 from app.integrations.mcp_provider_adapters import (
@@ -45,6 +47,7 @@ class McpConnectorCreate(BaseModel):
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
     oauth_issuer: str | None = Field(default=None, min_length=1, max_length=2000)
+    oauth_scopes: str | None = Field(default=None, max_length=2000)
     oauth_token_endpoint_auth_method: Literal[
         "none", "client_secret_post", "client_secret_basic"
     ] = "client_secret_post"
@@ -57,21 +60,35 @@ class McpConnectorCreate(BaseModel):
             or self.oauth_client_id
             or self.oauth_client_secret
             or self.oauth_issuer
+            or self.oauth_scopes
             or self.custom_headers
         ):
             raise ValueError("Public MCP mode cannot include credentials.")
         if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.custom_headers
+            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.oauth_scopes or self.custom_headers
         ):
             raise ValueError("OAuth credentials and custom headers require their matching authentication mode.")
         if self.auth_mode == "oauth" and (self.bearer_token or self.custom_headers):
             raise ValueError("Bearer and custom-header credentials cannot be combined with OAuth.")
         if self.auth_mode == "custom_headers":
-            if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer:
+            if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.oauth_scopes:
                 raise ValueError("Custom headers cannot be combined with bearer or OAuth credentials.")
             self.custom_headers = normalize_custom_mcp_headers(self.custom_headers)
         elif self.custom_headers:
             raise ValueError("custom_headers require auth_mode='custom_headers'.")
+        if self.oauth_scopes is not None:
+            scope_tokens = self.oauth_scopes.split()
+            if (
+                not scope_tokens
+                or len(scope_tokens) > 64
+                or len(scope_tokens) != len(set(scope_tokens))
+                or any(
+                    not re.fullmatch(r"[\x21\x23-\x5B\x5D-\x7E]{1,128}", token)
+                    for token in scope_tokens
+                )
+            ):
+                raise ValueError("OAuth scopes must be unique, valid space-separated scope tokens.")
+            self.oauth_scopes = " ".join(scope_tokens)
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
         if (
