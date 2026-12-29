@@ -139,6 +139,7 @@ export default function IntegrationsPage() {
     setAuthMode("oauth");
     setOauthIssuer("https://mcp.hubspot.com");
     setOauthTokenMethod("client_secret_post");
+    setOauthScopes("");
     toast("HubSpot requires a pre-registered MCP connector. Enter its issued client ID and secret.");
   };
 
