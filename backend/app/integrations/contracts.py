@@ -120,6 +120,21 @@ class McpConnectorCreate(BaseModel):
         return self
 
 
+class McpResourceRead(BaseModel):
+    uri: str = Field(min_length=1, max_length=4000)
+
+
+class McpPromptGet(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    arguments: dict[str, str] = Field(default_factory=dict, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_argument_sizes(self):
+        if any(len(key) > 255 or len(value) > 4000 for key, value in self.arguments.items()):
+            raise ValueError("MCP prompt arguments exceed the supported limits.")
+        return self
+
+
 class McpToolCall(BaseModel):
     tool_name:str=Field(min_length=1,max_length=255)
     arguments:dict=Field(default_factory=dict)
