@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
-import "./globals.css";\nimport "./persona/persona.css";
+import "./globals.css";
+import "./persona/persona.css";
 import { InstallPwaButton, PwaRuntime } from "./PwaRuntime";
-import { LaunchSplash } from "./LaunchSplash";\nimport { ThemeRuntime } from "@/components/theme/ThemeRuntime";
+import { LaunchSplash } from "./LaunchSplash";
+import { ThemeRuntime } from "@/components/theme/ThemeRuntime";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], display: "swap" });
@@ -34,7 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" type="image/webp" href="/brand/pamasmma-mark.webp" />
       </head>
       <body className="min-h-screen overflow-x-hidden bg-[#0b1010]">
-        <PwaRuntime />\n        <ThemeRuntime />
+        <PwaRuntime />
+        <ThemeRuntime />
         <LaunchSplash />
         {children}
         <div className="fixed bottom-4 right-4 z-50"><InstallPwaButton /></div>
