@@ -5,7 +5,6 @@ GitHub Actions step. They intentionally use read-only/public discovery tools.
 """
 
 import os
-
 import pytest
 
 
