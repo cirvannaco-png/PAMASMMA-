@@ -131,10 +131,12 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
             approval = (await db.execute(text("""
                 INSERT INTO pamasmma_execution_approvals
                   (id,job_id,user_id,action_type,action_summary,expires_at)
-                VALUES (:id,:job_id,:user_id,'workflow_external_execution',:summary,now() + interval '24 hours')
+                VALUES (:id,:job_id,:user_id,'workflow_external_execution',:summary,
+                        GREATEST(now() + interval '24 hours', COALESCE(:scheduled_at,now()) + interval '24 hours'))
                 RETURNING id,status,expires_at
             """), {"id": uuid.uuid4(), "job_id": job["id"], "user_id": user["user_id"],
-                   "summary": body.objective[:1000]})).mappings().one()
+                   "summary": body.objective[:1000],
+                   "scheduled_at": body.scheduled_at.astimezone(UTC) if body.scheduled_at else None})).mappings().one()
             await db.execute(text("""
                 UPDATE pamasmma_background_jobs SET status='waiting_approval',updated_at=now()
                 WHERE id=:job_id AND user_id=:user_id
