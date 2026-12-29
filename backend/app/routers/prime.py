@@ -102,6 +102,26 @@ def _record(row) -> dict:
     return item
 
 
+async def _dependency_would_cycle(db: AsyncSession, project_id: uuid.UUID,
+                                    user_id: str, record_id: uuid.UUID,
+                                    depends_on_id: uuid.UUID) -> bool:
+    return bool(await db.scalar(text("""
+        WITH RECURSIVE chain(id,depends_on_id,path) AS (
+            SELECT id,depends_on_id,ARRAY[id]
+            FROM pamasmma_project_intelligence
+            WHERE id=:depends_on_id AND project_id=:project_id AND user_id=:user_id
+          UNION ALL
+            SELECT parent.id,parent.depends_on_id,chain.path || parent.id
+            FROM pamasmma_project_intelligence parent
+            JOIN chain ON parent.id=chain.depends_on_id
+            WHERE parent.project_id=:project_id AND parent.user_id=:user_id
+              AND NOT parent.id=ANY(chain.path)
+        )
+        SELECT EXISTS(SELECT 1 FROM chain WHERE id=:record_id)
+    """), {"project_id": project_id, "user_id": user_id,
+           "record_id": record_id, "depends_on_id": depends_on_id}))
+
+
 @router.get("/projects/{project_id}/records")
 async def list_project_records(project_id: uuid.UUID, user: CurrentUser, db: Database,
                                kind: str | None = Query(default=None)) -> dict:
@@ -167,6 +187,8 @@ async def patch_project_record(project_id: uuid.UUID, record_id: uuid.UUID,
                "user_id": user["user_id"], "record_id": record_id})).first()
         if not dependency:
             raise HTTPException(422, "Dependency must reference another record in this project.")
+        if await _dependency_would_cycle(db, project_id, user["user_id"], record_id, values["depends_on_id"]):
+            raise HTTPException(422, "Dependency would create a project dependency cycle.")
     current = (await db.execute(text("""
         SELECT * FROM pamasmma_project_intelligence
         WHERE id=:id AND project_id=:project_id AND user_id=:user_id FOR UPDATE
