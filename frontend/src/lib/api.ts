@@ -872,11 +872,14 @@ export interface PrimeBackgroundJob {
 }
 
 export const backgroundJobs = {
-  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
+  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string; scheduled_at?: string }) =>
     apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
   list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
   get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
   cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
+  metrics: () => apiFetch<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string }>("/jobs/metrics"),
+  createWorkflow: (body: { objective: string; steps: Array<{ key: string; agent: string; description: string; depends_on?: string[]; action_class: "read" | "internal_write" | "external_write" | "destructive" | "financial"; connector_id: string; tool_name: string; arguments?: Record<string, unknown> }>; scheduled_at?: string }) =>
+    apiFetch<{ job: PrimeBackgroundJob; approval_required_before_external_execution: boolean; approval?: PrimeExecutionApproval | null }>("/jobs/workflows", { method: "POST", body: JSON.stringify(body) }),
 };
 
 export interface PrimeExecutionApproval {
@@ -999,4 +1002,55 @@ export const persona = {
     method: "PUT", body: JSON.stringify(profile),
   }),
   remove: () => apiFetch<{ status: string }>("/persona", { method: "DELETE" }),
+};
+
+
+export interface PrimeProjectRecord {
+  id: string;
+  project_id: string;
+  user_id: string;
+  kind: "goal" | "milestone" | "budget" | "decision" | "risk" | "dependency";
+  title: string;
+  description: string;
+  status: string;
+  amount: string | null;
+  currency: string | null;
+  target_date: string | null;
+  depends_on_id: string | null;
+  metadata: Record<string, unknown>;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrimeOfflineMutation {
+  idempotency_key: string;
+  entity_type: "project_record";
+  entity_id: string;
+  operation: "create" | "update" | "delete";
+  base_version: number;
+  payload: Record<string, unknown>;
+}
+
+export const prime = {
+  projectRecords: (projectId: string, kind?: PrimeProjectRecord["kind"]) =>
+    apiFetch<{ records: PrimeProjectRecord[]; count: number }>(
+      \`/prime/projects/\${encodeURIComponent(projectId)}/records\${kind ? \`?kind=\${encodeURIComponent(kind)}\` : ""}\`,
+    ),
+  createProjectRecord: (projectId: string, body: Omit<PrimeProjectRecord, "id" | "project_id" | "user_id" | "version" | "created_at" | "updated_at">) =>
+    apiFetch<{ record: PrimeProjectRecord }>(\`/prime/projects/\${encodeURIComponent(projectId)}/records\`, {
+      method: "POST", body: JSON.stringify(body),
+    }),
+  updateProjectRecord: (projectId: string, recordId: string, body: { expected_version: number } & Partial<PrimeProjectRecord>) =>
+    apiFetch<{ record: PrimeProjectRecord }>(\`/prime/projects/\${encodeURIComponent(projectId)}/records/\${encodeURIComponent(recordId)}\`, {
+      method: "PATCH", body: JSON.stringify(body),
+    }),
+  syncOffline: (mutations: PrimeOfflineMutation[]) =>
+    apiFetch<{ results: Array<{ idempotency_key: string; status: string; result: unknown }>; applied: number; conflicts: number }>(
+      "/prime/offline/sync", { method: "POST", body: JSON.stringify({ mutations }) },
+    ),
+  syncGmail: (accountId: string) =>
+    apiFetch<{ provider: string; fetched: number; inserted: number }>(
+      \`/prime/inbox/sync/gmail/\${encodeURIComponent(accountId)}\`, { method: "POST" },
+    ),
 };
