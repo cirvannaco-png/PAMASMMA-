@@ -292,38 +292,41 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                                  {"id": mutation.entity_id, "user_id": user["user_id"]})
                 state, output = "applied", {"deleted": str(mutation.entity_id)}
             else:
-                patch = ProjectRecordPatch.model_validate({**mutation.payload, "expected_version": mutation.base_version})
-                values = patch.model_dump(exclude={"expected_version"}, exclude_unset=True)
-                if current["kind"] == "budget":
-                    next_amount = values.get("amount", current["amount"])
-                    next_currency = values.get("currency", current["currency"])
-                    if next_amount is None or next_currency is None:
-                        raise ValueError("budget_requires_amount_and_currency")
-                if values.get("depends_on_id"):
-                    if await _dependency_would_cycle(db, current["project_id"], user["user_id"],
-                                                     mutation.entity_id, values["depends_on_id"]):
-                        raise ValueError("dependency_cycle")
-                if values:
-                    assignments, params = [], {"id": mutation.entity_id, "user_id": user["user_id"],
-                                                "base_version": mutation.base_version}
-                    for key, value in values.items():
-                        if key == "metadata":
-                            assignments.append("metadata=metadata || CAST(:metadata AS jsonb)")
-                            params[key] = json.dumps(value)
+                try:
+                    patch = ProjectRecordPatch.model_validate({**mutation.payload, "expected_version": mutation.base_version})
+                    values = patch.model_dump(exclude={"expected_version"}, exclude_unset=True)
+                    if current["kind"] == "budget":
+                        next_amount = values.get("amount", current["amount"])
+                        next_currency = values.get("currency", current["currency"])
+                        if next_amount is None or next_currency is None:
+                            raise ValueError("budget_requires_amount_and_currency")
+                    if values.get("depends_on_id"):
+                        if await _dependency_would_cycle(db, current["project_id"], user["user_id"],
+                                                         mutation.entity_id, values["depends_on_id"]):
+                            raise ValueError("dependency_cycle")
+                    if values:
+                        assignments, params = [], {"id": mutation.entity_id, "user_id": user["user_id"],
+                                                    "base_version": mutation.base_version}
+                        for key, value in values.items():
+                            if key == "metadata":
+                                assignments.append("metadata=metadata || CAST(:metadata AS jsonb)")
+                                params[key] = json.dumps(value)
+                            else:
+                                assignments.append(f"{key}=:{key}")
+                                params[key] = value
+                        updated = (await db.execute(text(f"""
+                            UPDATE pamasmma_project_intelligence SET {", ".join(assignments)},
+                                version=version+1,updated_at=now()
+                            WHERE id=:id AND user_id=:user_id AND version=:base_version RETURNING *
+                        """), params)).mappings().first()
+                        if updated:
+                            state, output = "applied", _record(updated)
                         else:
-                            assignments.append(f"{key}=:{key}")
-                            params[key] = value
-                    updated = (await db.execute(text(f"""
-                        UPDATE pamasmma_project_intelligence SET {", ".join(assignments)},
-                            version=version+1,updated_at=now()
-                        WHERE id=:id AND user_id=:user_id AND version=:base_version RETURNING *
-                    """), params)).mappings().first()
-                    if updated:
-                        state, output = "applied", _record(updated)
+                            state, output = "conflict", {"code": "concurrent_update"}
                     else:
-                        state, output = "conflict", {"code": "concurrent_update"}
-                else:
-                    state, output = "applied", _record(current)
+                        state, output = "applied", _record(current)
+                except (ValueError, TypeError):
+                    state, output = "rejected", {"code": "invalid_or_unsafe_update"}
         await db.execute(text("""
             UPDATE pamasmma_offline_mutations SET status=:status,result=CAST(:result AS jsonb),
                 applied_at=now() WHERE user_id=:user_id AND idempotency_key=:key
