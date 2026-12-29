@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+from pydantic import SecretStr
 
 from app.browser_automation.service import BrowserAccessError, _validate_domain, run_browser_task
 
@@ -27,9 +28,12 @@ async def test_browser_requires_worker_configuration():
 
 @pytest.mark.asyncio
 async def test_browser_rejects_unsupported_mutating_actions():
-    with patch("app.browser_automation.service.get_settings") as get_settings:
+    with (
+        patch("app.browser_automation.service.get_settings") as get_settings,
+        patch("app.browser_automation.service._validate_public_url", return_value="https://example.com/"),
+    ):
         settings = get_settings.return_value
         settings.browser_worker_url = "https://browser.example.workers.dev"
-        settings.browser_worker_token = None
-        with pytest.raises(BrowserAccessError, match="not configured"):
+        settings.browser_worker_token = SecretStr("test-secret")
+        with pytest.raises(BrowserAccessError, match="read-only"):
             await run_browser_task("https://example.com", steps=[{"type": "submit_form"}])
