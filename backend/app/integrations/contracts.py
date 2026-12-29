@@ -5,8 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 from app.integrations.mcp_provider_adapters import (
-    normalize_oauth_scopes,
     normalize_custom_mcp_headers,
+    normalize_oauth_scopes,
     validate_mcp_provider_auth,
 )
 
