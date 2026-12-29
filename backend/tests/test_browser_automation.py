@@ -37,3 +37,11 @@ async def test_browser_rejects_unsupported_mutating_actions():
         settings.browser_worker_token = SecretStr("test-secret")
         with pytest.raises(BrowserAccessError, match="read-only"):
             await run_browser_task("https://example.com", steps=[{"type": "submit_form"}])
+
+
+def test_browser_intent_requires_explicit_url():
+    from app.intelligence.engine import CognitiveEngine
+
+    assert CognitiveEngine._requires_browser("Browse https://example.com")
+    assert not CognitiveEngine._requires_browser("Browse the internet for AI news")
+    assert CognitiveEngine._browser_url("Open https://example.com/path.") == "https://example.com/path"
