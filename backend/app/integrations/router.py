@@ -244,6 +244,7 @@ async def mcp_add(
             body.enabled,
             body.auth_mode,
             body.custom_headers,
+            body.oauth_scopes,
         )
         if body.oauth_client_id:
             client_info = OAuthClientInformationFull.model_validate(
@@ -257,6 +258,7 @@ async def mcp_add(
                     "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
                     "grant_types": ["authorization_code", "refresh_token"],
                     "response_types": ["code"],
+                    "scope": body.oauth_scopes,
                 }
             )
             await save_mcp_oauth_client_info(
