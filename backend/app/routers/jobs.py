@@ -48,15 +48,19 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
     if len(by_key) != len(steps):
         raise ValueError("Workflow step keys must be unique.")
     for step in steps:
+        if len(set(step.depends_on)) != len(step.depends_on):
+            raise ValueError("Workflow dependencies must not contain duplicates.")
         if any(dep not in by_key or dep == step.key for dep in step.depends_on):
             raise ValueError("Workflow dependencies must reference another step.")
     ordered: list[WorkflowStep] = []
     pending = list(steps)
+    completed: set[str] = set()
     while pending:
-        ready = [step for step in pending if all(dep in {item.key for item in ordered} for dep in step.depends_on)]
+        ready = [step for step in pending if all(dep in completed for dep in step.depends_on)]
         if not ready:
             raise ValueError("Workflow dependencies contain a cycle.")
         ordered.extend(ready)
+        completed.update(step.key for step in ready)
         pending = [step for step in pending if step not in ready]
     elevated = any(step.action_class in {"external_write", "destructive", "financial"} for step in steps)
     return ([step.model_dump() for step in ordered], elevated)
@@ -66,19 +70,17 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
 async def create_job(body: JobCreate, user: CurrentUser, db: Database) -> dict:
     if db is None:
         raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
-    if body.kind == "project_snapshot":
-        raw_project_id = body.payload.get("project_id")
-        try:
-            project_id = uuid.UUID(str(raw_project_id))
-        except (ValueError, TypeError, AttributeError):
-            raise HTTPException(status_code=422, detail="A valid project_id is required.") from None
-        owned_project = await db.scalar(
-            text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
-            {"id": project_id, "user_id": user["user_id"]},
-        )
-        if owned_project is None:
-            raise HTTPException(status_code=404, detail="Project not found.")
-
+    raw_project_id = body.payload.get("project_id")
+    try:
+        project_id = uuid.UUID(str(raw_project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail="A valid project_id is required.") from None
+    owned_project = await db.scalar(
+        text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+        {"id": project_id, "user_id": user["user_id"]},
+    )
+    if owned_project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
     try:
         job = await enqueue_job(db, user_id=user["user_id"], kind=body.kind,
             objective=body.objective, payload=body.payload, priority=body.priority,
@@ -124,6 +126,25 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"job": job, "plan": plan, "approval_required_before_external_execution": elevated,
             "approval": dict(approval) if approval else None}
+
+
+@router.get("/metrics")
+async def job_metrics(user: CurrentUser, db: Database) -> dict:
+    """Tenant-scoped operational view; never exposes another user's queue."""
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    counts = (await db.execute(text("""
+        SELECT status, count(*)::int AS count
+        FROM pamasmma_background_jobs WHERE user_id=:user_id
+        GROUP BY status
+    """), {"user_id": user["user_id"]})).mappings().all()
+    leases = (await db.execute(text("""
+        SELECT count(*) FILTER (WHERE status='running' AND lease_until > now())::int AS active,
+               count(*) FILTER (WHERE status='running' AND lease_until <= now())::int AS expired
+        FROM pamasmma_background_jobs WHERE user_id=:user_id
+    """), {"user_id": user["user_id"]})).mappings().one()
+    return {"counts": {row["status"]: row["count"] for row in counts},
+            "leases": dict(leases), "observed_at": datetime.now(UTC).isoformat()}
 
 
 @router.get("")
@@ -240,7 +261,7 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
 @router.get("/approvals/pending")
 async def pending_approvals(user: CurrentUser, db: Database) -> dict:
     if db is None:
-        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+        raise HTTPException(status_code=503, detail="Durable approval storage is unavailable.")
     rows = (await db.execute(text("""
         SELECT id,job_id,action_type,action_summary,expires_at,created_at
         FROM pamasmma_execution_approvals
