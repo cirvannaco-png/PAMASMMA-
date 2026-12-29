@@ -232,7 +232,12 @@ class Settings(BaseSettings):
         r2_values = (self.r2_account_id, self.r2_bucket_name, self.r2_access_key_id, self.r2_secret_access_key)
         if any(r2_values) and not all(r2_values):
             raise ValueError("R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY must be configured together.")
-        browser_values = (self.browser_worker_url, self.browser_worker_token)\n        if any(browser_values) and not all(browser_values):\n            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")\n        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):\n            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")\n        if self.persistence_mode not in {"postgres", "memory"}:
+        browser_values = (self.browser_worker_url, self.browser_worker_token)
+        if any(browser_values) and not all(browser_values):
+            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
+        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
+            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
+        if self.persistence_mode not in {"postgres", "memory"}:
             raise ValueError("PERSISTENCE_MODE must be 'postgres' or 'memory'.")
         if not self.secret_key:
             if self.is_production:
