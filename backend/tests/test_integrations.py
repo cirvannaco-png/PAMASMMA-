@@ -942,3 +942,34 @@ async def test_mcp_custom_headers_are_sent_without_bearer_reencoding(monkeypatch
     assert captured["auth"] is None
     assert captured["follow_redirects"] is False
     assert captured["trust_env"] is False
+
+
+def test_mcp_oauth_scopes_are_normalized_and_accepted():
+    connector = McpConnectorCreate(
+        name="Buffer",
+        endpoint="https://mcp.buffer.com/mcp",
+        auth_mode="oauth",
+        oauth_scopes="posts:read   posts:write offline_access",
+    )
+
+    assert connector.oauth_scopes == "posts:read posts:write offline_access"
+
+
+def test_mcp_oauth_scopes_require_oauth_auth_mode():
+    with pytest.raises(ValueError, match="require auth_mode='oauth'"):
+        McpConnectorCreate(
+            name="Bearer MCP",
+            endpoint="https://mcp.example.com/mcp",
+            auth_mode="bearer",
+            oauth_scopes="read",
+        )
+
+
+def test_mcp_oauth_scopes_reject_duplicate_or_invalid_tokens():
+    with pytest.raises(ValueError, match="unique, valid"):
+        McpConnectorCreate(
+            name="Buffer",
+            endpoint="https://mcp.buffer.com/mcp",
+            auth_mode="oauth",
+            oauth_scopes='posts:read posts:read bad"scope',
+        )
