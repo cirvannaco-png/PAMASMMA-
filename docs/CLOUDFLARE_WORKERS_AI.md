@@ -1,34 +1,32 @@
-# Cloudflare Workers AI through AI Gateway
+# Cloudflare Workers AI and AI Gateway
 
 PAMASMMA keeps Gemini as its primary reasoning provider. Cloudflare Workers AI is an opt-in fallback and is disabled unless explicitly enabled.
 
-## Configuration
+## Preferred configuration: shared Cloudflare edge worker
 
-Set these server-side environment variables on the PAMASMMA API service:
+The deployed `pamasmma-browser` Worker exposes an authenticated `POST /v1/infer` route using a Workers AI binding and the `pamasmma` AI Gateway. This avoids placing a separate Cloudflare API token in Render: the backend reuses the existing server-side browser-worker URL and bearer secret.
+
+Set on the staging API service:
 
 - `CLOUDFLARE_AI_FALLBACK_ENABLED=true`
-- `CLOUDFLARE_AI_ACCOUNT_ID=<Cloudflare account ID>`
-- `CLOUDFLARE_AI_API_TOKEN=<token with AI Gateway Run permission>`
-- `CLOUDFLARE_AI_GATEWAY_ID=pamasmma` (optional; defaults to `pamasmma`)
-- `CLOUDFLARE_AI_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast` (optional)
-- `CLOUDFLARE_AI_TIMEOUT_SECONDS=60` (optional)
+- `CLOUDFLARE_AI_MODEL=@cf/zai-org/glm-4.7-flash` (optional)
+- `BROWSER_WORKER_URL=https://pamasmma-browser.cirvanna-co.workers.dev`
+- `BROWSER_WORKER_TOKEN=<same secret configured on the Worker>`
 
-Never expose the token to the frontend or commit it to the repository. Create a narrowly scoped token with **AI Gateway Run** permission for the `pamasmma` gateway. Do not grant billing, account administration, or deployment permissions.
+The Worker requires both the `BROWSER` and `AI` bindings. Never expose its bearer secret to the frontend or commit it to source control.
+
+## Optional direct Workers AI mode
+
+For deployments without the shared Worker, configure `CLOUDFLARE_AI_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` with Workers AI:Run permission only. Do not grant account administration, billing, or deployment permissions.
 
 ## Routing and privacy
 
 - Gemini remains primary; Cloudflare is attempted only after Gemini generation fails and the fallback flag is enabled.
 - Requests marked sensitive continue to use the local deterministic kernel unless `INTELLIGENCE_CLOUD_FOR_SENSITIVE=true`.
-- Workers AI requests pass through the `pamasmma` AI Gateway using the universal `/ai/run` endpoint. Gateway caching, rate limiting, retries, and operational logging apply.
-- Request/response payload logging is explicitly disabled by the adapter; gateway telemetry records operational metadata and usage only.
-- If Cloudflare is unavailable or fails, PAMASMMA fails closed for the Gemini request rather than silently substituting a lower-quality answer.
-- The adapter sends a bounded text prompt and returns text only; tool execution and streaming are not delegated to this provider.
-- Logs include provider-reported neuron/token usage and model identity, never prompts, generated content, or credentials.
+- Cloudflare requests are bounded to 20 messages, 12,000 characters per message, and 4,096 output tokens.
+- If Cloudflare is unavailable or quota-limited, PAMASMMA fails closed for the Gemini request rather than silently substituting a lower-quality answer.
+- Logs must not include prompts, generated content, or credentials.
 
 ## Free-tier safety
 
-Cloudflare's account-level free allocation and plan determine whether inference is free. This integration does not change the Cloudflare plan, enable billing, or bypass quotas. Keep the Cloudflare account on Workers Free and monitor account-wide Workers AI usage in Cloudflare. If the account is on a paid Workers plan, requests beyond the included allocation may be billable; the application cannot independently verify or lock the account's billing plan. Cloudflare may reject requests when free-tier limits are reached.
-
-The default fallback model is the non-reasoning `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; reasoning-only outputs are rejected rather than exposed as answers. The gateway is configured with a 300-second cache TTL, sliding rate limit, bounded retries, and a 100,000-log rolling cap. These controls do not authorize paid billing or model usage beyond the free allocation.
-
-This fallback is opt-in. Do not enable it until the account's Workers plan and usage limits have been checked.
+Workers AI includes a shared account allocation of 10,000 Neurons per day on Workers Free. After that, inference fails until the UTC daily reset; Workers Paid charges beyond the included allocation. AI Gateway core analytics, caching, and rate limiting are available on all plans. This integration does not change the Cloudflare plan or enable paid billing. Keep the account on Workers Free and monitor account-wide usage. Browser Run has a separate daily free allowance and separate concurrency/start-rate limits.
