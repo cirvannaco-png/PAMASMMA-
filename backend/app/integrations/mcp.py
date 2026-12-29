@@ -602,10 +602,9 @@ async def _validate_mcp_request_target(request: Any) -> None:
 
 
 def _pinned_httpx_client_factory(
-    *,
-    headers: dict[str, Any] | None = None,
-    auth: Any = None,
-    timeout: Any = None,
+    headers: dict[str, str] | None = None,
+    timeout: httpx2.Timeout | None = None,
+    auth: httpx2.Auth | None = None,
 ) -> httpx2.AsyncClient:
     """Create an HTTP client for legacy SSE while preserving DNS pinning and auth."""
     return httpx2.AsyncClient(
