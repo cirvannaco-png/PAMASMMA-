@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 from app.integrations.mcp_provider_adapters import (
+    normalize_oauth_scopes,
     normalize_custom_mcp_headers,
     validate_mcp_provider_auth,
 )
@@ -45,6 +46,7 @@ class McpConnectorCreate(BaseModel):
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
     oauth_issuer: str | None = Field(default=None, min_length=1, max_length=2000)
+    oauth_scopes: str | None = Field(default=None, max_length=2000)
     oauth_token_endpoint_auth_method: Literal[
         "none", "client_secret_post", "client_secret_basic"
     ] = "client_secret_post"
@@ -57,15 +59,19 @@ class McpConnectorCreate(BaseModel):
             or self.oauth_client_id
             or self.oauth_client_secret
             or self.oauth_issuer
+            or self.oauth_scopes
             or self.custom_headers
         ):
             raise ValueError("Public MCP mode cannot include credentials.")
         if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer
+            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.oauth_scopes
         ):
             raise ValueError("OAuth credentials require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
             raise ValueError("Bearer credentials cannot be combined with OAuth.")
+        self.oauth_scopes = normalize_oauth_scopes(self.oauth_scopes)
+        if self.auth_mode != "oauth" and self.oauth_scopes is not None:
+            raise ValueError("OAuth scopes require auth_mode='oauth'.")
         if self.auth_mode == "custom_headers":
             if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer:
                 raise ValueError("Custom-header-only authentication cannot be combined with Bearer or OAuth credentials.")
