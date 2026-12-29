@@ -9,6 +9,8 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   contacts,
   communications,
+  integrations,
+  prime,
   type PrimeContact,
   type PrimeConversation,
   type PrimeCommunicationMessage,
@@ -32,6 +34,8 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name: string }>>([]);
+  const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
 
   const loadContacts = useCallback(async () => {
     const result = await contacts.list(query.trim() || undefined);
@@ -39,9 +43,22 @@ export default function ContactsPage() {
   }, [query]);
 
   const loadInbox = useCallback(async () => {
-    const result = await communications.inbox();
+    const [result, connected] = await Promise.all([communications.inbox(), integrations.list()]);
     setThreads(result.conversations);
+    setGoogleAccounts(connected.integrations.filter((item) => item.provider === "google" && item.status === "active").map((item) => ({ id: String(item.id), display_name: String(item.display_name || "Google account") })));
   }, []);
+
+  async function syncGmail(accountId: string) {
+    setSyncingAccount(accountId);
+    try {
+      const result = await prime.syncGmail(accountId);
+      await loadInbox();
+      toast.success("Gmail sync: " + result.inserted + " new messages from " + result.fetched + " fetched.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gmail synchronisation failed.");
+    } finally { setSyncingAccount(null); }
+  }
+
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
@@ -114,6 +131,16 @@ export default function ContactsPage() {
           <button type="button" onClick={() => setView("contacts")} className={`rounded-lg px-4 py-2 text-xs ${view === "contacts" ? "bg-[var(--pm-accent-soft)] text-[var(--pm-text)]" : "text-[var(--pm-muted)]"}`}>Contacts · {items.length}</button>
           <button type="button" onClick={() => setView("inbox")} className={`rounded-lg px-4 py-2 text-xs ${view === "inbox" ? "bg-[var(--pm-accent-soft)] text-[var(--pm-text)]" : "text-[var(--pm-muted)]"}`}>Unified inbox · {threads.length}</button>
         </div>
+
+        {view === "inbox" && googleAccounts.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            {googleAccounts.map((account) => (
+              <button key={account.id} type="button" disabled={syncingAccount === account.id} onClick={() => void syncGmail(account.id)} className="rounded-lg border border-[var(--pm-accent)]/30 px-3 py-2 text-[10px] text-[var(--pm-accent-strong)] disabled:opacity-50">
+                {syncingAccount === account.id ? "Syncing Gmail…" : "Sync Gmail · " + account.display_name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {view === "contacts" ? (
           <div className="grid gap-5 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
