@@ -872,13 +872,14 @@ export interface PrimeBackgroundJob {
 }
 
 export const backgroundJobs = {
+  nativeTools: () => apiFetch<{ tools: Array<{ name: string; action_class: string; description: string }> }>("/jobs/native-tools"),
   enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string; scheduled_at?: string }) =>
     apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
   list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
   get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
   cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
   metrics: () => apiFetch<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string }>("/jobs/metrics"),
-  createWorkflow: (body: { objective: string; steps: Array<{ key: string; agent: string; description: string; depends_on?: string[]; action_class: "read" | "internal_write" | "external_write" | "destructive" | "financial"; connector_id: string; tool_name: string; arguments?: Record<string, unknown> }>; scheduled_at?: string }) =>
+  createWorkflow: (body: { objective: string; steps: Array<{ key: string; agent: string; description: string; depends_on?: string[]; action_class: "read" | "internal_write" | "external_write" | "destructive" | "financial"; connector_id?: string; tool_name: string; arguments?: Record<string, unknown> }>; scheduled_at?: string }) =>
     apiFetch<{ job: PrimeBackgroundJob; approval_required_before_external_execution: boolean; approval?: PrimeExecutionApproval | null }>("/jobs/workflows", { method: "POST", body: JSON.stringify(body) }),
 };
 

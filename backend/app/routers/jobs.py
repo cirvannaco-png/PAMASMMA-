@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
+from app.background.internal_tools import list_internal_tools
 from app.background.service import enqueue_job
 from app.database import get_db
 from app.security.crypto import encrypt_secret
@@ -53,11 +54,19 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
     by_key = {step.key: step for step in steps}
     if len(by_key) != len(steps):
         raise ValueError("Workflow step keys must be unique.")
+    from app.background.internal_tools import get_internal_tool
+
     for step in steps:
-        if step.action_class == "internal_write":
-            raise ValueError("Native internal tool execution is not registered yet.")
-        if not step.connector_id or not step.tool_name:
-            raise ValueError("Every workflow step must bind to an enabled MCP connector and tool.")
+        if step.action_class in {"read", "internal_write"} and step.tool_name and step.tool_name.startswith("pamasmma."):
+            spec = get_internal_tool(step.tool_name)
+            if spec is None or spec.action_class != step.action_class:
+                raise ValueError("Native tool is not registered for the requested permission class.")
+            if step.connector_id:
+                raise ValueError("Native tools must not specify a remote connector.")
+        elif not step.connector_id or not step.tool_name:
+            raise ValueError("Every remote workflow step must bind to an enabled MCP connector and tool.")
+        elif step.action_class == "internal_write":
+            raise ValueError("Native internal tool is not registered for this action.")
         if len(set(step.depends_on)) != len(step.depends_on):
             raise ValueError("Workflow dependencies must not contain duplicates.")
         if any(dep not in by_key or dep == step.key for dep in step.depends_on):
@@ -72,7 +81,7 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
         ordered.extend(ready)
         completed.update(step.key for step in ready)
         pending = [step for step in pending if step not in ready]
-    elevated = any(step.action_class in {"external_write", "destructive", "financial"} for step in steps)
+    elevated = any(step.action_class in {"internal_write", "external_write", "destructive", "financial"} for step in steps)
     return ([step.model_dump() for step in ordered], elevated)
 
 
@@ -129,7 +138,7 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         approval = None
         if elevated:
             action_summary = (body.objective + " | " + "; ".join(
-                f"{step['action_class']} {step['connector_id']}:{step['tool_name']}"
+                f"{step['action_class']} {'PAMASMMA' if str(step['tool_name']).startswith('pamasmma.') else step['connector_id']}:{step['tool_name']}"
                 for step in plan
                 if step["action_class"] in {"external_write", "destructive", "financial"}
             ))[:1000]
@@ -184,6 +193,12 @@ async def list_jobs(user: CurrentUser, db: Database,
         ORDER BY created_at DESC LIMIT :limit
     """), {"user_id": user["user_id"], "limit": limit})).mappings().all()
     return {"jobs": [dict(row) for row in rows]}
+
+
+@router.get("/native-tools")
+async def native_tools(_: CurrentUser) -> dict:
+    """Expose the static native tool allowlist and permission classes."""
+    return {"tools": list_internal_tools()}
 
 
 @router.get("/{job_id}")
