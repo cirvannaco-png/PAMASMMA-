@@ -399,3 +399,30 @@ def test_oauth_registration_priority_prefers_cimd_before_legacy_dcr(monkeypatch)
         "client_id_metadata_document",
         "dynamic_client_registration",
     ]
+
+
+
+def test_oauth_failure_details_classifies_wrapped_registration_errors():
+    inner = type("OAuthRegistrationError", (Exception,), {})(
+        "Registration failed: 404 endpoint unavailable"
+    )
+    wrapped = RuntimeError("MCP authorization discovery failed")
+    wrapped.__cause__ = inner
+
+    category, safe_message, status = mcp_module._oauth_failure_details(wrapped)
+
+    assert category == "registration_endpoint_unavailable"
+    assert "client ID" in safe_message
+    assert status == 404
+    assert str(inner) not in safe_message
+
+
+def test_exception_chain_is_bounded_and_deduplicated():
+    error = RuntimeError("outer")
+    cause = ValueError("inner")
+    error.__cause__ = cause
+    cause.__cause__ = error
+
+    chain = mcp_module._exception_chain(error)
+
+    assert chain == [error, cause]
