@@ -947,4 +947,7 @@ export const prime = {
   createContact: (body: { display_name: string; email?: string; phone?: string; organisation?: string; notes?: string }) =>
     apiFetch<{ contact: Record<string, unknown> }>("/prime/contacts", { method: "POST", body: JSON.stringify(body) }),
   inbox: () => apiFetch<{ messages: Array<Record<string, unknown>>; count: number }>("/prime/inbox"),
+  syncGmail: (accountId: string) => apiFetch<{ provider: string; fetched: number; inserted: number }>(
+    `/prime/inbox/sync/gmail/${encodeURIComponent(accountId)}`, { method: "POST" },
+  ),
 };
