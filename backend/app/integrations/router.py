@@ -4,11 +4,9 @@ import secrets
 from typing import Annotated
 from urllib.parse import quote
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from mcp.shared.auth import OAuthClientInformationFull
-from mcp.shared.exceptions import MCPError
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
@@ -35,7 +33,6 @@ from app.integrations.google import (
 from app.integrations.mcp import (
     InvalidMcpToolArguments,
     _mcp_failure_details,
-    _oauth_failure_details,
     begin_oauth_authorization,
     call_tool,
     disconnect_oauth,
