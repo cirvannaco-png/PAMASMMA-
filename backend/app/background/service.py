@@ -125,14 +125,97 @@ async def run_project_snapshot(db: AsyncSession, job: dict[str, Any]) -> dict[st
             "generated_at": datetime.now(UTC).isoformat()}
 
 
+async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, Any]:
+    """Run a persisted DAG through PAMASMMA's existing permission-aware MCP broker.
+
+    A step is marked running and committed before the remote call. If a worker
+    dies during a write, the next attempt sees the running step and refuses to
+    replay an action whose external outcome is uncertain.
+    """
+    from app.integrations.mcp import call_tool
+
+    plan = (job.get("payload") or {}).get("plan")
+    if not isinstance(plan, list) or not plan:
+        raise ValueError("workflow_plan_missing")
+    elevated = any(
+        step.get("action_class") in {"external_write", "destructive", "financial"}
+        for step in plan
+    )
+    if elevated:
+        approval = (await db.execute(text("""
+            SELECT id,status,expires_at FROM pamasmma_execution_approvals
+            WHERE job_id=:job_id AND user_id=:user_id
+            ORDER BY created_at DESC LIMIT 1
+        """), {"job_id": job["id"], "user_id": job["user_id"]})).mappings().first()
+        if not approval or approval["status"] != "approved" or approval["expires_at"] <= datetime.now(UTC):
+            raise PermissionError("workflow_approval_missing_or_expired")
+
+    completed: list[dict[str, Any]] = []
+    for step in plan:
+        step_key = str(step["key"])
+        prior = (await db.execute(text("""
+            SELECT status,output_data FROM pamasmma_agent_runs
+            WHERE job_id=:job_id AND user_id=:user_id AND step_key=:step_key
+            FOR UPDATE
+        """), {"job_id": job["id"], "user_id": job["user_id"], "step_key": step_key})).mappings().first()
+        if prior and prior["status"] == "completed":
+            completed.append({"key": step_key, "status": "completed", "result": prior["output_data"]})
+            continue
+        if prior and prior["status"] == "running":
+            raise RuntimeError("workflow_step_outcome_unknown")
+        if prior and prior["status"] in {"failed", "skipped"}:
+            raise RuntimeError("workflow_step_previously_failed")
+
+        connector_id = step.get("connector_id")
+        tool_name = step.get("tool_name")
+        arguments = step.get("arguments") or {}
+        action_class = step.get("action_class", "read")
+        if not connector_id or not tool_name or not isinstance(arguments, dict):
+            raise ValueError("workflow_step_missing_tool_binding")
+        if action_class == "internal_write":
+            raise PermissionError("native_internal_tool_not_registered")
+        if action_class not in {"read", "external_write", "destructive", "financial"}:
+            raise PermissionError("workflow_action_class_not_supported")
+        confirmed = action_class in {"external_write", "destructive", "financial"}
+
+        await db.execute(text("""
+            UPDATE pamasmma_agent_runs
+            SET status='running',started_at=COALESCE(started_at,now())
+            WHERE job_id=:job_id AND user_id=:user_id AND step_key=:step_key
+              AND status='planned'
+        """), {"job_id": job["id"], "user_id": job["user_id"], "step_key": step_key})
+        await db.commit()
+
+        # The broker validates the current remote schema, connector ownership,
+        # OAuth state, tool annotations, spend gates and confirmation requirement.
+        result = await call_tool(
+            str(job["user_id"]), str(connector_id), str(tool_name),
+            arguments, confirmed=confirmed,
+        )
+        if result.get("is_error"):
+            raise RuntimeError("mcp_tool_returned_error")
+        output = {
+            "source": "mcp_external",
+            "trusted": False,
+            "audit_id": result.get("audit_id"),
+            "content": result.get("content", []),
+            "structured_content": result.get("structured_content"),
+        }
+        await db.execute(text("""
+            UPDATE pamasmma_agent_runs
+            SET status='completed',output_data=CAST(:output AS jsonb),completed_at=now()
+            WHERE job_id=:job_id AND user_id=:user_id AND step_key=:step_key AND status='running'
+        """), {"output": json.dumps(output, default=str), "job_id": job["id"],
+               "user_id": job["user_id"], "step_key": step_key})
+        await db.commit()
+        completed.append({"key": step_key, "status": "completed", "result": output})
+
+    return {"state": "completed", "steps": completed, "approval_required": elevated}
+
+
 async def execute_job(db: AsyncSession, job: dict[str, Any]) -> dict[str, Any]:
     if job["kind"] == "project_snapshot":
         return await run_project_snapshot(db, job)
     if job["kind"] == "workflow_plan":
-        plan = (job.get("payload") or {}).get("plan")
-        if not isinstance(plan, list) or not plan:
-            raise ValueError("workflow_plan_missing")
-        # Plans are persisted and validated here; tool execution is deliberately
-        # delegated to permission-scoped adapters added in the next runtime slice.
-        return {"plan": plan, "state": "planned", "execution": "awaiting_agent_runtime"}
+        return await execute_workflow(db, job)
     raise ValueError("unregistered_job_kind")
