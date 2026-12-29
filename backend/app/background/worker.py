@@ -96,14 +96,15 @@ async def process_one() -> bool:
     return True
 
 
-async def run() -> None:
+async def run(stop_event: asyncio.Event | None = None) -> None:
     if not settings.is_persistent or AsyncSessionLocal is None:
         raise RuntimeError("PAMASMMA worker refuses to start without persistent PostgreSQL.")
-    stopping = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        with suppress(NotImplementedError):
-            loop.add_signal_handler(sig, stopping.set)
+    stopping = stop_event or asyncio.Event()
+    if stop_event is None:
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with suppress(NotImplementedError):
+                loop.add_signal_handler(sig, stopping.set)
     log.info("worker started", extra={"worker_id": WORKER_ID, "poll_seconds": POLL_SECONDS})
     while not stopping.is_set():
         try:
