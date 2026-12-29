@@ -877,6 +877,7 @@ export const backgroundJobs = {
   list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
   get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
   cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
+  metrics: () => apiFetch<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string }>("/jobs/metrics"),
 };
 
 export interface PrimeExecutionApproval {
