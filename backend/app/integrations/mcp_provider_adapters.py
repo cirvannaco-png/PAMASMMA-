@@ -4,8 +4,8 @@ The generic connection path stays provider-neutral. Only providers with hard
 requirements receive a dedicated adapter; unknown hosts remain connectable
 through standard MCP authentication and the user's own endpoint configuration.
 """
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 
