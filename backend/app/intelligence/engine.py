@@ -6,8 +6,8 @@ import re
 import uuid
 from collections.abc import AsyncGenerator
 
-from app.config import get_settings
 from app.browser_automation.service import BrowserAccessError, run_browser_task
+from app.config import get_settings
 from app.intelligence.beliefs import BeliefResolver
 from app.intelligence.confidence import ConfidenceEngine
 from app.intelligence.context import ContextAssembler
