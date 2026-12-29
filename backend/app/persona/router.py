@@ -30,8 +30,10 @@ class BrandProfile(BaseModel):
 class PersonaProfile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     preferred_name: str = Field(default="", max_length=100)
+    identity_archetype: Literal["self_described", "builder", "creator", "strategist", "connector", "explorer", "operator", "learner"] = "self_described"
     introduction: str = Field(default="", max_length=2000)
     interests: list[str] = Field(default_factory=list, max_length=30)
+    values: list[str] = Field(default_factory=list, max_length=30)
     goals: list[str] = Field(default_factory=list, max_length=30)
     working_style: Literal["structured", "collaborative", "independent", "exploratory"] = "collaborative"
     communication_style: Literal["direct", "warm", "analytical", "expressive", "balanced"] = "balanced"
