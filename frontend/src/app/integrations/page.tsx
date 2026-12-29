@@ -280,7 +280,8 @@ export default function IntegrationsPage() {
     setToolBusy((current) => ({ ...current, [busyKey]: true }));
     try {
       const data = await integrations.mcpReadResource(connectorId, uri);
-      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);\n      setResourceResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);
+      setResourceResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP resource read failed.");
     } finally {
@@ -330,7 +331,8 @@ export default function IntegrationsPage() {
     setToolBusy((current) => ({ ...current, [busyKey]: true }));
     try {
       const data = await integrations.mcpGetPrompt(connectorId, promptName, args);
-      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);\n      setPromptResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);
+      setPromptResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP prompt retrieval failed.");
     } finally {
