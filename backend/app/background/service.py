@@ -133,6 +133,7 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
     replay an action whose external outcome is uncertain.
     """
     from app.integrations.mcp import call_tool
+    from app.security.crypto import decrypt_secret
 
     plan = (job.get("payload") or {}).get("plan")
     if not isinstance(plan, list) or not plan:
@@ -178,8 +179,7 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
 
         connector_id = step.get("connector_id")
         tool_name = step.get("tool_name")
-        arguments = step.get("arguments") or {}
-        action_class = step.get("action_class", "read")
+        try:\n            arguments = json.loads(decrypt_secret(str(step.get("arguments_enc") or "")))\n        except Exception as exc:\n            raise ValueError("workflow_arguments_unavailable") from exc\n        action_class = step.get("action_class", "read")
         if not connector_id or not tool_name or not isinstance(arguments, dict):
             raise ValueError("workflow_step_missing_tool_binding")
         if action_class == "internal_write":
