@@ -6,13 +6,14 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { backgroundJobs, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeTask } from "@/lib/api";
+import { backgroundJobs, prime, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeProjectRecord, type PrimeTask } from "@/lib/api";
+import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations } from "@/lib/offline-vault";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const { isAuthenticated, isRestoring } = useAuth();
+  const { isAuthenticated, isRestoring, userId } = useAuth();
   const [items, setItems] = useState<PrimeProject[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [tasks, setTasks] = useState<PrimeTask[]>([]);
@@ -29,6 +30,18 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [records, setRecords] = useState<PrimeProjectRecord[]>([]);
+  const [recordKind, setRecordKind] = useState<PrimeProjectRecord["kind"]>("goal");
+  const [recordTitle, setRecordTitle] = useState("");
+  const [recordDescription, setRecordDescription] = useState("");
+  const [recordAmount, setRecordAmount] = useState("");
+  const [recordCurrency, setRecordCurrency] = useState("KES");
+  const [recordDependsOn, setRecordDependsOn] = useState("");
+  const [recordTargetDate, setRecordTargetDate] = useState("");
+  const [offlineCount, setOfflineCount] = useState(0);
+  const [offlineConflicts, setOfflineConflicts] = useState<Array<{ idempotency_key: string; result: unknown }>>([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -86,6 +99,117 @@ export default function ProjectsPage() {
       toast.error(error instanceof Error ? error.message : "Could not queue project snapshot.");
     } finally {
       setSnapshotLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!selected || !isAuthenticated) return;
+    let active = true;
+    prime.projectRecords(selected).then((result) => { if (active) setRecords(result.records); })
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load project intelligence."));
+    return () => { active = false; };
+  }, [selected, isAuthenticated]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    readEncryptedMutations(userId).then((items) => { if (active) setOfflineCount(items.length); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [userId]);
+
+  async function saveProjectRecord(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedProject || !recordTitle.trim()) return;
+    const payload: Record<string, unknown> = {
+      project_id: selectedProject.id, kind: recordKind, title: recordTitle.trim(),
+      description: recordDescription.trim(), status: "open",
+      amount: recordKind === "budget" ? recordAmount : null,
+      currency: recordKind === "budget" ? recordCurrency : null,
+      depends_on_id: recordKind === "dependency" && recordDependsOn ? recordDependsOn : null,
+      target_date: recordTargetDate ? new Date(recordTargetDate).toISOString() : null,
+      metadata: {},
+    };
+    if (recordKind === "budget" && !recordAmount) {
+      toast.error("Enter a budget amount.");
+      return;
+    }
+    try {
+      if (!navigator.onLine) throw new Error("offline");
+      const result = await prime.createProjectRecord(selectedProject.id, payload as Parameters<typeof prime.createProjectRecord>[1]);
+      setRecords((current) => [result.record, ...current]);
+      toast.success("Project intelligence saved.");
+    } catch (error) {
+      if (!navigator.onLine && userId) {
+        try {
+          const id = crypto.randomUUID();
+          await queueEncryptedMutation(userId, {
+            entity_type: "project_record", entity_id: id, operation: "create",
+            base_version: 0, payload,
+          });
+          setOfflineCount((count) => count + 1);
+          toast.success("Encrypted locally. It will sync when you reconnect.");
+        } catch (queueError) {
+          toast.error(queueError instanceof Error ? queueError.message : "Could not encrypt offline action.");
+          return;
+        }
+      } else {
+        toast.error(error instanceof Error ? error.message : "Could not save project intelligence.");
+        return;
+      }
+    }
+    setRecordTitle(""); setRecordDescription(""); setRecordAmount(""); setRecordDependsOn(""); setRecordTargetDate("");
+  }
+
+  async function syncOfflineQueue() {
+    if (!userId || syncingOffline || !navigator.onLine) return;
+    setSyncingOffline(true);
+    try {
+      const queued = await readEncryptedMutations(userId);
+      if (!queued.length) { setOfflineCount(0); return; }
+      const result = await prime.syncOffline(queued);
+      const applied = result.results.filter((item) => item.status === "applied").map((item) => item.idempotency_key);
+      await acknowledgeEncryptedMutations(userId, applied);
+      setOfflineConflicts(result.results.filter((item) => item.status === "conflict").map((item) => ({ idempotency_key: item.idempotency_key, result: item.result })));
+      const remaining = await readEncryptedMutations(userId);
+      setOfflineCount(remaining.length);
+      if (selected) {
+        const refreshed = await prime.projectRecords(selected);
+        setRecords(refreshed.records);
+      }
+      if (result.conflicts) toast.error(`${result.conflicts} offline change(s) need conflict resolution.`);
+      else toast.success(`${result.applied} offline change(s) synchronised.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Offline synchronisation failed.");
+    } finally { setSyncingOffline(false); }
+  }
+
+  async function resolveOfflineConflict(idempotencyKey: string, retry: boolean) {
+    if (!userId) return;
+    try {
+      const queued = await readEncryptedMutations(userId);
+      const local = queued.find((item) => item.idempotency_key === idempotencyKey);
+      if (!local) return;
+      if (retry) {
+        const conflict = offlineConflicts.find((item) => item.idempotency_key === idempotencyKey);
+        const detail = conflict?.result as { current?: { version?: number } } | undefined;
+        const version = detail?.current?.version;
+        if (typeof version !== "number") {
+          toast.error("The server did not return a current version. Inspect this change manually.");
+          return;
+        }
+        await queueEncryptedMutation(userId, {
+          entity_type: local.entity_type, entity_id: local.entity_id,
+          operation: local.operation, base_version: version, payload: local.payload,
+        });
+      }
+      await acknowledgeEncryptedMutations(userId, [idempotencyKey]);
+      const remaining = await readEncryptedMutations(userId);
+      setOfflineCount(remaining.length);
+      setOfflineConflicts((items) => items.filter((item) => item.idempotency_key !== idempotencyKey));
+      toast.success(retry ? "Local change queued against the latest server version." : "Local change discarded.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not resolve offline conflict.");
     }
   }
 
@@ -176,7 +300,7 @@ export default function ProjectsPage() {
       <div className="mx-auto max-w-6xl">
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl"/><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME / WORKSPACE</p><h1 className="text-2xl font-semibold">Projects</h1></div></div>
-          <div className="flex gap-2"><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
+          <div className="flex gap-2"><Link href="/communications" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">Contacts & inbox</Link><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
         </header>
         <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL and scoped to the authenticated founder account.</p>
         <div className="grid gap-6 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
@@ -217,6 +341,29 @@ export default function ProjectsPage() {
                   {snapshotJob.error_code && <p className="mt-2 text-[10px] text-red-300">{snapshotJob.error_code}</p>}
                   {["queued", "running", "retrying"].includes(snapshotJob.status) && <p className="mt-2 text-[10px] text-[#91899D]">Waiting for the configured background dispatcher or worker.</p>}
                 </div>}
+              </section>
+              <section className="mb-6 rounded-xl border border-white/[.07] bg-[#0D0C13] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h3 className="text-sm font-semibold">Project intelligence</h3><p className="mt-1 text-[10px] text-[#91899D]">Goals, milestones, budgets, dependencies, decisions and risks.</p></div>
+                  <button type="button" onClick={() => void syncOfflineQueue()} disabled={!offlineCount || syncingOffline || !isOnline} className="rounded-lg border border-[#BCA8FF]/30 px-3 py-2 text-[10px] text-[#C4B5FD] disabled:opacity-40">{syncingOffline ? "Syncing…" : `Sync encrypted queue (${offlineCount})`}</button>
+                </div>
+                <form onSubmit={saveProjectRecord} className="mt-4 grid gap-2 sm:grid-cols-2">
+                  <select value={recordKind} onChange={(e)=>setRecordKind(e.target.value as PrimeProjectRecord["kind"])} aria-label="Record type" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs">
+                    <option value="goal">Goal</option><option value="milestone">Milestone</option><option value="budget">Budget</option><option value="dependency">Dependency</option><option value="decision">Decision</option><option value="risk">Risk</option>
+                  </select>
+                  <input value={recordTitle} onChange={(e)=>setRecordTitle(e.target.value)} required maxLength={180} placeholder="Title" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"/>
+                  <textarea value={recordDescription} onChange={(e)=>setRecordDescription(e.target.value)} rows={2} maxLength={8000} placeholder="Details, rationale or success criteria" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs sm:col-span-2"/>
+                  {recordKind === "budget" && <><input value={recordAmount} onChange={(e)=>setRecordAmount(e.target.value)} type="number" min="0" step="0.01" placeholder="Amount" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"/><select value={recordCurrency} onChange={(e)=>setRecordCurrency(e.target.value)} className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="KES">KES</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></>}
+                  <label className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-[10px] text-[#A9A1B2]">Target date <input type="date" value={recordTargetDate} onChange={(e)=>setRecordTargetDate(e.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-[#F5F0E8]"/></label>
+                  {recordKind === "dependency" && <select value={recordDependsOn} onChange={(e)=>setRecordDependsOn(e.target.value)} aria-label="Depends on record" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="">Select prerequisite</option>{records.map((record)=><option key={record.id} value={record.id}>{record.kind}: {record.title}</option>)}</select>}
+                  <button className="rounded-lg border border-[#D8B76A]/30 px-3 py-2 text-xs text-[#D8B76A] sm:col-span-2">Add {recordKind}</button>
+                </form>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {records.map((record) => <article key={record.id} className="rounded-lg border border-white/[.06] bg-[#15131D] p-3"><div className="flex items-center justify-between gap-2"><span className="font-mono text-[9px] uppercase tracking-wider text-[#BCA8FF]">{record.kind}</span><span className="text-[9px] text-[#91899D]">v{record.version}</span></div><p className="mt-2 text-xs font-medium">{record.title}</p>{record.description && <p className="mt-1 text-[10px] leading-5 text-[#91899D]">{record.description}</p>}{record.amount && <p className="mt-2 text-[10px] text-[#D8B76A]">{record.currency} {record.amount}</p>}</article>)}
+                  {!records.length && <p className="text-[10px] text-[#91899D]">No intelligence records yet.</p>}
+                </div>
+                {offlineCount > 0 && <p className="mt-3 text-[10px] text-[#C4B5FD]">{offlineCount} encrypted offline change(s) waiting to sync. Conflicts are retained locally.</p>}
+                {offlineConflicts.length > 0 && <div className="mt-3 space-y-2 rounded-xl border border-[#D8B76A]/20 bg-[#D8B76A]/[.04] p-3"><p className="text-[10px] font-semibold text-[#D8B76A]">Conflict review</p>{offlineConflicts.map((conflict) => { const detail = conflict.result as { code?: string; current?: { version?: number; title?: string } }; return <div key={conflict.idempotency_key} className="rounded-lg border border-white/[.06] p-3"><p className="text-[10px] text-[#A9A1B2]">{detail?.code || "version_conflict"}{detail?.current?.version ? " · server version " + detail.current.version : ""}</p>{detail?.current?.title && <p className="mt-1 text-xs">{detail.current.title}</p>}<div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={() => void resolveOfflineConflict(conflict.idempotency_key, false)} className="rounded-md border border-white/10 px-2 py-1 text-[10px]">Discard local</button>{typeof detail?.current?.version === "number" && <button type="button" onClick={() => void resolveOfflineConflict(conflict.idempotency_key, true)} className="rounded-md border border-[#D8B76A]/30 px-2 py-1 text-[10px] text-[#D8B76A]">Retry my change against v{detail.current.version}</button>}</div></div>; })}</div>}
               </section>
               <div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Tasks</h3><span className="font-mono text-[10px] text-[#91899D]">{tasks.filter(t=>t.status==="done").length}/{tasks.length} COMPLETE</span></div>
               <form onSubmit={createTask} className="mb-4 grid gap-2 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3 sm:grid-cols-2"><input value={taskTitle} onChange={(e)=>setTaskTitle(e.target.value)} required maxLength={180} placeholder="Task title" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><select value={taskPriority} onChange={(e)=>setTaskPriority(e.target.value as PrimeTask["priority"])} aria-label="Task priority" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="low">Low priority</option><option value="medium">Medium priority</option><option value="high">High priority</option></select><textarea value={taskDescription} onChange={(e)=>setTaskDescription(e.target.value)} rows={2} maxLength={4000} placeholder="Task details (optional)" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><label className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-[10px] text-[#A9A1B2]">Due date <input type="date" value={taskDueAt} onChange={(e)=>setTaskDueAt(e.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-[#F5F0E8]"/></label><button disabled={saving} className="sm:col-span-2 rounded-lg border border-[#D8B76A]/30 px-4 py-2 text-xs text-[#D8B76A] disabled:opacity-50">{saving ? "Saving…" : "Add task +"}</button></form>
