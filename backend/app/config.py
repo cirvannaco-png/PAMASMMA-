@@ -282,8 +282,13 @@ class Settings(BaseSettings):
         cloudflare_ai_values = (self.cloudflare_ai_account_id, self.cloudflare_ai_api_token)
         if any(cloudflare_ai_values) and not all(cloudflare_ai_values):
             raise ValueError("CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN must be configured together.")
-        if self.cloudflare_ai_fallback_enabled and not all(cloudflare_ai_values):
-            raise ValueError("Cloudflare AI fallback requires CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN.")
+        if self.cloudflare_ai_fallback_enabled and not (
+            all(cloudflare_ai_values)
+            or (self.browser_worker_url and self.browser_worker_token)
+        ):
+            raise ValueError(
+                "Cloudflare AI fallback requires the authenticated browser worker or direct Workers AI credentials."
+            )
         if self.gemini_thinking_level not in {"low", "medium", "high"}:
             raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
         if any(
