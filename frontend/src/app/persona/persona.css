@@ -30,3 +30,26 @@
 .pamasmma-sidebar > div:last-child { padding:18px 20px!important; }
 .pamasmma-main .glass-card { border-radius:20px; box-shadow:var(--pm-shadow); }
 @media(max-width:820px){ .pamasmma-sidebar nav button { min-height:46px!important; } }
+
+/* Pearl Light must cover the authenticated command workspace, not only settings cards. */
+[data-pm-theme="pearl"] .glass-card {
+  background:linear-gradient(145deg,#fff,#f7f4fa)!important;
+  border-color:var(--pm-border)!important;
+  color:var(--pm-text)!important;
+  box-shadow:0 18px 54px rgba(48,35,70,.08)!important;
+}
+[data-pm-theme="pearl"] .pamasmma-jarvis,
+[data-pm-theme="pearl"] .pamasmma-jarvis-sidebar { background:#f4f1f8!important; color:var(--pm-text)!important; }
+[data-pm-theme="pearl"] .pamasmma-sidebar-brand { background:linear-gradient(110deg,rgba(161,138,255,.06),transparent 68%)!important; border-color:var(--pm-border)!important; }
+[data-pm-theme="pearl"] .pamasmma-sidebar nav { border-color:var(--pm-border)!important; }
+[data-pm-theme="pearl"] .pamasmma-sidebar nav button[aria-current="page"],
+[data-pm-theme="pearl"] .pamasmma-sidebar nav button[aria-pressed="true"] { background:rgba(115,83,175,.09)!important; border-color:rgba(115,83,175,.2)!important; }
+[data-pm-theme="pearl"] .pamasmma-sidebar nav button span { color:var(--pm-muted)!important; }
+[data-pm-theme="pearl"] .pamasmma-sidebar .text-\\[var\\(--pm-text\\)\\] { color:var(--pm-text)!important; }
+[data-pm-theme="pearl"] .pamasmma-header { color:var(--pm-text)!important; }
+[data-pm-theme="pearl"] .pamasmma-page pre { background:#f2eef7!important; color:#2a2333!important; }
+[data-pm-theme="pearl"] .pamasmma-page button:not([class*="rose"]):not([class*="bg-\\[" ) { border-color:var(--pm-border); }
+[data-pm-theme="pearl"] .pamasmma-page .text-white { color:#211b2b!important; }
+[data-pm-theme="pearl"] .pamasmma-page .text-\\[var\\(--pm-muted\\)\\] { color:var(--pm-muted)!important; }
+[data-pm-theme="pearl"] .pamasmma-page .border-white\\/10,
+[data-pm-theme="pearl"] .pamasmma-page .border-white\\/\\[\\.07\\] { border-color:var(--pm-border)!important; }
