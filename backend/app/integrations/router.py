@@ -447,9 +447,9 @@ async def mcp_health_check(
         }
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
-    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
-        # Keep upstream failures inside FastAPI's handled-exception boundary
-        # while returning a safe, stage-specific diagnosis to the owner.
+    except Exception as exc:
+        # Every remote failure is a connector health result, not an API outage.
+        # Never expose provider response bodies or credentials to the browser.
         category, message, http_status = _mcp_failure_details(exc)
         return {
             "status": "unhealthy",
@@ -458,17 +458,6 @@ async def mcp_health_check(
             "error_category": category,
             "error_message": message,
             "http_status": http_status or 502,
-        }
-    except Exception as exc:
-        # Return a safe protocol-level diagnosis, never the provider response body.
-        category, message, http_status = _oauth_failure_details(exc)
-        return {
-            "status": "unhealthy",
-            "connector_id": connector_id,
-            "error_type": type(exc).__name__,
-            "error_category": category,
-            "error_message": message,
-            "http_status": http_status,
         }
 
 
@@ -530,9 +519,9 @@ async def mcp_tools(
         raise HTTPException(404, str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(409, str(exc)) from exc
-    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
-        # Convert upstream failures to a handled 502 so browsers retain the
-        # real connector diagnosis instead of reporting a generic CORS error.
+    except Exception as exc:
+        # Convert every upstream failure to a handled 502 so browsers retain
+        # the connector diagnosis instead of reporting a generic CORS error.
         _category, message, _http_status = _mcp_failure_details(exc)
         raise HTTPException(502, message) from exc
 
