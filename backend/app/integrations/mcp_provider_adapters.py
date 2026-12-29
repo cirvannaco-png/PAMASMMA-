@@ -87,6 +87,14 @@ class McpProviderAdapter:
             raise ValueError(
                 f"{self.provider_id} MCP requires {self.required_auth_mode.upper()} authentication."
             )
+        if (
+            self.requires_client_id
+            and self.requires_client_secret
+            and (not oauth_client_id or not oauth_client_secret)
+        ):
+            raise ValueError(
+                f"{self.provider_id} requires a pre-registered MCP connector client ID and secret."
+            )
         if self.requires_client_id and not oauth_client_id:
             raise ValueError(
                 f"{self.provider_id} requires a pre-registered MCP connector client ID."
