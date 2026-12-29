@@ -4,11 +4,13 @@ These tests make real network requests and are enabled only by the dedicated
 GitHub Actions step. They intentionally use read-only/public discovery tools.
 """
 
+import os
+
 import pytest
 
 
 pytestmark = pytest.mark.skipif(
-    __import__("os").getenv("RUN_MCP_EXTERNAL_SMOKE") != "1",
+    os.getenv("RUN_MCP_EXTERNAL_SMOKE") != "1",
     reason="Live MCP provider tests run only in the dedicated CI step.",
 )
 
