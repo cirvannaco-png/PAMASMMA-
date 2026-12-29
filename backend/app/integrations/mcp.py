@@ -247,6 +247,47 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     )
 
 
+
+def _mcp_failure_details(exc: Exception) -> tuple[str, str, int | None]:
+    """Classify remote MCP discovery failures without exposing provider secrets."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    status = status if isinstance(status, int) else None
+    parts: list[str] = []
+    pending = [exc]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        parts.append(type(current).__name__ + " " + str(current).lower())
+        nested = getattr(current, "exceptions", ())
+        if isinstance(nested, (list, tuple)):
+            pending.extend(item for item in nested if isinstance(item, BaseException))
+        cause = getattr(current, "__cause__", None) or getattr(current, "__context__", None)
+        if isinstance(cause, BaseException):
+            pending.append(cause)
+    diagnostic = " ".join(parts)
+    if status in {401, 403} or "unauthorized" in diagnostic or "forbidden" in diagnostic:
+        return ("provider_auth_rejected", "The MCP provider rejected the supplied credentials. Re-authorize the connector or verify its bearer token and required scopes.", status)
+    if status == 429 or "toomanyrequests" in diagnostic:
+        return ("provider_rate_limited", "The MCP provider rate-limited discovery. Wait briefly and retry.", status)
+    if status in {404, 405, 406, 415, 501} or any(term in diagnostic for term in ("method not allowed", "unsupported media type", "not acceptable")):
+        return ("endpoint_or_transport_mismatch", "The configured URL did not accept Streamable HTTP MCP requests. Verify the provider's exact remote MCP endpoint; a website or ordinary REST URL is not sufficient.", status)
+    if any(term in diagnostic for term in ("ssl", "certificate", "tls")):
+        return ("tls_handshake_failed", "TLS negotiation with the MCP provider failed. Verify the endpoint certificate and public HTTPS configuration.", status)
+    if any(term in diagnostic for term in ("timeout", "timed out")):
+        return ("provider_timeout", "The MCP provider did not respond before the connection timed out. Retry later and check provider availability.", status)
+    if any(term in diagnostic for term in ("dns", "name or service not known", "getaddrinfo")):
+        return ("dns_resolution_failed", "PAMASMMA could not resolve the MCP provider hostname. Verify the endpoint hostname and public DNS.", status)
+    if any(term in diagnostic for term in ("initialize", "protocolversion", "session")):
+        return ("mcp_initialization_failed", "The provider did not complete MCP session initialization or protocol negotiation. Verify that it supports Streamable HTTP and a compatible MCP protocol version.", status)
+    if any(term in diagnostic for term in ("listtools", "list_tools", "tool list")):
+        return ("tool_discovery_failed", "The MCP session initialized, but the provider failed to return its tool list. Check provider permissions and tool-discovery support.", status)
+    return ("mcp_remote_failure", "The remote MCP provider failed during connection or tool discovery. Verify its endpoint and authorization, then retry.", status)
+
+
 def requires_confirmation(
     tool_name: str,
     annotations: dict[str, Any] | None = None,
@@ -575,10 +616,13 @@ async def discover_tools(
     ):
         raise PermissionError("Authorize this MCP connector before discovering tools.")
 
-    http_client, transport = await _client(connector, user_id, oauth_flow_id)
+    stage = "transport_setup"
     try:
+        http_client, transport = await _client(connector, user_id, oauth_flow_id)
+        stage = "session_initialization"
         async with http_client:
             async with Client(transport) as mcp:
+                stage = "tool_discovery"
                 result = await mcp.list_tools()
                 return [
                     {
@@ -589,14 +633,16 @@ async def discover_tools(
                     for tool in result.tools
                 ]
     except Exception as exc:
-        response = getattr(exc, "response", None)
+        category, _safe_message, http_status = _mcp_failure_details(exc)
         log.error(
             "MCP tool discovery failed",
             extra={
                 "connector_id": str(connector["id"]),
                 "endpoint_host": urlparse(str(connector["endpoint"])).hostname,
+                "stage": stage,
                 "error_type": type(exc).__name__,
-                "http_status": getattr(response, "status_code", None),
+                "error_category": category,
+                "http_status": http_status,
             },
         )
         raise
