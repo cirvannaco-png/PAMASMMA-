@@ -46,7 +46,39 @@ export function BufferStudio() {
     }
   };
 
-  useEffect(() => { void refresh().catch(() => setHealth("Unable to load Buffer connection")); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([integrations.list(), persona.get()]).then(async ([{ mcp: connectors }, { profile }]) => {
+      if (cancelled) return;
+      const found = (connectors as Connector[]).find((item) => item.endpoint === "https://mcp.buffer.com/mcp" || item.name.toLowerCase().includes("buffer"));
+      setConnector(found ?? null);
+      setBrands(profile.brands);
+      if (profile.brands[0]) {
+        const first = profile.brands[0];
+        setBrief((current) => current.brand ? current : ({ ...current, brand: first.name, audience: first.audience, tone: first.voice || current.tone }));
+      }
+      if (found?.enabled) {
+        try {
+          const result = await integrations.mcpTools(found.id);
+          if (!cancelled) {
+            setTools(result.tools as BufferTool[]);
+            setHealth("Connected · tools discovered");
+          }
+        } catch {
+          if (!cancelled) {
+            setTools([]);
+            setHealth("Authorisation or tool discovery failed");
+          }
+        }
+      } else {
+        setTools([]);
+        setHealth(found ? "Disabled" : "Not connected");
+      }
+    }).catch(() => {
+      if (!cancelled) setHealth("Unable to load Buffer connection");
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const connect = async () => {
     setBusy(true);
@@ -125,7 +157,7 @@ export function BufferStudio() {
         <button type="button" disabled={busy} onClick={() => void check()} style={{ background: "transparent", color: "var(--text, #DDDDF0)", border: "1px solid var(--border, #39335E)", borderRadius: 9, padding: "10px 14px" }}>Test connection</button>
         <button type="button" disabled={busy} onClick={() => void refresh()} style={{ background: "transparent", color: "var(--text, #DDDDF0)", border: "1px solid var(--border, #39335E)", borderRadius: 9, padding: "10px 14px" }}>Refresh</button>
       </div>}
-      <p style={{ color: "var(--muted, #777795)", fontSize: 11, marginBottom: 0 }}>OAuth credentials stay server-side and are managed by PAMASMMA's encrypted MCP credential store.</p>
+      <p style={{ color: "var(--muted, #777795)", fontSize: 11, marginBottom: 0 }}>OAuth credentials stay server-side and are managed by PAMASMMA&apos;s encrypted MCP credential store.</p>
     </section>
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 14 }}>
@@ -147,7 +179,7 @@ export function BufferStudio() {
       <section style={panel}>
         <h3 style={{ marginTop: 0 }}>Review draft and prepare Buffer action</h3>
         <textarea aria-label="Editable post draft" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Generated content appears here. Edit before sending to Buffer." style={{ ...field, minHeight: 210 }} />
-        <p style={{ color: "var(--muted, #777795)", fontSize: 11 }}>Use the draft as the text value in the selected Buffer tool's arguments. Tool schemas are displayed below. PAMASMMA does not silently publish.</p>
+        <p style={{ color: "var(--muted, #777795)", fontSize: 11 }}>Use the draft as the text value in the selected Buffer tool&apos;s arguments. Tool schemas are displayed below. PAMASMMA does not silently publish.</p>
       </section>
     </div>
 
@@ -161,7 +193,7 @@ export function BufferStudio() {
         <textarea aria-label="Buffer tool arguments" style={{ ...field, minHeight: 120, fontFamily: "monospace" }} value={argumentsText} onChange={(event) => setArgumentsText(event.target.value)} />
         <button type="button" disabled={busy || !selectedTool} onClick={() => { if (window.confirm("Run this Buffer action? This may create, schedule, or publish content depending on the selected tool.")) void execute(); }} style={{ background: "#6B3FFB", color: "white", border: 0, borderRadius: 9, padding: "11px 15px", fontWeight: 700 }}>Confirm and run Buffer action</button>
       </>}
-      <p style={{ color: "var(--muted, #777795)", fontSize: 11 }}>Available actions depend on Buffer's live MCP tool catalogue and your authorised account permissions. Verify the result in Buffer after execution.</p>
+      <p style={{ color: "var(--muted, #777795)", fontSize: 11 }}>Available actions depend on Buffer&apos;s live MCP tool catalogue and your authorised account permissions. Verify the result in Buffer after execution.</p>
     </section>
   </div>;
 }
