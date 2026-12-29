@@ -167,6 +167,8 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_contact_identities",
         "pamasmma_conversations",
         "pamasmma_messages",
+        "pamasmma_project_intelligence",
+        "pamasmma_offline_mutations",
     }.issubset(tables)
 
 
