@@ -150,6 +150,8 @@ async def patch_project_record(project_id: uuid.UUID, record_id: uuid.UUID,
     if db is None:
         raise HTTPException(503, "Persistent project intelligence storage is unavailable.")
     values = body.model_dump(exclude={"expected_version"}, exclude_unset=True)
+    if values.get("metadata", {}) is None:
+        values.pop("metadata", None)
     if "title" in values and values["title"] is not None:
         values["title"] = values["title"].strip()
     if "metadata" in values and values["metadata"] is not None:
@@ -251,7 +253,7 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                                  {"id": mutation.entity_id, "user_id": user["user_id"]})
                 state, output = "applied", {"deleted": str(mutation.entity_id)}
             else:
-                patch = ProjectRecordPatch.model_validate({"expected_version": mutation.base_version, **mutation.payload})
+                patch = ProjectRecordPatch.model_validate({**mutation.payload, "expected_version": mutation.base_version})
                 values = patch.model_dump(exclude={"expected_version"}, exclude_unset=True)
                 if values:
                     assignments, params = [], {"id": mutation.entity_id, "user_id": user["user_id"],
