@@ -285,6 +285,8 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                 try:
                     patch = ProjectRecordPatch.model_validate({**mutation.payload, "expected_version": mutation.base_version})
                     values = patch.model_dump(exclude={"expected_version"}, exclude_unset=True)
+                    if values.get("metadata", {}) is None:
+                        values.pop("metadata", None)
                     if current["kind"] == "budget":
                         if values.get("amount", current["amount"]) is None or values.get("currency", current["currency"]) is None:
                             raise ValueError("budget_requires_amount_and_currency")
