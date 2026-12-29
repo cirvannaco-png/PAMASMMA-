@@ -531,7 +531,7 @@ class CognitiveEngine:
                 f"{item.content[:1200]}"
                 + (
                     f" [SOURCE: {item.metadata.get('url')}]"
-                    if item.metadata.get("source") == "public_web"
+                    if item.metadata.get("source") in {"public_web", "browser"}
                     else ""
                 )
             )
