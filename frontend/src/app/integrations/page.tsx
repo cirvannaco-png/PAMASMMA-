@@ -30,7 +30,7 @@ export default function IntegrationsPage() {
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
   const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth" | "custom_headers">("bearer");
-  const [customHeadersText, setCustomHeadersText] = useState("{\n  \"X-API-Key\": \"\"\n}");
+  const [customHeadersText, setCustomHeadersText] = useState("{}");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
@@ -166,8 +166,11 @@ export default function IntegrationsPage() {
   const addMcp = async () => {
     if (!name.trim() || !endpoint.trim()) return;
     try {
-      const customHeaders = authMode === "custom_headers"
+      const parsedHeaders = authMode !== "none"
         ? JSON.parse(customHeadersText) as Record<string, string>
+        : undefined;
+      const customHeaders = parsedHeaders && Object.keys(parsedHeaders).length > 0
+        ? parsedHeaders
         : undefined;
       await integrations.mcpAdd({
         name: name.trim(),
@@ -341,7 +344,7 @@ export default function IntegrationsPage() {
             {authMode === "bearer" && (
               <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token (optional)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             )}
-            {authMode === "custom_headers" && (
+            {authMode !== "none" && (
               <>
                 <textarea
                   rows={5}
@@ -353,7 +356,7 @@ export default function IntegrationsPage() {
                   style={{ width: "100%", minHeight: 110, padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8, fontFamily: "monospace", fontSize: 12 }}
                 />
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  Enter provider-required headers as a JSON object. Values are encrypted at rest and never returned by connector-list APIs. PAMASMMA-managed transport headers cannot be overridden.
+                  Optional extra provider headers as a JSON object. For custom-header-only authentication, add the required API key or Authorization header. With Bearer/OAuth, add supplemental headers only; PAMASMMA keeps Authorization under the selected auth scheme. Values are encrypted at rest.
                 </p>
               </>
             )}
