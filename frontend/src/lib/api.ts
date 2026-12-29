@@ -632,6 +632,10 @@ export const integrations = {
     return apiFetch<{ entries: Array<Record<string, unknown>>; count: number }>(`/integrations/mcp/audit?${params.toString()}`);
   },
   mcpTools: (connectorId: string) => apiFetch<{ tools: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/tools`),
+  mcpResources: (connectorId: string) => apiFetch<{ resources: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources`),
+  mcpReadResource: (connectorId: string, uri: string) => apiFetch<{ resource: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources/read`, { method: "POST", body: JSON.stringify({ uri }) }),
+  mcpPrompts: (connectorId: string) => apiFetch<{ prompts: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts`),
+  mcpGetPrompt: (connectorId: string, name: string, arguments_: Record<string, string> = {}) => apiFetch<{ prompt: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts/get`, { method: "POST", body: JSON.stringify({ name, arguments: arguments_ }) }),
 };
 
 
