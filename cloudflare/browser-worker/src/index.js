@@ -121,7 +121,11 @@ export default {
       const result = await env.BROWSER.script(script, { library: "playwright", keepAlive: 60000 });
       sessionId = result.headers.get("cf-browser-session-id");
       if (!result.ok) return new Response(await result.text(), { status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      return new Response(await result.text(), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      const payload = await result.json();
+      if (!payload?.success || !payload.result || typeof payload.result.text !== "string") {
+        return json({ error: "Browser Run returned an invalid result." }, 502);
+      }
+      return json(payload.result);
     } catch (error) {
       return json({ error: "Browser execution failed safely.", detail: String(error?.message || "").slice(0, 300) }, 502);
     } finally {
