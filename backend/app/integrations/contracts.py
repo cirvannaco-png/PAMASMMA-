@@ -54,6 +54,9 @@ class McpConnectorCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_auth_mode(self):
+        self.oauth_scopes = normalize_oauth_scopes(self.oauth_scopes)
+        if self.auth_mode != "oauth" and self.oauth_scopes is not None:
+            raise ValueError("OAuth scopes require auth_mode='oauth'.")
         if self.auth_mode == "none" and (
             self.bearer_token
             or self.oauth_client_id
@@ -69,9 +72,6 @@ class McpConnectorCreate(BaseModel):
             raise ValueError("OAuth credentials require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
             raise ValueError("Bearer credentials cannot be combined with OAuth.")
-        self.oauth_scopes = normalize_oauth_scopes(self.oauth_scopes)
-        if self.auth_mode != "oauth" and self.oauth_scopes is not None:
-            raise ValueError("OAuth scopes require auth_mode='oauth'.")
         if self.auth_mode == "custom_headers":
             if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer:
                 raise ValueError("Custom-header-only authentication cannot be combined with Bearer or OAuth credentials.")
