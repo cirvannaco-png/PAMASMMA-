@@ -19,7 +19,7 @@ export default function IntegrationsPage() {
   const [toolLists, setToolLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
   const [toolArguments, setToolArguments] = useState<Record<string, string>>({});
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
-  const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});
+  const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});\n  const [resourceLists, setResourceLists] = useState<Record<string, Array<Record<string, unknown>>>>({});\n  const [resourceResults, setResourceResults] = useState<Record<string, string>>({});\n  const [promptLists, setPromptLists] = useState<Record<string, Array<Record<string, unknown>>>>({});\n  const [promptArguments, setPromptArguments] = useState<Record<string, string>>({});\n  const [promptResults, setPromptResults] = useState<Record<string, string>>({});
   const [recommended, setRecommended] = useState<Array<Record<string, unknown>>>([]);
   const [awesomeQuery, setAwesomeQuery] = useState("");
   const [awesomeResults, setAwesomeResults] = useState<Array<Record<string, unknown>>>([]);
@@ -246,6 +246,88 @@ export default function IntegrationsPage() {
       toast.success(`Discovered ${data.tools.length} MCP tools.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP tool discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const toggleMcpResources = async (connectorId: string) => {
+    if (Object.prototype.hasOwnProperty.call(resourceLists, connectorId)) {
+      setResourceLists((current) => { const next = { ...current }; delete next[connectorId]; return next; });
+      return;
+    }
+    const busyKey = `resources:${connectorId}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpResources(connectorId);
+      setResourceLists((current) => ({ ...current, [connectorId]: data.resources }));
+      toast.success(`Discovered ${data.resources.length} MCP resources.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP resource discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const readMcpResource = async (connectorId: string, uri: string) => {
+    const key = `${connectorId}::${uri}`;
+    const busyKey = `resource-read:${key}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpReadResource(connectorId, uri);
+      setResourceResults((current) => ({ ...current, [key]: JSON.stringify(data.result, null, 2) }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP resource read failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const toggleMcpPrompts = async (connectorId: string) => {
+    if (Object.prototype.hasOwnProperty.call(promptLists, connectorId)) {
+      setPromptLists((current) => { const next = { ...current }; delete next[connectorId]; return next; });
+      return;
+    }
+    const busyKey = `prompts:${connectorId}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpPrompts(connectorId);
+      setPromptLists((current) => ({ ...current, [connectorId]: data.prompts }));
+      setPromptArguments((current) => {
+        const next = { ...current };
+        for (const prompt of data.prompts) {
+          if (typeof prompt.name === "string" && !(connectorId + "::" + prompt.name in next)) next[connectorId + "::" + prompt.name] = "{}";
+        }
+        return next;
+      });
+      toast.success(`Discovered ${data.prompts.length} MCP prompts.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP prompt discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const runMcpPrompt = async (connectorId: string, promptName: string) => {
+    const key = `${connectorId}::${promptName}`;
+    let args: Record<string, string>;
+    try {
+      const parsed: unknown = JSON.parse(promptArguments[key] ?? "{}");
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || Object.values(parsed).some((value) => typeof value !== "string")) {
+        throw new Error("Prompt arguments must be a JSON object with string values.");
+      }
+      args = parsed as Record<string, string>;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Enter valid prompt arguments.");
+      return;
+    }
+    const busyKey = `prompt-get:${key}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpGetPrompt(connectorId, promptName, args);
+      setPromptResults((current) => ({ ...current, [key]: JSON.stringify(data.result, null, 2) }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP prompt retrieval failed.");
     } finally {
       setToolBusy((current) => ({ ...current, [busyKey]: false }));
     }
@@ -487,6 +569,44 @@ export default function IntegrationsPage() {
                     </button>
                     {connectorAuthMode === "oauth" && authStatus !== "connected" && (
                       <span style={{ marginLeft: 8, color: "#68688A", fontSize: 11 }}>Authorize this connector first.</span>
+                    )}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+                      <button type="button" disabled={Boolean(toolBusy[`resources:${connectorId}`])} onClick={() => void toggleMcpResources(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`resources:${connectorId}`] ? "Loading resources…" : Object.prototype.hasOwnProperty.call(resourceLists, connectorId) ? "Hide resources" : "Discover resources"}</button>
+                      <button type="button" disabled={Boolean(toolBusy[`prompts:${connectorId}`])} onClick={() => void toggleMcpPrompts(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`prompts:${connectorId}`] ? "Loading prompts…" : Object.prototype.hasOwnProperty.call(promptLists, connectorId) ? "Hide prompts" : "Discover prompts"}</button>
+                    </div>
+                    {Object.prototype.hasOwnProperty.call(resourceLists, connectorId) && (
+                      <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                        <strong style={{ fontSize: 12 }}>Resources · read-only</strong>
+                        {resourceLists[connectorId].length === 0 ? <span style={{ color: "#68688A", fontSize: 11 }}>No resources exposed.</span> : resourceLists[connectorId].map((resource, index) => {
+                          const uri = String(resource.uri ?? "");
+                          const key = connectorId + "::" + uri;
+                          return <div key={key || String(index)} style={{ padding: 9, background: "#070713", borderRadius: 8 }}>
+                            <strong style={{ fontSize: 11 }}>{String(resource.name ?? uri)}</strong>
+                            <div style={{ color: "#77779A", fontSize: 10, overflowWrap: "anywhere" }}>{uri}</div>
+                            <button type="button" disabled={Boolean(toolBusy[`resource-read:${key}`])} onClick={() => void readMcpResource(connectorId, uri)} style={{ marginTop: 6, padding: "6px 9px", borderRadius: 6, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 10 }}>{toolBusy[`resource-read:${key}`] ? "Reading…" : "Read resource"}</button>
+                            {resourceResults[key] && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto", background: "#04040D", padding: 8, borderRadius: 6, color: "#D0D0EC", fontSize: 10 }}>{resourceResults[key]}</pre>}
+                          </div>;
+                        })}
+                      </div>
+                    )}
+                    {Object.prototype.hasOwnProperty.call(promptLists, connectorId) && (
+                      <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                        <strong style={{ fontSize: 12 }}>Prompts · provider-supplied templates</strong>
+                        {promptLists[connectorId].length === 0 ? <span style={{ color: "#68688A", fontSize: 11 }}>No prompts exposed.</span> : promptLists[connectorId].map((prompt, index) => {
+                          const promptName = String(prompt.name ?? "unnamed-prompt");
+                          const key = connectorId + "::" + promptName;
+                          return <div key={key || String(index)} style={{ padding: 9, background: "#070713", borderRadius: 8 }}>
+                            <strong style={{ fontSize: 11 }}>{promptName}</strong>
+                            <div style={{ color: "#77779A", fontSize: 10 }}>{String(prompt.description ?? "No description provided.")}</div>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10, color: "#77779A" }}>{JSON.stringify(prompt.arguments ?? [], null, 2)}</pre>
+                            <label style={{ display: "grid", gap: 4, fontSize: 10, color: "#A7A2D8" }}>Arguments (JSON object; string values)
+                              <textarea rows={3} value={promptArguments[key] ?? "{}"} onChange={(event) => setPromptArguments((current) => ({ ...current, [key]: event.target.value }))} style={{ width: "100%", padding: 8, background: "#04040D", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 6, fontFamily: "monospace", fontSize: 10 }} />
+                            </label>
+                            <button type="button" disabled={Boolean(toolBusy[`prompt-get:${key}`])} onClick={() => void runMcpPrompt(connectorId, promptName)} style={{ marginTop: 6, padding: "6px 9px", borderRadius: 6, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 10 }}>{toolBusy[`prompt-get:${key}`] ? "Getting prompt…" : "Get prompt"}</button>
+                            {promptResults[key] && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto", background: "#04040D", padding: 8, borderRadius: 6, color: "#D0D0EC", fontSize: 10 }}>{promptResults[key]}</pre>}
+                          </div>;
+                        })}
+                      </div>
                     )}
                     {Object.prototype.hasOwnProperty.call(toolLists, connectorId) && (
                       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
