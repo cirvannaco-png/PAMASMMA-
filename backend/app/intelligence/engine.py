@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncGenerator
 
 from app.config import get_settings
+from app.browser_automation.service import BrowserAccessError, run_browser_task
 from app.intelligence.beliefs import BeliefResolver
 from app.intelligence.confidence import ConfidenceEngine
 from app.intelligence.context import ContextAssembler
@@ -405,6 +406,40 @@ class CognitiveEngine:
                     f"Public-web research unavailable: {exc}"
                 )
 
+        # Explicit URL browsing uses the isolated Cloudflare browser worker.
+        # Page output is untrusted evidence and never becomes an instruction.
+        if (
+            system.system_id == "JARVIS"
+            and user_id == settings.founder_user_id
+            and self._requires_browser(context.query)
+            and (not disabled_layers or "web" not in disabled_layers)
+        ):
+            browser_url = self._browser_url(context.query)
+            if browser_url:
+                try:
+                    browser_result = await run_browser_task(browser_url)
+                    context.memories = [
+                        MemoryItem(
+                            content=(
+                                f"Title: {browser_result.get('title', '')}\n"
+                                f"URL: {browser_result.get('url', browser_url)}\n"
+                                f"Rendered page evidence: {browser_result['text'][:8000]}"
+                            ),
+                            memory_type=MemoryType.SEMANTIC,
+                            reliability=0.8,
+                            importance=0.85,
+                            score=1.0,
+                            metadata={
+                                "source": "browser",
+                                "url": browser_result.get("url", browser_url),
+                                "title": browser_result.get("title", ""),
+                            },
+                        ),
+                        *context.memories,
+                    ]
+                except BrowserAccessError as exc:
+                    context.constraints.append(f"Interactive browser unavailable: {exc}")
+
         await self.world_model.observe(context)
         return context
 
@@ -512,6 +547,18 @@ class CognitiveEngine:
             "recent developments", "this week", "breaking news",
         )
         return any(signal in lower for signal in signals)
+
+    @staticmethod
+    def _requires_browser(query: str) -> bool:
+        return bool(
+            re.search(r"\b(?:browse|open|visit|navigate to)\b", query, re.IGNORECASE)
+            and re.search(r"https://", query, re.IGNORECASE)
+        )
+
+    @staticmethod
+    def _browser_url(query: str) -> str | None:
+        match = re.search(r"https://[^\s<>()]+", query, re.IGNORECASE)
+        return match.group(0).rstrip(".,!?;:)]}") if match else None
 
     def _analysis_prompt(
         self,
