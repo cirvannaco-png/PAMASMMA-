@@ -21,6 +21,7 @@ class GoogleSendEmail(BaseModel):
     body:str=Field(min_length=1,max_length=1_000_000)
     cc:list[str]=Field(default_factory=list,max_length=50)
     bcc:list[str]=Field(default_factory=list,max_length=50)
+    confirm_send:bool=False
 
 
 class DriveUpload(BaseModel):
