@@ -484,3 +484,21 @@ def test_exception_chain_is_bounded_and_deduplicated():
     chain = mcp_module._exception_chain(error)
 
     assert chain == [error, cause]
+
+
+def test_oauth_client_uses_connector_requested_scopes():
+    from app.integrations.mcp import _oauth_client
+
+    provider = _oauth_client(
+        {
+            "id": "connector-with-scopes",
+            "endpoint": "https://mcp.example.com/mcp",
+            "oauth_scopes": "posts:read posts:write offline_access",
+        },
+        "test-user",
+        None,
+    )
+
+    assert provider.context.client_metadata.scope == (
+        "posts:read posts:write offline_access"
+    )
