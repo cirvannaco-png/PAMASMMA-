@@ -23,10 +23,10 @@ from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
-from app.persona.router import router as persona_router
 from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.persona.router import router as persona_router
 from app.redis_client import close_redis
 from app.routers.cognitive import router as cognitive_router
 from app.routers.contacts import communications_router, contacts_router
