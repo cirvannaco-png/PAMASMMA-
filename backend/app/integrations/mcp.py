@@ -288,7 +288,7 @@ def _mcp_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         return ("mcp_initialization_failed", "The provider did not complete MCP session initialization or protocol negotiation. Verify that it supports Streamable HTTP and a compatible MCP protocol version.", status)
     if any(term in diagnostic for term in ("listtools", "list_tools", "tool list")):
         return ("tool_discovery_failed", "The MCP session initialized, but the provider failed to return its tool list. Check provider permissions and tool-discovery support.", status)
-    return ("mcp_remote_failure", "The remote MCP provider failed during connection or tool discovery. Verify its endpoint and authorization, then retry.", status)
+    return ("mcp_remote_failure", "The remote MCP server failed during tool discovery. Verify its endpoint and authorization, then retry.", status)
 
 
 def requires_confirmation(
