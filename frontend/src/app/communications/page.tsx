@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { prime } from "@/lib/api";
