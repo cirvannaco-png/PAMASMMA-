@@ -106,3 +106,68 @@ async def test_oauth_connector_requires_authorization(monkeypatch):
     )
     with pytest.raises(PermissionError, match="Authorize"):
         await capabilities.discover_resources("owner-1", "connector-1")
+
+
+
+@pytest.mark.asyncio
+async def test_resources_prompts_and_tools_work_after_legacy_sse_fallback(monkeypatch):
+    import app.integrations.mcp as broker
+
+    endpoint = "https://mcp.example.test/mcp"
+    attempted = []
+
+    class Transport:
+        def __init__(self, mode):
+            self.mode = mode
+
+    class UnsupportedStreamableHTTP(Exception):
+        def __init__(self):
+            self.response = SimpleNamespace(
+                status_code=405,
+                request=SimpleNamespace(url=endpoint),
+            )
+
+    fake_mcp = SimpleNamespace(
+        list_resources=AsyncMock(return_value=SimpleNamespace(resources=[])),
+        read_resource=AsyncMock(return_value={"contents": []}),
+        list_prompts=AsyncMock(return_value=SimpleNamespace(prompts=[])),
+        get_prompt=AsyncMock(return_value={"messages": []}),
+        list_tools=AsyncMock(return_value=SimpleNamespace(tools=[])),
+        call_tool=AsyncMock(return_value={"content": []}),
+    )
+
+    class FakeClient:
+        def __init__(self, transport):
+            self.transport = transport
+
+        async def __aenter__(self):
+            if self.transport.mode == "streamable_http":
+                raise UnsupportedStreamableHTTP()
+            return fake_mcp
+
+        async def __aexit__(self, *_args):
+            return None
+
+    async def open_transport(_connector, _user_id, _flow_id, transport_mode):
+        attempted.append(transport_mode)
+        return None, Transport(transport_mode)
+
+    monkeypatch.setattr(broker, "_client", open_transport)
+    monkeypatch.setattr(broker, "Client", FakeClient)
+
+    async with broker._connected_mcp_client(
+        {"id": "connector-1", "endpoint": endpoint},
+        "owner-1",
+    ) as client:
+        await client.list_tools()
+        await client.call_tool("read_only", {})
+        await client.list_resources()
+        await client.read_resource("file:///example")
+        await client.list_prompts()
+        await client.get_prompt("review", arguments={})
+
+    assert attempted == ["streamable_http", "sse"]
+    fake_mcp.list_resources.assert_awaited_once()
+    fake_mcp.list_prompts.assert_awaited_once()
+    fake_mcp.read_resource.assert_awaited_once_with("file:///example")
+    fake_mcp.get_prompt.assert_awaited_once_with("review", arguments={})
