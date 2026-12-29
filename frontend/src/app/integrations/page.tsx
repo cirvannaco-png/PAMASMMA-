@@ -29,7 +29,7 @@ export default function IntegrationsPage() {
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
-  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth">("bearer");
+  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth" | "custom_headers">("bearer");
   const [customHeadersText, setCustomHeadersText] = useState("{\n  \"X-API-Key\": \"\"\n}");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
