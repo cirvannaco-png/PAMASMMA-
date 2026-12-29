@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from app.auth.dependencies import get_current_user
-from app.config import get_settings
 from app.browser_automation.service import BrowserAccessError, run_browser_task
+from app.config import get_settings
 
 router = APIRouter(prefix="/browser", tags=["Browser Automation"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
