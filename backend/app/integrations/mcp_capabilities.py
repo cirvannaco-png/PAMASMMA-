@@ -1,5 +1,5 @@
 """Governed MCP resource and prompt operations across remote transports."""
-from typing import Any
+from typing import Any, cast
 
 from app.integrations.mcp import _connected_mcp_client
 from app.integrations.store import get_mcp_connector
@@ -48,7 +48,7 @@ async def read_resource(user_id: str, connector_id: str, uri: str) -> dict[str, 
                 "Resource URI is not present in this connector's current resource list."
             )
         result = await client.read_resource(uri)
-        return _serialize(result)
+        return cast(dict[str, Any], _serialize(result))
 
 
 async def discover_prompts(user_id: str, connector_id: str) -> list[dict[str, Any]]:
