@@ -30,7 +30,7 @@ Never place the shared token in source control, frontend code, logs, or a browse
 
 ## Cloudflare plan and usage
 
-Cloudflare Browser Run has a Workers Free allowance documented as 10 browser minutes per day and three concurrent browsers. Tasks must remain bounded and short; monitor usage in the Cloudflare dashboard. Browser Run is separate from Render and does not require a continuously running PC or VM.
+Cloudflare Workers Free currently includes 10 browser minutes per day, three concurrent browsers, and one new browser instance every 20 seconds. Browser Run also applies a 60-second default browser timeout. Tasks must remain bounded and short; the backend surfaces rate limits rather than silently retrying. Monitor usage in the Cloudflare dashboard. Browser Run is separate from Render and does not require a continuously running PC or VM.
 
 ## Verification gates
 
