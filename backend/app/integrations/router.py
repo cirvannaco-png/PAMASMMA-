@@ -16,6 +16,8 @@ from app.integrations.contracts import (
     DriveUpload,
     GoogleSendEmail,
     McpConnectorCreate,
+    McpPromptGet,
+    McpResourceRead,
     McpToolCall,
 )
 from app.integrations.google import (
@@ -42,7 +44,13 @@ from app.integrations.mcp import (
     receive_oauth_callback,
     registry_search,
 )
-from app.integrations.mcp_capabilities import (\n    discover_prompts,\n    discover_resources,\n    get_prompt,\n    read_resource,\n)\nfrom app.integrations.mcp_catalog import (
+from app.integrations.mcp_capabilities import (
+    discover_prompts,
+    discover_resources,
+    get_prompt,
+    read_resource,
+)
+from app.integrations.mcp_catalog import (
     get_mcp_connection_profile,
     recommended_mcp_connections,
 )
