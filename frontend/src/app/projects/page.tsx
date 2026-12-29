@@ -36,6 +36,8 @@ export default function ProjectsPage() {
   const [recordDescription, setRecordDescription] = useState("");
   const [recordAmount, setRecordAmount] = useState("");
   const [recordCurrency, setRecordCurrency] = useState("KES");
+  const [recordDependsOn, setRecordDependsOn] = useState("");
+  const [recordTargetDate, setRecordTargetDate] = useState("");
   const [offlineCount, setOfflineCount] = useState(0);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -123,6 +125,8 @@ export default function ProjectsPage() {
       description: recordDescription.trim(), status: "open",
       amount: recordKind === "budget" ? recordAmount : null,
       currency: recordKind === "budget" ? recordCurrency : null,
+      depends_on_id: recordKind === "dependency" && recordDependsOn ? recordDependsOn : null,
+      target_date: recordTargetDate ? new Date(recordTargetDate).toISOString() : null,
       metadata: {},
     };
     if (recordKind === "budget" && !recordAmount) {
@@ -153,7 +157,7 @@ export default function ProjectsPage() {
         return;
       }
     }
-    setRecordTitle(""); setRecordDescription(""); setRecordAmount("");
+    setRecordTitle(""); setRecordDescription(""); setRecordAmount(""); setRecordDependsOn(""); setRecordTargetDate("");
   }
 
   async function syncOfflineQueue() {
@@ -319,6 +323,8 @@ export default function ProjectsPage() {
                   <input value={recordTitle} onChange={(e)=>setRecordTitle(e.target.value)} required maxLength={180} placeholder="Title" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"/>
                   <textarea value={recordDescription} onChange={(e)=>setRecordDescription(e.target.value)} rows={2} maxLength={8000} placeholder="Details, rationale or success criteria" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs sm:col-span-2"/>
                   {recordKind === "budget" && <><input value={recordAmount} onChange={(e)=>setRecordAmount(e.target.value)} type="number" min="0" step="0.01" placeholder="Amount" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"/><select value={recordCurrency} onChange={(e)=>setRecordCurrency(e.target.value)} className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="KES">KES</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></>}
+                  <label className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-[10px] text-[#A9A1B2]">Target date <input type="date" value={recordTargetDate} onChange={(e)=>setRecordTargetDate(e.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-[#F5F0E8]"/></label>
+                  {recordKind === "dependency" && <select value={recordDependsOn} onChange={(e)=>setRecordDependsOn(e.target.value)} aria-label="Depends on record" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="">Select prerequisite</option>{records.map((record)=><option key={record.id} value={record.id}>{record.kind}: {record.title}</option>)}</select>}
                   <button className="rounded-lg border border-[#D8B76A]/30 px-3 py-2 text-xs text-[#D8B76A] sm:col-span-2">Add {recordKind}</button>
                 </form>
                 <div className="mt-4 grid gap-2 sm:grid-cols-2">
