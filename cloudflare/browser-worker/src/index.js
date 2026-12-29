@@ -42,11 +42,38 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "pamasmma-browser" });
     }
-    if (request.method !== "POST" || url.pathname !== "/v1/run") return json({ error: "Not found" }, 404);
+    if (request.method !== "POST" || !["/v1/run", "/v1/infer"].includes(url.pathname)) return json({ error: "Not found" }, 404);
     const authorization = request.headers.get("authorization") || "";
     const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     if (!env.PAMASMMA_BROWSER_TOKEN || !equalSecret(supplied, env.PAMASMMA_BROWSER_TOKEN)) {
       return json({ error: "Unauthorized" }, 401);
+    }
+    if (url.pathname === "/v1/infer") {
+      if (!env.AI) return json({ error: "Workers AI binding is unavailable." }, 503);
+      if (Number(request.headers.get("content-length") || 0) > 30000) return json({ error: "Request too large" }, 413);
+      let input;
+      try { input = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+      const model = typeof input?.model === "string" && /^@cf\/[a-z0-9._/-]{3,120}$/i.test(input.model)
+        ? input.model : "@cf/zai-org/glm-4.7-flash";
+      const messages = Array.isArray(input?.messages) ? input.messages.slice(-20) : [];
+      if (!messages.length || messages.some((m) =>
+        !m || !["system", "user", "assistant"].includes(m.role) ||
+        typeof m.content !== "string" || m.content.length > 12000
+      )) return json({ error: "Invalid or oversized messages." }, 422);
+      const maxTokens = Number.isInteger(input.max_tokens) ? Math.max(1, Math.min(input.max_tokens, 4096)) : 1024;
+      try {
+        const result = await env.AI.run(model, { messages, max_tokens: maxTokens }, {
+          gateway: { id: "pamasmma" },
+        });
+        const response = typeof result?.response === "string" ? result.response :
+          (Array.isArray(result?.choices) ? result.choices[0]?.message?.content || result.choices[0]?.text : "");
+        if (typeof response !== "string" || !response.trim()) return json({ error: "Workers AI returned an empty response." }, 502);
+        return json({ response: response.trim(), model, usage: result?.usage || null });
+      } catch (error) {
+        const message = String(error?.message || "");
+        const limited = /limit|quota|429|rate/i.test(message);
+        return json({ error: limited ? "Workers AI quota or rate limit reached." : "Workers AI inference failed.", detail: message.slice(0, 240) }, limited ? 429 : 502);
+      }
     }
     if (Number(request.headers.get("content-length") || 0) > 20000) return json({ error: "Request too large" }, 413);
 
