@@ -87,6 +87,10 @@ async def run_browser_task(
                     "steps": safe_steps,
                 },
             )
+            if response.status_code == 429:
+                raise BrowserAccessError(
+                    "Cloudflare Browser Run is rate-limited. Wait at least 20 seconds before retrying; a daily free-tier quota may require waiting until the next UTC day."
+                )
             if response.status_code >= 400:
                 raise BrowserAccessError("The isolated browser rejected or could not complete the task.")
             payload = response.json()
