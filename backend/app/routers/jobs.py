@@ -10,8 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
-from app.background.service import enqueue_job
 from app.background.internal_tools import list_internal_tools
+from app.background.service import enqueue_job
 from app.database import get_db
 from app.security.crypto import encrypt_secret
 
