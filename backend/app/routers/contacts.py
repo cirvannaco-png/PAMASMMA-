@@ -1,7 +1,7 @@
 """Contacts and normalized multi-provider communications APIs."""
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -351,6 +351,16 @@ async def send_conversation_message(
         whatsapp_phone_number_id, separator, whatsapp_recipient = external_id.partition(":")
         if not separator or not whatsapp_phone_number_id or not whatsapp_recipient:
             raise HTTPException(status_code=422, detail="WhatsApp conversation is missing its phone-number or recipient identity.")
+        last_inbound_at = await session.scalar(text("""
+            SELECT sent_at FROM pamasmma_messages
+            WHERE user_id=:user_id AND conversation_id=:conversation_id AND direction='inbound'
+            ORDER BY sent_at DESC NULLS LAST,created_at DESC LIMIT 1
+        """), {"user_id": user["user_id"], "conversation_id": conversation_id})
+        if not last_inbound_at or last_inbound_at < datetime.now(UTC) - timedelta(hours=24):
+            raise HTTPException(
+                status_code=422,
+                detail="The WhatsApp 24-hour customer-service window is closed. Approved template delivery is not enabled yet.",
+            )
         account = (await session.execute(text("""
             SELECT id,external_account_id,access_token_enc,status
             FROM pamasmma_social_accounts
