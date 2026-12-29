@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     # Optional Cloudflare Workers AI fallback. Disabled unless explicitly enabled.
     cloudflare_ai_account_id: str | None = None
     cloudflare_ai_api_token: SecretStr | None = None
-    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+    cloudflare_ai_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     cloudflare_ai_gateway_id: str = "pamasmma"
     cloudflare_ai_timeout_seconds: int = 60
     cloudflare_ai_fallback_enabled: bool = False
