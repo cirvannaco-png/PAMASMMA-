@@ -21,6 +21,43 @@ def test_google_email_encoding():
     assert "=" not in raw[-2:]
 
 
+def test_mcp_discovery_failure_classifier_distinguishes_auth_transport_and_timeout():
+    from app.integrations.mcp import _mcp_failure_details
+
+    category, message, status = _mcp_failure_details(
+        RuntimeError("401 Unauthorized")
+    )
+    assert category == "provider_auth_rejected"
+    assert status == 401
+    assert "credentials" in message.lower()
+
+    category, message, status = _mcp_failure_details(
+        RuntimeError("405 Method Not Allowed")
+    )
+    assert category == "endpoint_or_transport_mismatch"
+    assert status == 405
+    assert "Streamable HTTP" in message
+
+    category, message, status = _mcp_failure_details(
+        TimeoutError("remote endpoint timed out")
+    )
+    assert category == "provider_timeout"
+    assert status is None
+    assert "retry" in message.lower()
+
+
+def test_mcp_discovery_failure_classifier_inspects_nested_exception_groups():
+    from app.integrations.mcp import _mcp_failure_details
+
+    error = ExceptionGroup(
+        "remote MCP task failed",
+        [RuntimeError("TLS certificate verification failed")],
+    )
+    category, message, _status = _mcp_failure_details(error)
+    assert category == "tls_handshake_failed"
+    assert "certificate" in message.lower()
+
+
 def test_mcp_tools_require_confirmation_without_read_only_annotations():
     assert requires_confirmation("send_email")
     assert requires_confirmation("delete_file")
