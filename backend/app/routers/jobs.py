@@ -54,6 +54,8 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
     if len(by_key) != len(steps):
         raise ValueError("Workflow step keys must be unique.")
     for step in steps:
+        if step.action_class == "internal_write":
+            raise ValueError("Native internal tool execution is not registered yet.")
         if not step.connector_id or not step.tool_name:
             raise ValueError("Every workflow step must bind to an enabled MCP connector and tool.")
         if len(set(step.depends_on)) != len(step.depends_on):
