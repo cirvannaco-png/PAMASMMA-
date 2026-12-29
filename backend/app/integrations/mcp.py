@@ -128,6 +128,12 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
         status = int(match.group(1)) if match else None
 
+    if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
+        return (
+            "legacy_egress_policy_error",
+            "This error came from an older MCP host-allowlist path. Update the deployed PAMASMMA gateway and retry; do not weaken public-HTTPS, DNS, or private-network protections.",
+            status,
+        )
     if any(isinstance(item, TimeoutError) for item in chain):
         return (
             "oauth_flow_timeout",
