@@ -14,6 +14,7 @@ from sqlalchemy.engine import CursorResult
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.integrations.google import refresh_access_token
+from app.integrations.mcp_provider_adapters import normalize_custom_mcp_headers
 from app.redis_client import cache_pop, cache_set
 from app.security.crypto import decrypt_secret, encrypt_secret
 
@@ -234,10 +235,17 @@ async def save_mcp_connector(
     bearer_token: str | None,
     enabled: bool,
     auth_mode: str = "bearer",
+    custom_headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     validate_mcp_endpoint(endpoint)
-    if auth_mode not in {"none", "bearer", "oauth"}:
-        raise ValueError("MCP auth_mode must be 'none', 'bearer', or 'oauth'.")
+    if auth_mode not in {"none", "bearer", "oauth", "custom_headers"}:
+        raise ValueError("Unsupported MCP authentication mode.")
+    if auth_mode == "custom_headers":
+        custom_headers = normalize_custom_mcp_headers(custom_headers)
+        if bearer_token:
+            raise ValueError("Custom headers cannot be combined with a bearer token.")
+    elif custom_headers:
+        raise ValueError("Custom headers require auth_mode='custom_headers'.")
     if auth_mode == "none" and bearer_token:
         raise ValueError("Public MCP connectors cannot include a bearer token.")
     if auth_mode == "oauth" and bearer_token:
@@ -255,8 +263,8 @@ async def save_mcp_connector(
             text(
                 """
                 INSERT INTO pamasmma_mcp_connectors
-                (id,user_id,name,endpoint,bearer_token_enc,enabled,auth_mode,auth_status)
-                VALUES (:id,:user_id,:name,:endpoint,:token,:enabled,:auth_mode,:auth_status)
+                (id,user_id,name,endpoint,bearer_token_enc,custom_headers_enc,enabled,auth_mode,auth_status)
+                VALUES (:id,:user_id,:name,:endpoint,:token,:custom_headers,:enabled,:auth_mode,:auth_status)
                 """
             ),
             {
@@ -265,6 +273,10 @@ async def save_mcp_connector(
                 "name": name,
                 "endpoint": endpoint,
                 "token": encrypt_secret(bearer_token) if bearer_token else None,
+                "custom_headers": (
+                    encrypt_secret(json.dumps(custom_headers))
+                    if custom_headers else None
+                ),
                 "enabled": enabled,
                 "auth_mode": auth_mode,
                 "auth_status": auth_status,
@@ -425,7 +437,7 @@ async def set_mcp_connector_enabled(
                 SET enabled=:enabled,
                     auth_status=CASE
                         WHEN NOT :enabled THEN 'disconnected'
-                        WHEN auth_mode='bearer' THEN 'configured'
+                        WHEN auth_mode IN ('bearer', 'custom_headers') THEN 'configured'
                         WHEN auth_mode='none' THEN 'public'
                         ELSE auth_status
                     END,
