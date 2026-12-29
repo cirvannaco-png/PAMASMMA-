@@ -4,8 +4,8 @@ The generic connection path stays provider-neutral. Only providers with hard
 requirements receive a dedicated adapter; unknown hosts remain connectable
 through standard MCP authentication and the user's own endpoint configuration.
 """
+import dataclasses
 import re
-from dataclasses import dataclass
 from urllib.parse import urlparse
 
 
@@ -58,7 +58,7 @@ def normalize_custom_mcp_headers(headers: object) -> dict[str, str]:
     return normalized
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class McpProviderAdapter:
     """A narrow provider override layered on top of generic MCP support."""
 
