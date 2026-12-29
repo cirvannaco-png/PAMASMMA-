@@ -388,7 +388,7 @@ async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
                           updated_at=now(),contact_id=COALESCE(pamasmma_conversations.contact_id,EXCLUDED.contact_id)
             RETURNING id
         """), {"id": uuid.uuid4(), "user_id": user["user_id"], "contact_id": contact_id,
-               "thread_id": str(message.get("threadId") or message_id), "title": subject[:255],
+               "thread_id": f"{account_id}:{message.get('threadId') or message_id}", "title": subject[:255],
                "internal_date": message.get("internalDate") or 0,
                "metadata": json.dumps({"from": sender, "to": recipient})})).scalar_one()
         inserted_message = (await db.execute(text("""
@@ -401,10 +401,10 @@ async def sync_gmail_inbox(account_id: str, user: CurrentUser, db: Database,
             ON CONFLICT (user_id,conversation_id,provider_message_id) DO NOTHING
             RETURNING id
         """), {"id": uuid.uuid4(), "user_id": user["user_id"], "conversation_id": conversation,
-               "message_id": message_id, "direction": direction, "body": body_text[:30000],
+               "message_id": f"{account_id}:{message_id}", "direction": direction, "body": body_text[:30000],
                "delivery_status": "sent" if direction == "outbound" else "received",
                "internal_date": message.get("internalDate") or 0,
-               "metadata": json.dumps({"from": sender, "to": recipient})})).scalar_one_or_none()
+               "metadata": json.dumps({"from": sender, "to": recipient, "account_id": account_id, "provider_message_id": message_id})})).scalar_one_or_none()
         if inserted_message and direction == "inbound":
             await db.execute(text("""
                 UPDATE pamasmma_conversations SET unread_count=unread_count+1
