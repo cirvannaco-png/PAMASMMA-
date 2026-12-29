@@ -6,9 +6,10 @@ GitHub Actions step. They intentionally use read-only/public discovery tools.
 import asyncio
 import os
 
+import app.integrations.mcp as mcp_module
 import pytest
 
-from app.integrations.mcp import _connected_mcp_client
+_connected_mcp_client = mcp_module._connected_mcp_client
 
 
 pytestmark = pytest.mark.skipif(
