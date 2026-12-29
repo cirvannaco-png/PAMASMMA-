@@ -25,6 +25,7 @@ export default function PersonaPage() {
   const [saving, setSaving] = useState(false);
   const [theme, setTheme] = useState("obsidian");
   const [accent, setAccent] = useState("#a18aff");
+  const [themeReady, setThemeReady] = useState(false);
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
@@ -35,9 +36,22 @@ export default function PersonaPage() {
     void persona.get().then((result) => setProfile(result.profile)).catch((error: unknown) => {
       toast.error(error instanceof Error ? error.message : "Could not load persona");
     }).finally(() => setLoading(false));
-    setTheme(window.localStorage.getItem("pamasmma_theme") || "obsidian");
-    setAccent(window.localStorage.getItem("pamasmma_accent") || "#a18aff");
+    const storedTheme = window.localStorage.getItem("pamasmma_theme") || "obsidian";
+    const storedAccent = window.localStorage.getItem("pamasmma_accent") || "#a18aff";
+    const hydrateTimer = window.setTimeout(() => {
+      setTheme(storedTheme);
+      setAccent(storedAccent);
+      setThemeReady(true);
+    }, 0);
+    return () => window.clearTimeout(hydrateTimer);
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!themeReady) return;
+    document.documentElement.dataset.pmTheme = theme;
+    document.documentElement.style.colorScheme = theme === "pearl" ? "light" : "dark";
+    document.documentElement.style.setProperty("--pm-user-accent", accent);
+  }, [theme, accent, themeReady]);
 
   const update = <K extends keyof PersonaProfile>(key: K, value: PersonaProfile[K]) =>
     setProfile((current) => ({ ...current, [key]: value }));
@@ -57,14 +71,11 @@ export default function PersonaPage() {
   function applyTheme(value: string) {
     setTheme(value);
     window.localStorage.setItem("pamasmma_theme", value);
-    document.documentElement.dataset.pmTheme = value;
-    document.documentElement.style.colorScheme = value === "pearl" ? "light" : "dark";
   }
 
   function applyAccent(value: string) {
     setAccent(value);
     window.localStorage.setItem("pamasmma_accent", value);
-    document.documentElement.style.setProperty("--pm-user-accent", value);
   }
 
   async function resetProfile() {
