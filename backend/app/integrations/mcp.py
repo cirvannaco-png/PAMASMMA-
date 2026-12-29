@@ -1332,7 +1332,9 @@ async def _revoke_mcp_oauth_grant(
             }
             auth = None
             auth_method = str(
-                getattr(client_info, "token_endpoint_auth_method", None) or "none"
+                getattr(client_info, "token_endpoint_auth_method", None)
+                or connector.get("oauth_token_endpoint_auth_method")
+                or ("client_secret_post" if client_info.client_secret else "none")
             )
             supported_methods = metadata.revocation_endpoint_auth_methods_supported
             if supported_methods and auth_method not in supported_methods:
