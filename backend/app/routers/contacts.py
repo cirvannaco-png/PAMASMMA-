@@ -191,7 +191,8 @@ async def unified_inbox(user: CurrentUser, db: Database,
     session = _require_db(db)
     rows = (await session.execute(text("""
         SELECT c.id,c.provider,c.external_conversation_id,c.title,c.status,c.unread_count,
-               c.last_message_at,c.contact_id,p.display_name AS contact_name,
+               c.last_message_at,c.contact_id,p.display_name AS contact_name,p.email AS contact_email,p.phone AS contact_phone,
+               c.metadata->>'from' AS sender_email,
                m.body AS last_message,m.direction AS last_direction,m.delivery_status
         FROM pamasmma_conversations c
         LEFT JOIN pamasmma_contacts p ON p.id=c.contact_id AND p.user_id=c.user_id
