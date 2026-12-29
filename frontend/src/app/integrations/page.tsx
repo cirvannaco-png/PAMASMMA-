@@ -129,6 +129,19 @@ export default function IntegrationsPage() {
     }
   };
 
+  const applyApifyPublicPreset = () => {
+    setName("Apify public discovery");
+    setEndpoint("https://mcp.apify.com/?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs");
+    setAuthMode("none");
+    setToken("");
+    setCustomHeadersText("{}");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    setOauthIssuer("");
+    setOauthScopes("");
+    toast("Apify public mode exposes discovery and documentation tools; sign in for account-bound Actor execution.");
+  };
+
   const connectGoogle = async () => {
     try {
       const result = await integrations.googleStart();
@@ -421,6 +434,7 @@ export default function IntegrationsPage() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
               <button type="button" onClick={applyBufferOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer OAuth preset</button>
               <button type="button" onClick={applyBufferBearerPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer API-token fallback</button>
+              <button type="button" onClick={applyApifyPublicPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Apify public MCP preset</button>
               <button type="button" onClick={applyHubSpotOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
             </div>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Connector name" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
