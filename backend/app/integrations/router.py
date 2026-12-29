@@ -16,6 +16,8 @@ from app.integrations.contracts import (
     DriveUpload,
     GoogleSendEmail,
     McpConnectorCreate,
+    McpPromptGet,
+    McpResourceRead,
     McpToolCall,
 )
 from app.integrations.google import (
@@ -38,6 +40,10 @@ from app.integrations.mcp import (
     call_tool,
     disconnect_oauth,
     discover_tools,
+    discover_resources,
+    discover_prompts,
+    get_prompt,
+    read_resource,
     get_oauth_flow_status,
     receive_oauth_callback,
     registry_search,
@@ -526,6 +532,88 @@ async def mcp_tools(
         # Convert every upstream failure to a handled 502 so browsers retain
         # the connector diagnosis instead of reporting a generic CORS error.
         _category, message, _http_status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.get("/mcp/{connector_id}/resources")
+async def mcp_resources(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {
+            "resources": await discover_resources(
+                current_user["user_id"], connector_id
+            )
+        }
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/resources/read")
+async def mcp_resource_read(
+    connector_id: str,
+    body: McpResourceRead,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {
+            "resource": await read_resource(
+                current_user["user_id"], connector_id, body.uri
+            )
+        }
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.get("/mcp/{connector_id}/prompts")
+async def mcp_prompts(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {
+            "prompts": await discover_prompts(
+                current_user["user_id"], connector_id
+            )
+        }
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/prompts/get")
+async def mcp_prompt_get(
+    connector_id: str,
+    body: McpPromptGet,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {
+            "prompt": await get_prompt(
+                current_user["user_id"], connector_id, body.name, body.arguments
+            )
+        }
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
         raise HTTPException(502, message) from exc
 
 
