@@ -11,8 +11,10 @@ class CloudflareAiProvider:
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         settings = get_settings()
-        self.worker_url = getattr(settings, "browser_worker_url", None).rstrip("/") if getattr(settings, "browser_worker_url", None) else None
-        self.worker_token = getattr(settings, "browser_worker_token", None).get_secret_value() if getattr(settings, "browser_worker_token", None) else None
+        worker_url = getattr(settings, "browser_worker_url", None)
+        worker_secret = getattr(settings, "browser_worker_token", None)
+        self.worker_url: str | None = worker_url.rstrip("/") if isinstance(worker_url, str) else None
+        self.worker_token: str | None = worker_secret.get_secret_value() if worker_secret else None
         self.account_id = settings.cloudflare_ai_account_id.strip() if settings.cloudflare_ai_account_id else None
         self.api_token = settings.cloudflare_ai_api_token.get_secret_value() if settings.cloudflare_ai_api_token else None
         self.model = settings.cloudflare_ai_model.strip()
@@ -110,7 +112,7 @@ class CloudflareAiProvider:
                 generated = choice["text"]
         if not generated and isinstance(result.get("response"), str):
             generated = result["response"]
-        if not generated.strip():
+        if not isinstance(generated, str) or not generated.strip():
             raise RuntimeError("Cloudflare AI Gateway returned no user-facing text content.")
 
         usage = result.get("usage")
