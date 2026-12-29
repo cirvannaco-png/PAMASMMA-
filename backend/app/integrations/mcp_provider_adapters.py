@@ -135,6 +135,26 @@ MCP_PROVIDER_ADAPTERS: tuple[McpProviderAdapter, ...] = (
 )
 
 
+def normalize_oauth_scopes(scopes: str | None) -> str | None:
+    """Normalize and validate a provider-requested OAuth scope list."""
+    if scopes is None:
+        return None
+    tokens = scopes.split()
+    if (
+        not tokens
+        or len(tokens) > 64
+        or len(tokens) != len(set(tokens))
+        or any(
+            not re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,128}", token)
+            for token in tokens
+        )
+    ):
+        raise ValueError(
+            "OAuth scopes must be unique, valid space-separated scope tokens."
+        )
+    return " ".join(tokens)
+
+
 def get_mcp_provider_adapter(endpoint: str) -> McpProviderAdapter | None:
     hostname = (urlparse(endpoint).hostname or "").lower().rstrip(".")
     return next((adapter for adapter in MCP_PROVIDER_ADAPTERS if adapter.matches(hostname)), None)
