@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import get_current_user
 from app.background.service import enqueue_job
 from app.database import get_db
+from app.security.crypto import encrypt_secret
 
 router = APIRouter(prefix="/jobs", tags=["Background Work"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -24,6 +25,7 @@ class JobCreate(BaseModel):
     payload: dict = Field(default_factory=dict)
     priority: int = Field(default=50, ge=1, le=100)
     idempotency_key: str | None = Field(default=None, max_length=160)
+    scheduled_at: datetime | None = None
 
 
 class WorkflowStep(BaseModel):
@@ -32,6 +34,9 @@ class WorkflowStep(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     depends_on: list[str] = Field(default_factory=list)
     action_class: Literal["read", "internal_write", "external_write", "destructive", "financial"] = "read"
+    connector_id: str | None = Field(default=None, max_length=80)
+    tool_name: str | None = Field(default=None, max_length=255)
+    arguments: dict = Field(default_factory=dict)
 
 
 class ApprovalDecision(BaseModel):
@@ -41,6 +46,7 @@ class ApprovalDecision(BaseModel):
 class WorkflowPlanCreate(BaseModel):
     objective: str = Field(min_length=1, max_length=2000)
     steps: list[WorkflowStep] = Field(min_length=1, max_length=30)
+    scheduled_at: datetime | None = None
 
 
 def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
@@ -48,15 +54,23 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
     if len(by_key) != len(steps):
         raise ValueError("Workflow step keys must be unique.")
     for step in steps:
+        if step.action_class == "internal_write":
+            raise ValueError("Native internal tool execution is not registered yet.")
+        if not step.connector_id or not step.tool_name:
+            raise ValueError("Every workflow step must bind to an enabled MCP connector and tool.")
+        if len(set(step.depends_on)) != len(step.depends_on):
+            raise ValueError("Workflow dependencies must not contain duplicates.")
         if any(dep not in by_key or dep == step.key for dep in step.depends_on):
             raise ValueError("Workflow dependencies must reference another step.")
     ordered: list[WorkflowStep] = []
     pending = list(steps)
+    completed: set[str] = set()
     while pending:
-        ready = [step for step in pending if all(dep in {item.key for item in ordered} for dep in step.depends_on)]
+        ready = [step for step in pending if all(dep in completed for dep in step.depends_on)]
         if not ready:
             raise ValueError("Workflow dependencies contain a cycle.")
         ordered.extend(ready)
+        completed.update(step.key for step in ready)
         pending = [step for step in pending if step not in ready]
     elevated = any(step.action_class in {"external_write", "destructive", "financial"} for step in steps)
     return ([step.model_dump() for step in ordered], elevated)
@@ -66,23 +80,24 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
 async def create_job(body: JobCreate, user: CurrentUser, db: Database) -> dict:
     if db is None:
         raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
-    if body.kind == "project_snapshot":
-        raw_project_id = body.payload.get("project_id")
-        try:
-            project_id = uuid.UUID(str(raw_project_id))
-        except (ValueError, TypeError, AttributeError):
-            raise HTTPException(status_code=422, detail="A valid project_id is required.") from None
-        owned_project = await db.scalar(
-            text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
-            {"id": project_id, "user_id": user["user_id"]},
-        )
-        if owned_project is None:
-            raise HTTPException(status_code=404, detail="Project not found.")
-
+    raw_project_id = body.payload.get("project_id")
+    try:
+        project_id = uuid.UUID(str(raw_project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail="A valid project_id is required.") from None
+    owned_project = await db.scalar(
+        text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+        {"id": project_id, "user_id": user["user_id"]},
+    )
+    if owned_project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if body.scheduled_at and body.scheduled_at.tzinfo is None:
+        raise HTTPException(422, "scheduled_at must include a timezone.")
     try:
         job = await enqueue_job(db, user_id=user["user_id"], kind=body.kind,
             objective=body.objective, payload=body.payload, priority=body.priority,
-            idempotency_key=body.idempotency_key)
+            idempotency_key=body.idempotency_key,
+            run_after=body.scheduled_at.astimezone(UTC) if body.scheduled_at else None)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"job": job}
@@ -94,9 +109,14 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
     try:
         plan, elevated = validate_workflow(body.steps)
+        for step in plan:
+            step["arguments_enc"] = encrypt_secret(json.dumps(step.pop("arguments", {})))
         payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
+        if body.scheduled_at and body.scheduled_at.tzinfo is None:
+            raise ValueError("scheduled_at must include a timezone.")
         job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
-            objective=body.objective, payload=payload)
+            objective=body.objective, payload=payload,
+            run_after=body.scheduled_at.astimezone(UTC) if body.scheduled_at else None)
         for step in plan:
             await db.execute(text("""
                 INSERT INTO pamasmma_agent_runs
@@ -108,13 +128,20 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
                    "input_data": json.dumps(step)})
         approval = None
         if elevated:
+            action_summary = (body.objective + " | " + "; ".join(
+                f"{step['action_class']} {step['connector_id']}:{step['tool_name']}"
+                for step in plan
+                if step["action_class"] in {"external_write", "destructive", "financial"}
+            ))[:1000]
             approval = (await db.execute(text("""
                 INSERT INTO pamasmma_execution_approvals
                   (id,job_id,user_id,action_type,action_summary,expires_at)
-                VALUES (:id,:job_id,:user_id,'workflow_external_execution',:summary,now() + interval '24 hours')
+                VALUES (:id,:job_id,:user_id,'workflow_external_execution',:summary,
+                        GREATEST(now() + interval '24 hours', COALESCE(:scheduled_at,now()) + interval '24 hours'))
                 RETURNING id,status,expires_at
             """), {"id": uuid.uuid4(), "job_id": job["id"], "user_id": user["user_id"],
-                   "summary": body.objective[:1000]})).mappings().one()
+                   "summary": action_summary,
+                   "scheduled_at": body.scheduled_at.astimezone(UTC) if body.scheduled_at else None})).mappings().one()
             await db.execute(text("""
                 UPDATE pamasmma_background_jobs SET status='waiting_approval',updated_at=now()
                 WHERE id=:job_id AND user_id=:user_id
@@ -124,6 +151,25 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"job": job, "plan": plan, "approval_required_before_external_execution": elevated,
             "approval": dict(approval) if approval else None}
+
+
+@router.get("/metrics")
+async def job_metrics(user: CurrentUser, db: Database) -> dict:
+    """Tenant-scoped operational view; never exposes another user's queue."""
+    if db is None:
+        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+    counts = (await db.execute(text("""
+        SELECT status, count(*)::int AS count
+        FROM pamasmma_background_jobs WHERE user_id=:user_id
+        GROUP BY status
+    """), {"user_id": user["user_id"]})).mappings().all()
+    leases = (await db.execute(text("""
+        SELECT count(*) FILTER (WHERE status='running' AND lease_until > now())::int AS active,
+               count(*) FILTER (WHERE status='running' AND lease_until <= now())::int AS expired
+        FROM pamasmma_background_jobs WHERE user_id=:user_id
+    """), {"user_id": user["user_id"]})).mappings().one()
+    return {"counts": {row["status"]: row["count"] for row in counts},
+            "leases": dict(leases), "observed_at": datetime.now(UTC).isoformat()}
 
 
 @router.get("")
@@ -233,14 +279,14 @@ async def resolve_approval(approval_id: uuid.UUID, body: ApprovalDecision,
            "job_status": "queued" if body.decision == "approve" else "cancelled"})
     return {"approval_id": str(approval_id), "status": next_status,
             "job_id": str(approval["job_id"]),
-            "execution_enabled": False,
-            "notice": "Approval records the decision. External tool execution is not enabled in this release slice."}
+            "execution_enabled": body.decision == "approve",
+            "notice": "Approved workflow is queued for governed execution." if body.decision == "approve" else "Workflow rejected; no external action will run."}
 
 
 @router.get("/approvals/pending")
 async def pending_approvals(user: CurrentUser, db: Database) -> dict:
     if db is None:
-        raise HTTPException(status_code=503, detail="Durable background storage is unavailable.")
+        raise HTTPException(status_code=503, detail="Durable approval storage is unavailable.")
     rows = (await db.execute(text("""
         SELECT id,job_id,action_type,action_summary,expires_at,created_at
         FROM pamasmma_execution_approvals
