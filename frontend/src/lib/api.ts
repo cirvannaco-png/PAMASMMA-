@@ -923,6 +923,9 @@ export interface PrimeConversation {
   last_message_at: string | null;
   contact_id: string | null;
   contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  sender_email: string | null;
   last_message: string | null;
   last_direction: "inbound" | "outbound" | null;
   delivery_status: string | null;
