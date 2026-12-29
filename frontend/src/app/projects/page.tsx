@@ -169,7 +169,7 @@ export default function ProjectsPage() {
     } finally { setSyncingOffline(false); }
   }
 
-  useEffect(() => {\n    if (isOnline && offlineCount > 0) void syncOfflineQueue();\n  }, [isOnline, offlineCount]);\n\n  const snapshotJobId = snapshotJob?.id;
+  const snapshotJobId = snapshotJob?.id;
   const snapshotJobStatus = snapshotJob?.status;
 
   useEffect(() => {
