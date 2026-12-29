@@ -25,6 +25,7 @@ class JobCreate(BaseModel):
     payload: dict = Field(default_factory=dict)
     priority: int = Field(default=50, ge=1, le=100)
     idempotency_key: str | None = Field(default=None, max_length=160)
+    scheduled_at: datetime | None = None
 
 
 class WorkflowStep(BaseModel):
@@ -42,6 +43,7 @@ class ApprovalDecision(BaseModel):
 class WorkflowPlanCreate(BaseModel):
     objective: str = Field(min_length=1, max_length=2000)
     steps: list[WorkflowStep] = Field(min_length=1, max_length=30)
+    scheduled_at: datetime | None = None
 
 
 def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
@@ -82,10 +84,13 @@ async def create_job(body: JobCreate, user: CurrentUser, db: Database) -> dict:
     )
     if owned_project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
+    if body.scheduled_at and body.scheduled_at.tzinfo is None:
+        raise HTTPException(422, "scheduled_at must include a timezone.")
     try:
         job = await enqueue_job(db, user_id=user["user_id"], kind=body.kind,
             objective=body.objective, payload=body.payload, priority=body.priority,
-            idempotency_key=body.idempotency_key)
+            idempotency_key=body.idempotency_key,
+            run_after=body.scheduled_at.astimezone(UTC) if body.scheduled_at else None)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"job": job}
@@ -100,8 +105,11 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
         for step in plan:
             step["arguments_enc"] = encrypt_secret(json.dumps(step.pop("arguments", {})))
         payload = {"plan": plan, "governance": "approval_required" if elevated else "policy_autonomous"}
+        if body.scheduled_at and body.scheduled_at.tzinfo is None:
+            raise ValueError("scheduled_at must include a timezone.")
         job = await enqueue_job(db, user_id=user["user_id"], kind="workflow_plan",
-            objective=body.objective, payload=payload)
+            objective=body.objective, payload=payload,
+            run_after=body.scheduled_at.astimezone(UTC) if body.scheduled_at else None)
         for step in plan:
             await db.execute(text("""
                 INSERT INTO pamasmma_agent_runs
