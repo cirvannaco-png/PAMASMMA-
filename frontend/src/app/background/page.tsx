@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,14 +20,20 @@ export default function BackgroundWorkPage() {
   const [approvals, setApprovals] = useState<PrimeExecutionApproval[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyApproval, setBusyApproval] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string } | null>(null);
+  const [workflowObjective, setWorkflowObjective] = useState("");
+  const [workflowJson, setWorkflowJson] = useState('[{"key":"research","agent":"researcher","description":"Gather the requested information","action_class":"read","connector_id":"","tool_name":"","arguments":{}}]');
+  const [workflowBusy, setWorkflowBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [jobResult, approvalResult] = await Promise.all([
+    const [jobResult, approvalResult, metricsResult] = await Promise.all([
       backgroundJobs.list(),
       executionApprovals.pending(),
+      backgroundJobs.metrics(),
     ]);
     setJobs(jobResult.jobs);
     setApprovals(approvalResult.approvals);
+    setMetrics(metricsResult);
   }, []);
 
   useEffect(() => {
@@ -36,16 +43,40 @@ export default function BackgroundWorkPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    Promise.all([backgroundJobs.list(), executionApprovals.pending()])
-      .then(([jobResult, approvalResult]) => {
+    Promise.all([backgroundJobs.list(), executionApprovals.pending(), backgroundJobs.metrics()])
+      .then(([jobResult, approvalResult, metricsResult]) => {
         if (!active) return;
         setJobs(jobResult.jobs);
         setApprovals(approvalResult.approvals);
+        setMetrics(metricsResult);
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load background work."))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [isAuthenticated]);
+
+  async function createWorkflow(event: FormEvent) {
+    event.preventDefault();
+    if (!workflowObjective.trim()) return;
+    let steps: Array<Record<string, unknown>>;
+    try {
+      const parsed: unknown = JSON.parse(workflowJson);
+      if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 30) throw new Error("Enter between 1 and 30 workflow steps.");
+      steps = parsed as Array<Record<string, unknown>>;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Workflow JSON is invalid.");
+      return;
+    }
+    setWorkflowBusy(true);
+    try {
+      const result = await backgroundJobs.createWorkflow({ objective: workflowObjective.trim(), steps: steps as never });
+      setWorkflowObjective("");
+      toast.success(result.approval_required_before_external_execution ? "Workflow queued for approval." : "Workflow queued.");
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Workflow could not be queued.");
+    } finally { setWorkflowBusy(false); }
+  }
 
   async function resolveApproval(id: string, decision: "approve" | "reject") {
     setBusyApproval(id);
@@ -89,7 +120,26 @@ export default function BackgroundWorkPage() {
 
         <section className="mb-6 rounded-2xl border border-[#D8B76A]/15 bg-[#14121B] p-4">
           <p className="text-xs font-semibold text-[#E7CB8F]">Autonomy boundary</p>
-          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">PAMASMMA can persist and validate workflow plans, execute the currently registered project snapshot handler, and record approval decisions. External MCP/Skills execution is not enabled in this first release slice. Approval never silently grants a remote tool permission.</p>
+          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">The worker executes project snapshots and explicitly bound MCP workflow steps. Read-only calls are checked against tool annotations; external writes require a recorded approval. If a remote action's outcome becomes uncertain after interruption, PAMASMMA blocks automatic replay. Native internal tools and Skills execution are not yet registered.</p>
+        </section>
+
+        <section className="mb-6 rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
+          <h2 className="text-sm font-semibold">Create an agent workflow</h2>
+          <p className="mt-1 text-[10px] leading-5 text-[#91899D]">Bind every step to a connected MCP tool. Read-only actions are validated by tool annotations; external writes enter the approval queue.</p>
+          <form onSubmit={createWorkflow} className="mt-4 space-y-3">
+            <input value={workflowObjective} onChange={(e)=>setWorkflowObjective(e.target.value)} required maxLength={2000} placeholder="What should the workflow accomplish?" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 text-sm"/>
+            <textarea value={workflowJson} onChange={(e)=>setWorkflowJson(e.target.value)} rows={8} spellCheck={false} aria-label="Workflow steps JSON" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 font-mono text-[10px] leading-5 text-[#CFC6D8]"/>
+            <button disabled={workflowBusy} className="rounded-xl bg-[#D8B76A] px-4 py-3 text-xs font-semibold text-[#17130B] disabled:opacity-50">{workflowBusy ? "Queueing…" : "Validate & queue workflow"}</button>
+          </form>
+        </section>
+
+        <section className="mb-6 grid gap-3 sm:grid-cols-4">
+          {[
+            ["Queued", metrics?.counts.queued ?? 0],
+            ["Running", metrics?.counts.running ?? 0],
+            ["Active leases", metrics?.leases.active ?? 0],
+            ["Expired leases", metrics?.leases.expired ?? 0],
+          ].map(([label, value]) => <article key={String(label)} className="rounded-xl border border-white/[.07] bg-[#14121B] p-4"><p className="text-[10px] text-[#91899D]">{label}</p><p className="mt-2 font-mono text-xl text-[#E7CB8F]">{value}</p></article>)}
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.75fr)]">
