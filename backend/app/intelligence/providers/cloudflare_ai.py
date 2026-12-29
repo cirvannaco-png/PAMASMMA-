@@ -1,6 +1,5 @@
-"""Cloudflare Workers AI adapter for PAMASMMA's provider-neutral model contract."""
+"""Cloudflare Workers AI adapter routed through PAMASMMA's AI Gateway."""
 from collections.abc import AsyncGenerator
-from urllib.parse import quote
 
 import httpx
 
@@ -8,7 +7,7 @@ from app.config import get_settings
 
 
 class CloudflareAiProvider:
-    """Call a configured Workers AI text-generation model using a server-side token."""
+    """Call Workers AI through the authenticated Cloudflare AI Gateway REST API."""
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         settings = get_settings()
@@ -19,43 +18,49 @@ class CloudflareAiProvider:
         self.account_id = settings.cloudflare_ai_account_id.strip()
         self.api_token = settings.cloudflare_ai_api_token.get_secret_value()
         self.model = settings.cloudflare_ai_model.strip()
-        if not self.account_id or not self.model:
-            raise RuntimeError("Cloudflare Workers AI account ID and model must be non-empty.")
+        self.gateway_id = settings.cloudflare_ai_gateway_id.strip()
+        if not self.account_id or not self.model or not self.gateway_id:
+            raise RuntimeError("Cloudflare AI account, model, and gateway must be non-empty.")
         self.timeout = settings.cloudflare_ai_timeout_seconds
         self._client = client
 
     @staticmethod
-    def _prompt(system_prompt: str, messages: list[dict]) -> str:
-        sections: list[str] = []
+    def _messages(system_prompt: str, messages: list[dict]) -> list[dict[str, str]]:
+        result: list[dict[str, str]] = []
         if system_prompt.strip():
-            sections.append(f"System:\n{system_prompt.strip()}")
+            result.append({"role": "system", "content": system_prompt.strip()})
+        has_user = False
         for message in messages:
             role = message.get("role")
             content = message.get("content")
-            if role not in {"user", "assistant", "model"}:
+            if role not in {"user", "assistant", "model", "system"}:
                 continue
             if not isinstance(content, str) or not content.strip():
                 continue
-            label = "Assistant" if role in {"assistant", "model"} else "User"
-            sections.append(f"{label}:\n{content.strip()}")
-        if not any(message.get("role") == "user" and isinstance(message.get("content"), str) and message["content"].strip() for message in messages):
+            normalized_role = "assistant" if role == "model" else role
+            result.append({"role": normalized_role, "content": content.strip()})
+            has_user = has_user or normalized_role == "user"
+        if not has_user:
             raise ValueError("Cloudflare Workers AI requires at least one non-empty user message.")
-        sections.append("Assistant:")
-        return "\n\n".join(sections)
+        return result
 
     def _url(self) -> str:
-        model_path = quote(self.model, safe="@/")
-        return (
-            "https://api.cloudflare.com/client/v4/accounts/"
-            f"{self.account_id}/ai/run/{model_path}"
-        )
+        return f"https://api.cloudflare.com/client/v4/accounts/{self.account_id}/ai/run"
 
     async def generate(self, system_prompt: str, messages: list[dict], max_tokens: int) -> str:
         payload = {
-            "prompt": self._prompt(system_prompt, messages),
-            "max_tokens": max(1, min(max_tokens, 4096)),
+            "model": self.model,
+            "input": {
+                "messages": self._messages(system_prompt, messages),
+                "max_tokens": max(1, min(max_tokens, 4096)),
+            },
         }
-        headers = {"Authorization": f"Bearer {self.api_token}"}
+        headers = {
+            "Authorization": f"Bearer {self.api_token}",
+            "cf-aig-gateway-id": self.gateway_id,
+            # Keep prompt and response bodies out of gateway logs; retain operational telemetry.
+            "cf-aig-collect-log-payload": "false",
+        }
         if self._client is not None:
             response = await self._client.post(
                 self._url(), headers=headers, json=payload, timeout=self.timeout
@@ -69,28 +74,33 @@ class CloudflareAiProvider:
                 data = response.json()
 
         if not isinstance(data, dict) or data.get("success") is False:
-            raise RuntimeError("Cloudflare Workers AI returned an unsuccessful response.")
+            raise RuntimeError("Cloudflare AI Gateway returned an unsuccessful response.")
         result = data.get("result")
         if not isinstance(result, dict):
-            raise RuntimeError("Cloudflare Workers AI returned an invalid response.")
+            raise RuntimeError("Cloudflare AI Gateway returned an invalid response.")
         choices = result.get("choices")
         generated = ""
         if isinstance(choices, list) and choices and isinstance(choices[0], dict):
-            generated = choices[0].get("text", "")
+            choice = choices[0]
+            message = choice.get("message")
+            if isinstance(message, dict) and isinstance(message.get("content"), str):
+                generated = message["content"]
+            if not generated and isinstance(choice.get("text"), str):
+                generated = choice["text"]
         if not generated and isinstance(result.get("response"), str):
             generated = result["response"]
-        if not isinstance(generated, str) or not generated.strip():
-            raise RuntimeError("Cloudflare Workers AI returned an empty text response.")
+        if not generated.strip():
+            raise RuntimeError("Cloudflare AI Gateway returned no user-facing text content.")
+
         usage = result.get("usage")
         if isinstance(usage, dict):
-            # Record provider-reported usage without logging prompts, responses or credentials.
             import logging
-
             logging.getLogger(__name__).info(
                 "Cloudflare Workers AI usage",
                 extra={
                     "provider": "cloudflare-ai",
                     "model": self.model,
+                    "gateway": self.gateway_id,
                     "neurons": usage.get("neurons"),
                     "total_tokens": usage.get("total_tokens"),
                 },
