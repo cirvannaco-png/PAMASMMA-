@@ -812,6 +812,38 @@ def test_mcp_custom_headers_reject_transport_overrides_and_header_injection(head
         )
 
 
+def test_mcp_bearer_and_oauth_accept_supplemental_provider_headers():
+    bearer = McpConnectorCreate(
+        name="Tenant-scoped Bearer MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="bearer",
+        bearer_token="provider-token",
+        custom_headers={"X-Tenant-ID": "tenant-123"},
+    )
+    oauth = McpConnectorCreate(
+        name="Workspace OAuth MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="oauth",
+        oauth_client_id="client-id",
+        oauth_client_secret="client-secret",
+        oauth_issuer="https://auth.vendor.example",
+        custom_headers={"X-Workspace-ID": "workspace-456"},
+    )
+    assert bearer.custom_headers == {"X-Tenant-ID": "tenant-123"}
+    assert oauth.custom_headers == {"X-Workspace-ID": "workspace-456"}
+
+
+def test_mcp_supplemental_headers_cannot_override_bearer_authorization():
+    with pytest.raises(ValueError, match="Authorization header is managed"):
+        McpConnectorCreate(
+            name="Bearer MCP with overridden authorization",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="bearer",
+            bearer_token="provider-token",
+            custom_headers={"Authorization": "Basic attacker"},
+        )
+
+
 def test_mcp_custom_headers_cannot_be_combined_with_other_authentication():
     with pytest.raises(ValueError, match="cannot be combined"):
         McpConnectorCreate(
