@@ -179,7 +179,11 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
 
         connector_id = step.get("connector_id")
         tool_name = step.get("tool_name")
-        try:\n            arguments = json.loads(decrypt_secret(str(step.get("arguments_enc") or "")))\n        except Exception as exc:\n            raise ValueError("workflow_arguments_unavailable") from exc\n        action_class = step.get("action_class", "read")
+        try:
+            arguments = json.loads(decrypt_secret(str(step.get("arguments_enc") or "")))
+        except Exception as exc:
+            raise ValueError("workflow_arguments_unavailable") from exc
+        action_class = step.get("action_class", "read")
         if not connector_id or not tool_name or not isinstance(arguments, dict):
             raise ValueError("workflow_step_missing_tool_binding")
         if action_class == "internal_write":
