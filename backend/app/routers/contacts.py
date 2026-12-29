@@ -1,6 +1,7 @@
 """Contacts and normalized multi-provider communications APIs."""
 import json
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,6 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.database import get_db
+from app.security.crypto import decrypt_secret
+from app.social.contracts import Platform, PublishCommand
+from app.social.providers.adapters import get_provider
 
 contacts_router = APIRouter(prefix="/contacts", tags=["Contacts"])
 communications_router = APIRouter(prefix="/communications", tags=["Unified Communications"])
@@ -45,6 +49,13 @@ class IdentityCreate(BaseModel):
 class MessageDraft(BaseModel):
     body: str = Field(min_length=1, max_length=10000)
     message_type: Literal["text", "email"] = "text"
+
+
+class MessageSend(BaseModel):
+    body: str = Field(min_length=1, max_length=10000)
+    subject: str | None = Field(default=None, max_length=998)
+    confirm_send: bool = False
+    idempotency_key: str = Field(min_length=16, max_length=100)
 
 
 def _require_db(db: AsyncSession | None) -> AsyncSession:
@@ -229,3 +240,184 @@ async def create_message_draft(conversation_id: uuid.UUID, body: MessageDraft,
            "body": body.body})).mappings().one()
     return {"draft": dict(row), "sent": False,
             "notice": "Saved as a draft. No message was sent to the external platform."}
+
+
+@communications_router.post("/{conversation_id}/send", status_code=status.HTTP_202_ACCEPTED)
+async def send_conversation_message(
+    conversation_id: uuid.UUID,
+    body: MessageSend,
+    user: CurrentUser,
+    db: Database,
+) -> dict:
+    """Deliver one explicitly confirmed Gmail or WhatsApp text message.
+
+    A queued row is committed before the provider call. Reusing its idempotency
+    key never repeats an external send, including when the provider outcome is
+    uncertain after a timeout or process restart.
+    """
+    session = _require_db(db)
+    if not body.confirm_send:
+        raise HTTPException(
+            status_code=409,
+            detail="Explicit confirmation is required before sending an external message.",
+        )
+
+    conversation = (await session.execute(text("""
+        SELECT c.id,c.user_id,c.provider,c.external_conversation_id,c.title,c.contact_id,
+               c.metadata,p.email,p.phone
+        FROM pamasmma_conversations c
+        LEFT JOIN pamasmma_contacts p ON p.id=c.contact_id AND p.user_id=c.user_id
+        WHERE c.id=:id AND c.user_id=:user_id AND c.status <> 'archived'
+        FOR UPDATE OF c
+    """), {"id": conversation_id, "user_id": user["user_id"]})).mappings().first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+
+    existing = (await session.execute(text("""
+        SELECT id,delivery_status,provider_message_id,created_at
+        FROM pamasmma_messages
+        WHERE user_id=:user_id AND conversation_id=:conversation_id
+          AND metadata->>'client_request_id'=:request_id
+        LIMIT 1
+    """), {"user_id": user["user_id"], "conversation_id": conversation_id,
+           "request_id": body.idempotency_key})).mappings().first()
+    if existing:
+        if existing["delivery_status"] == "sent":
+            return {"message": dict(existing), "duplicate": True, "status": "sent"}
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This send request already exists with status "
+                f"{existing['delivery_status']}. Do not resend with a new key until you "
+                "have checked the provider and conversation history."
+            ),
+        )
+
+    provider = str(conversation["provider"]).lower()
+    external_id = str(conversation["external_conversation_id"] or "")
+    if provider not in {"gmail", "whatsapp"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Outbound delivery is not enabled for {provider}. Save a draft instead.",
+        )
+
+    # Resolve and validate the owner-scoped account before persisting a queued send.
+    gmail_token: str | None = None
+    whatsapp_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_recipient: str | None = None
+    subject = (body.subject or str(conversation["title"] or "")).strip()
+    if provider == "gmail":
+        account_id, _, _thread_id = external_id.partition(":")
+        if not account_id:
+            raise HTTPException(status_code=422, detail="Gmail conversation is missing its linked account.")
+        recipient = str(conversation["email"] or (conversation["metadata"] or {}).get("from") or "").strip()
+        if not recipient or "@" not in recipient:
+            raise HTTPException(status_code=422, detail="Add a valid email address to the linked contact before sending.")
+        if not subject:
+            raise HTTPException(status_code=422, detail="An email subject is required.")
+        try:
+            from app.integrations.store import google_access_token
+            gmail_token = await google_access_token(str(user["user_id"]), account_id)
+        except Exception as exc:
+            raise HTTPException(status_code=424, detail="The linked Gmail account is unavailable or requires reconnection.") from exc
+        recipient_value = recipient
+        message_type = "email"
+    else:
+        whatsapp_phone_number_id, separator, whatsapp_recipient = external_id.partition(":")
+        if not separator or not whatsapp_phone_number_id or not whatsapp_recipient:
+            raise HTTPException(status_code=422, detail="WhatsApp conversation is missing its phone-number or recipient identity.")
+        account = (await session.execute(text("""
+            SELECT id,external_account_id,access_token_enc,status
+            FROM pamasmma_social_accounts
+            WHERE user_id=:user_id AND platform='whatsapp'
+              AND external_account_id=:phone_number_id AND status='active'
+            LIMIT 1
+        """), {"user_id": user["user_id"], "phone_number_id": whatsapp_phone_number_id})).mappings().first()
+        if not account:
+            raise HTTPException(status_code=424, detail="No active WhatsApp Business account is connected for this conversation.")
+        whatsapp_token = decrypt_secret(str(account["access_token_enc"]))
+        recipient_value = whatsapp_recipient
+        message_type = "text"
+
+    message_id = uuid.uuid4()
+    metadata = {
+        "client_request_id": body.idempotency_key,
+        "provider": provider,
+        "delivery_state": "sending",
+        "recipient": recipient_value,
+        "account_id": account_id if provider == "gmail" else str(account["id"]),
+    }
+    queued = (await session.execute(text("""
+        INSERT INTO pamasmma_messages
+          (id,user_id,conversation_id,direction,message_type,body,delivery_status,metadata)
+        VALUES (:id,:user_id,:conversation_id,'outbound',:message_type,:body,'queued',CAST(:metadata AS jsonb))
+        RETURNING id,direction,message_type,body,delivery_status,created_at
+    """), {"id": message_id, "user_id": user["user_id"], "conversation_id": conversation_id,
+           "message_type": message_type, "body": body.body,
+           "metadata": json.dumps(metadata)})).mappings().one()
+    await session.commit()
+
+    try:
+        if provider == "gmail":
+            from app.integrations.google import send_message as google_send_message
+            provider_result = await google_send_message(
+                str(gmail_token),
+                {"to": [recipient_value], "subject": subject, "body": body.body},
+            )
+            provider_message_id = str(provider_result.get("id") or "") or None
+        else:
+            provider_result = await get_provider(Platform.WHATSAPP).publish(
+                str(whatsapp_token),
+                PublishCommand(
+                    account_id=str(account["id"]),
+                    text=body.body,
+                    platform_options={"to": recipient_value},
+                ),
+                str(whatsapp_phone_number_id),
+            )
+            messages = provider_result.get("messages") or []
+            provider_message_id = str(messages[0].get("id") or "") if messages else None
+            provider_message_id = provider_message_id or None
+    except Exception as exc:
+        status_code = getattr(exc, "status_code", None)
+        definite_rejection = isinstance(status_code, int) and 400 <= status_code < 500 and status_code not in {408, 425, 429}
+        if definite_rejection:
+            await session.execute(text("""
+                UPDATE pamasmma_messages
+                SET delivery_status='failed',
+                    metadata=metadata || CAST(:metadata AS jsonb)
+                WHERE id=:id AND user_id=:user_id
+            """), {"id": message_id, "user_id": user["user_id"],
+                   "metadata": json.dumps({"delivery_state": "rejected", "error_code": getattr(exc, "code", "provider_rejected")})})
+            await session.commit()
+            raise HTTPException(status_code=502, detail="The provider rejected the message. It was not marked as sent.") from exc
+        await session.execute(text("""
+            UPDATE pamasmma_messages
+            SET metadata=metadata || CAST(:metadata AS jsonb)
+            WHERE id=:id AND user_id=:user_id
+        """), {"id": message_id, "user_id": user["user_id"],
+               "metadata": json.dumps({"delivery_state": "outcome_unknown", "error_code": getattr(exc, "code", "provider_outcome_unknown")})})
+        await session.commit()
+        raise HTTPException(
+            status_code=502,
+            detail="The provider outcome is uncertain. PAMASMMA blocked automatic resend; check the provider before retrying.",
+        ) from exc
+
+    sent_at = datetime.now(UTC)
+    row = (await session.execute(text("""
+        UPDATE pamasmma_messages
+        SET provider_message_id=:provider_message_id,delivery_status='sent',sent_at=:sent_at,
+            metadata=metadata || CAST(:metadata AS jsonb)
+        WHERE id=:id AND user_id=:user_id
+        RETURNING id,direction,message_type,body,delivery_status,provider_message_id,sent_at,created_at
+    """), {"provider_message_id": provider_message_id, "sent_at": sent_at,
+           "metadata": json.dumps({"delivery_state": "accepted_by_provider"}), "id": message_id,
+           "user_id": user["user_id"]})).mappings().one()
+    await session.execute(text("""
+        UPDATE pamasmma_conversations
+        SET last_message_at=:sent_at,updated_at=now()
+        WHERE id=:conversation_id AND user_id=:user_id
+    """), {"sent_at": sent_at, "conversation_id": conversation_id, "user_id": user["user_id"]})
+    await session.commit()
+    return {"message": dict(row), "status": "sent", "duplicate": False}
