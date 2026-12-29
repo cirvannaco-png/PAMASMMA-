@@ -19,9 +19,10 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from jsonschema import validate as validate_json_schema
 from mcp import Client
 from mcp.client.auth import AuthorizationCodeResult, OAuthClientProvider
+from mcp.client.auth.utils import build_oauth_authorization_server_metadata_discovery_urls
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
+from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthMetadata, OAuthToken
 from pydantic import AnyUrl
 
 from app.config import get_settings
@@ -1271,7 +1272,109 @@ async def get_oauth_flow_status(
     }
 
 
-async def disconnect_oauth(user_id: str, connector_id: str) -> None:
+async def _revoke_mcp_oauth_grant(
+    user_id: str,
+    connector: dict[str, Any],
+) -> str:
+    """Revoke the provider grant when RFC 7009 metadata exposes an endpoint."""
+    storage = _PersistentOAuthStorage(user_id, str(connector["id"]))
+    client_info = await storage.get_client_info()
+    tokens = await storage.get_tokens()
+    if not client_info or not tokens:
+        return "not_connected"
+    issuer = str(getattr(client_info, "issuer", "") or "")
+    if not issuer:
+        return "unsupported"
+
+    try:
+        metadata: OAuthMetadata | None = None
+        urls = build_oauth_authorization_server_metadata_discovery_urls(
+            issuer,
+            str(connector["endpoint"]),
+        )
+        async with httpx2.AsyncClient(
+            transport=_McpPinnedTransport(),
+            follow_redirects=False,
+            trust_env=False,
+            timeout=httpx2.Timeout(20),
+        ) as client:
+            for metadata_url in urls:
+                response = await client.get(metadata_url)
+                if response.status_code != 200:
+                    continue
+                candidate = OAuthMetadata.model_validate_json(response.content)
+                if str(candidate.issuer) != issuer:
+                    log.warning(
+                        "MCP OAuth revocation metadata issuer mismatch",
+                        extra={"connector_id": str(connector["id"])},
+                    )
+                    return "failed"
+                metadata = candidate
+                break
+
+            if not metadata or not metadata.revocation_endpoint:
+                return "unsupported"
+
+            endpoint = str(metadata.revocation_endpoint)
+            await _validate_public_mcp_url(endpoint)
+            refresh_token = getattr(tokens, "refresh_token", None)
+            token_value = str(refresh_token or tokens.access_token)
+            token_hint = "refresh_token" if refresh_token else "access_token"
+            form = {
+                "token": token_value,
+                "token_type_hint": token_hint,
+                "client_id": client_info.client_id,
+            }
+            auth = None
+            auth_method = str(
+                getattr(client_info, "token_endpoint_auth_method", None) or "none"
+            )
+            supported_methods = metadata.revocation_endpoint_auth_methods_supported
+            if supported_methods and auth_method not in supported_methods:
+                if "none" in supported_methods:
+                    auth_method = "none"
+                elif (
+                    client_info.client_secret
+                    and "client_secret_basic" in supported_methods
+                ):
+                    auth_method = "client_secret_basic"
+                elif (
+                    client_info.client_secret
+                    and "client_secret_post" in supported_methods
+                ):
+                    auth_method = "client_secret_post"
+                else:
+                    return "unsupported"
+            if auth_method == "client_secret_basic" and client_info.client_secret:
+                auth = (client_info.client_id, client_info.client_secret)
+            elif auth_method == "client_secret_post" and client_info.client_secret:
+                form["client_secret"] = client_info.client_secret
+            elif auth_method != "none":
+                return "unsupported"
+
+            response = await client.post(endpoint, data=form, auth=auth)
+            if response.status_code == 200:
+                return "revoked"
+            log.warning(
+                "MCP OAuth remote revocation was rejected",
+                extra={
+                    "connector_id": str(connector["id"]),
+                    "http_status": response.status_code,
+                },
+            )
+            return "failed"
+    except Exception as exc:
+        log.warning(
+            "MCP OAuth remote revocation failed",
+            extra={
+                "connector_id": str(connector["id"]),
+                "error_type": type(exc).__name__,
+            },
+        )
+        return "failed"
+
+
+async def disconnect_oauth(user_id: str, connector_id: str) -> dict[str, str]:
     # Persist cancellation so a callback routed to another API instance
     # cannot revive a connector after it has been disconnected.
     active = await cache_get(f"{_OAUTH_KEY_PREFIX}active:{user_id}:{connector_id}")
@@ -1289,7 +1392,14 @@ async def disconnect_oauth(user_id: str, connector_id: str) -> None:
                 task.cancel()
             _oauth_tasks.pop(local_flow_id, None)
             _oauth_task_connectors.pop(local_flow_id, None)
+    connector = await get_mcp_connector(user_id, connector_id)
+    remote_revocation = (
+        await _revoke_mcp_oauth_grant(user_id, connector)
+        if connector
+        else "not_connected"
+    )
     await clear_mcp_oauth_credentials(user_id, connector_id)
+    return {"remote_revocation": remote_revocation}
 
 
 async def registry_search(
