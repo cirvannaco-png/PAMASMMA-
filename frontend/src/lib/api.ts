@@ -1002,14 +1002,14 @@ export interface PrimeOfflineMutation {
 export const prime = {
   projectRecords: (projectId: string, kind?: PrimeProjectRecord["kind"]) =>
     apiFetch<{ records: PrimeProjectRecord[]; count: number }>(
-      \`/prime/projects/\${encodeURIComponent(projectId)}/records\${kind ? \`?kind=\${encodeURIComponent(kind)}\` : ""}\`,
+      `/prime/projects/${encodeURIComponent(projectId)}/records${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`,
     ),
   createProjectRecord: (projectId: string, body: Omit<PrimeProjectRecord, "id" | "project_id" | "user_id" | "version" | "created_at" | "updated_at">) =>
-    apiFetch<{ record: PrimeProjectRecord }>(\`/prime/projects/\${encodeURIComponent(projectId)}/records\`, {
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records`, {
       method: "POST", body: JSON.stringify(body),
     }),
   updateProjectRecord: (projectId: string, recordId: string, body: { expected_version: number } & Partial<PrimeProjectRecord>) =>
-    apiFetch<{ record: PrimeProjectRecord }>(\`/prime/projects/\${encodeURIComponent(projectId)}/records/\${encodeURIComponent(recordId)}\`, {
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records/${encodeURIComponent(recordId)}`, {
       method: "PATCH", body: JSON.stringify(body),
     }),
   syncOffline: (mutations: PrimeOfflineMutation[]) =>
@@ -1018,6 +1018,6 @@ export const prime = {
     ),
   syncGmail: (accountId: string) =>
     apiFetch<{ provider: string; fetched: number; inserted: number }>(
-      \`/prime/inbox/sync/gmail/\${encodeURIComponent(accountId)}\`, { method: "POST" },
+      `/prime/inbox/sync/gmail/${encodeURIComponent(accountId)}`, { method: "POST" },
     ),
 };
