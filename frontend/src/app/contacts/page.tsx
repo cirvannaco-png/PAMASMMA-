@@ -263,6 +263,7 @@ export default function ContactsPage() {
                     <span className="truncate text-xs font-semibold">{thread.contact_name || thread.title || thread.provider}</span>
                     <span className="font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{thread.provider}</span>
                   </div>
+                  <p className="mt-1 truncate text-[9px] text-[var(--pm-subtle)]">{thread.provider === "gmail" ? (thread.contact_email || thread.sender_email || "Email recipient not linked") : thread.provider === "whatsapp" ? (thread.contact_phone || "WhatsApp recipient not linked") : ""}</p>
                   <p className="mt-2 truncate text-[11px] text-[var(--pm-muted)]">{thread.last_message || "No messages"}</p>
                   {thread.unread_count > 0 && <span className="mt-2 inline-flex rounded-full bg-[var(--pm-accent-soft)] px-2 py-1 text-[9px]">{thread.unread_count} unread</span>}
                 </button>
@@ -287,6 +288,7 @@ export default function ContactsPage() {
                 }
                 return (
                   <form onSubmit={sendMessage} className="mt-5 space-y-3 border-t border-white/[.07] pt-4">
+                    <p className="text-[10px] text-[var(--pm-muted)]">Recipient: <span className="font-medium text-[var(--pm-text)]">{activeThread.provider === "gmail" ? (activeThread.contact_email || activeThread.sender_email || "not linked") : (activeThread.contact_phone || "not linked")}</span></p>
                     {activeThread.provider === "gmail" && <input value={outboundSubject} onChange={(event) => setOutboundSubject(event.target.value)} maxLength={998} placeholder={"Subject · " + (activeThread.title || "New message")} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs" />}
                     <textarea value={outboundBody} onChange={(event) => setOutboundBody(event.target.value)} required maxLength={activeThread.provider === "whatsapp" ? 4096 : 10000} rows={4} placeholder={activeThread.provider === "whatsapp" ? "Write a WhatsApp message…" : "Write an email…"} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs leading-5" />
                     <label className="flex items-start gap-2 text-[10px] leading-5 text-[var(--pm-muted)]"><input type="checkbox" checked={confirmOutbound} onChange={(event) => setConfirmOutbound(event.target.checked)} className="mt-1" /><span>I confirm that PAMASMMA should send this message to the external recipient shown by this conversation. This action cannot be recalled.</span></label>
