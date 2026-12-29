@@ -14,13 +14,13 @@ Endpoints:
 
 ## MCP connector fabric
 
-Migration `026` adds encrypted custom HTTP-header authentication to the existing per-user MCP connector store.
+Migration `026` adds encrypted custom HTTP-header authentication; migration `027` adds optional per-connector OAuth scope requests.
 
 PAMASMMA can register owner-authorized remote MCP servers per user, discover their tools, search the official MCP Registry, and invoke selected tools. The gateway opens Streamable HTTP first and automatically falls back to legacy HTTP+SSE only when the initial transport negotiation is rejected. It does not retry or replay a tool invocation over a second transport.
 
 Every remote MCP tool invocation requires explicit confirmation before execution. PAMASMMA does not treat registry presence or remote tool annotations as a security approval: a registry entry is discovery metadata, and annotations are hints rather than trustworthy authorization policy. The official registry exposes an unauthenticated, read-only discovery API under /v0.1/servers.
 
-Authentication modes are public/no-auth, Bearer/API token, OAuth, and encrypted custom HTTP headers. Custom headers support provider-specific schemes such as X-API-Key and Basic authorization without exposing values in connector-list APIs. Transport-managed headers cannot be overridden. These modes cannot bypass provider authentication, application registration, account approval, scopes, or terms.
+Authentication modes are public/no-auth, Bearer/API token, OAuth, and encrypted custom HTTP headers. OAuth connectors can also carry a validated, provider-specific space-separated scope list, persisted per connector and supplied to the authorization request. Custom headers support provider-specific schemes such as X-API-Key and Basic authorization without exposing values in connector-list APIs. Transport-managed headers cannot be overridden. These modes cannot bypass provider authentication, application registration, account approval, scopes, or terms.
 
 The connector uses the official MCP Python SDK v2 with Streamable HTTP and the deprecated legacy HTTP+SSE client transport for backward compatibility. A provider adapter registry holds only genuinely provider-specific constraints (currently including HubSpot's pre-registered OAuth requirements); all other public HTTPS MCP hosts remain eligible for owner-configured connections. Endpoint and OAuth request destinations are DNS-validated and pinned to public IPs, TLS verification stays on, and redirects are constrained by the SDK and gateway policy.
 
