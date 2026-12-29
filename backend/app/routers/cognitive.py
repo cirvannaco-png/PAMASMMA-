@@ -14,7 +14,6 @@ from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import pg_event_bus
 from app.intelligence.contracts import FailureDomain, OutcomeRecord
-from app.persona.router import load_persona_profile
 from app.intelligence.founder_corrections import (
     approve_override,
     create_override,
@@ -31,6 +30,7 @@ from app.intelligence.persistence import (
     list_decisions,
     list_outcomes,
 )
+from app.persona.router import load_persona_profile
 from app.services.action_log import list_action_log
 from app.systems import SYSTEM_METADATA, get_system
 
