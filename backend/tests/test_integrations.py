@@ -797,7 +797,7 @@ def test_mcp_oauth_scopes_require_oauth_auth_mode():
         McpConnectorCreate(
             name="Public MCP",
             endpoint="https://mcp.example.com/mcp",
-            auth_mode="none",
+            auth_mode="bearer",
             oauth_scopes="read",
         )
 
