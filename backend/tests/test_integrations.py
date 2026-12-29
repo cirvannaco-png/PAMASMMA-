@@ -973,3 +973,144 @@ def test_mcp_oauth_scopes_reject_duplicate_or_invalid_tokens():
             auth_mode="oauth",
             oauth_scopes='posts:read posts:read bad"scope',
         )
+
+
+
+@pytest.mark.asyncio
+async def test_mcp_resource_discovery_serializes_remote_resource_metadata(monkeypatch):
+    from types import SimpleNamespace
+    from contextlib import asynccontextmanager
+
+    from app.integrations import mcp_capabilities as capabilities
+
+    monkeypatch.setattr(
+        capabilities,
+        "get_mcp_connector",
+        AsyncMock(return_value={"id": "c1", "auth_mode": "none"}),
+    )
+
+    class FakeResource:
+        uri = "docs://release-notes"
+        name = "Release notes"
+        mimeType = "text/markdown"
+
+        def model_dump(self, mode, by_alias):
+            assert mode == "json"
+            assert by_alias is True
+            return {"uri": self.uri, "name": self.name, "mimeType": self.mimeType}
+
+    class FakeClient:
+        async def list_resources(self):
+            return SimpleNamespace(resources=[FakeResource()])
+
+    @asynccontextmanager
+    async def connected(*_args, **_kwargs):
+        yield FakeClient()
+
+    monkeypatch.setattr(capabilities, "_connected_mcp_client", connected)
+
+    result = await capabilities.discover_resources("user-1", "c1")
+    assert result == [
+        {"uri": "docs://release-notes", "name": "Release notes", "mimeType": "text/markdown"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_mcp_resource_read_rejects_uri_not_in_current_discovery(monkeypatch):
+    from types import SimpleNamespace
+    from contextlib import asynccontextmanager
+
+    from app.integrations import mcp_capabilities as capabilities
+
+    monkeypatch.setattr(
+        capabilities,
+        "get_mcp_connector",
+        AsyncMock(return_value={"id": "c1", "auth_mode": "none"}),
+    )
+
+    class FakeClient:
+        read_calls = 0
+
+        async def list_resources(self):
+            return SimpleNamespace(resources=[SimpleNamespace(uri="docs://allowed")])
+
+        async def read_resource(self, uri):
+            self.read_calls += 1
+            return {"contents": [uri]}
+
+    fake = FakeClient()
+
+    @asynccontextmanager
+    async def connected(*_args, **_kwargs):
+        yield fake
+
+    monkeypatch.setattr(capabilities, "_connected_mcp_client", connected)
+
+    with pytest.raises(ValueError, match="not present"):
+        await capabilities.read_resource("user-1", "c1", "file:///etc/passwd")
+    assert fake.read_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_mcp_prompt_get_validates_declared_required_arguments(monkeypatch):
+    from types import SimpleNamespace
+    from contextlib import asynccontextmanager
+
+    from app.integrations import mcp_capabilities as capabilities
+
+    monkeypatch.setattr(
+        capabilities,
+        "get_mcp_connector",
+        AsyncMock(return_value={"id": "c1", "auth_mode": "none"}),
+    )
+    prompt = SimpleNamespace(
+        name="summarize",
+        arguments=[
+            SimpleNamespace(name="document_id", required=True),
+            SimpleNamespace(name="style", required=False),
+        ],
+    )
+
+    class FakeClient:
+        async def list_prompts(self):
+            return SimpleNamespace(prompts=[prompt])
+
+        async def get_prompt(self, name, arguments):
+            return {"name": name, "arguments": arguments}
+
+    @asynccontextmanager
+    async def connected(*_args, **_kwargs):
+        yield FakeClient()
+
+    monkeypatch.setattr(capabilities, "_connected_mcp_client", connected)
+
+    with pytest.raises(ValueError, match="Required prompt arguments"):
+        await capabilities.get_prompt("user-1", "c1", "summarize", {})
+    with pytest.raises(ValueError, match="undeclared fields"):
+        await capabilities.get_prompt(
+            "user-1", "c1", "summarize", {"document_id": "doc-1", "admin": "true"}
+        )
+
+    result = await capabilities.get_prompt(
+        "user-1", "c1", "summarize", {"document_id": "doc-1", "style": "concise"}
+    )
+    assert result == {
+        "name": "summarize",
+        "arguments": {"document_id": "doc-1", "style": "concise"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_mcp_resource_and_prompt_access_require_oauth_authorization(monkeypatch):
+    from app.integrations import mcp_capabilities as capabilities
+
+    monkeypatch.setattr(
+        capabilities,
+        "get_mcp_connector",
+        AsyncMock(return_value={"id": "c1", "auth_mode": "oauth", "oauth_tokens_enc": None}),
+    )
+
+    with pytest.raises(PermissionError, match="Authorize this MCP connector"):
+        await capabilities.discover_resources("user-1", "c1")
+    with pytest.raises(PermissionError, match="Authorize this MCP connector"):
+        await capabilities.discover_prompts("user-1", "c1")
