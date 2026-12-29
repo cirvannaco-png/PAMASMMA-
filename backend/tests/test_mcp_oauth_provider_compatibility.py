@@ -393,9 +393,19 @@ async def test_oauth_authorization_url_rejects_private_destination(monkeypatch):
 )
 def test_legacy_sse_fallback_only_for_transport_negotiation_errors(status, expected):
     error = RuntimeError("MCP transport request failed")
-    error.response = type("FakeResponse", (), {"status_code": status})()
+    request = type("FakeRequest", (), {"url": "https://mcp.example.com/mcp"})()
+    error.response = type(
+        "FakeResponse",
+        (),
+        {"status_code": status, "request": request},
+    )()
 
-    assert mcp_module._is_transport_compatibility_error(error) is expected
+    assert (
+        mcp_module._is_transport_compatibility_error(
+            error, "https://mcp.example.com/mcp"
+        )
+        is expected
+    )
 
 
 def test_legacy_sse_fallback_detects_nested_method_not_allowed():
@@ -403,7 +413,27 @@ def test_legacy_sse_fallback_detects_nested_method_not_allowed():
     wrapped = RuntimeError("MCP session initialization failed")
     wrapped.__cause__ = inner
 
-    assert mcp_module._is_transport_compatibility_error(wrapped)
+    assert mcp_module._is_transport_compatibility_error(
+        wrapped, "https://mcp.example.com/mcp"
+    )
+
+
+def test_oauth_registration_404_does_not_trigger_sse_fallback():
+    error = type("OAuthRegistrationError", (Exception,), {})(
+        "OAuth registration failed"
+    )
+    request = type(
+        "FakeRequest", (), {"url": "https://auth.example.com/register"}
+    )()
+    error.response = type(
+        "FakeResponse",
+        (),
+        {"status_code": 404, "request": request},
+    )()
+
+    assert not mcp_module._is_transport_compatibility_error(
+        error, "https://mcp.example.com/mcp"
+    )
 
 def test_oauth_registration_priority_prefers_cimd_before_legacy_dcr(monkeypatch):
     monkeypatch.setattr(
