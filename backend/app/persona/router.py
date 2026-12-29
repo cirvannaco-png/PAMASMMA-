@@ -1,6 +1,7 @@
 """Owner-scoped PAMASMMA Persona profiles and communication preferences."""
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -76,7 +77,7 @@ async def save_persona(body: PersonaProfile, current_user: CurrentUser) -> dict:
                 ON CONFLICT (user_id) DO UPDATE
                 SET profile = EXCLUDED.profile, updated_at = now()
             """),
-            {"user_id": user_id, "profile": __import__("json").dumps(profile)},
+            {"user_id": user_id, "profile": json.dumps(profile)},
         )
         await session.commit()
     return {"status": "saved", "profile": profile, "persistence": "postgres"}
