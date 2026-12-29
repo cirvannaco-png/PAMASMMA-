@@ -17,7 +17,7 @@ const destinations=[
  {href:"/media",label:"Media",symbol:"▧"},
  {href:"/web",label:"Web intelligence",symbol:"◎"},
  {href:"/integrations",label:"Integrations",symbol:"⌘"},
- {href:"/social",label:"Social growth",symbol:"↗"},
+ {href:"/social",label:"Social growth",symbol:"↗"},\n {href:"/persona",label:"Your persona",symbol:"✧"},
  {href:"/settings",label:"Settings",symbol:"⚙"},
 ];
 export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
@@ -31,7 +31,7 @@ export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
   </div>
   <nav aria-label="Product navigation" className="border-b px-3 py-4" style={{borderColor:"var(--pm-border)"}}>
    <div className="mb-2 px-2 font-mono text-[9px] font-semibold tracking-[.16em] text-[var(--pm-subtle)]">WORKSPACES</div>
-   <div className="space-y-1">{destinations.map(item=>{const active=pathname===item.href||pathname.startsWith(item.href+"/");return <button key={item.href} type="button" aria-current={active?"page":undefined} onClick={()=>router.push(item.href)} className="group flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition" style={{borderColor:active?"rgba(136,185,170,.2)":"transparent",background:active?"rgba(136,185,170,.085)":"transparent"}}>
+   <div className="flex flex-col gap-1.5">{destinations.map(item=>{const active=pathname===item.href||pathname.startsWith(item.href+"/");return <button key={item.href} type="button" aria-current={active?"page":undefined} onClick={()=>router.push(item.href)} className="group flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition" style={{borderColor:active?"rgba(136,185,170,.2)":"transparent",background:active?"rgba(136,185,170,.085)":"transparent"}}>
     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border text-sm" style={{borderColor:active?"rgba(136,185,170,.22)":"var(--pm-border)",background:active?"rgba(136,185,170,.11)":"rgba(255,255,255,.025)",color:active?"var(--pm-teal)":"var(--pm-muted)"}}>{item.symbol}</span>
     <span className="min-w-0 flex-1 text-xs font-medium" style={{color:active?"var(--pm-text)":"var(--pm-muted)"}}>{item.label}</span>
     <span className="text-xs text-[var(--pm-subtle)] transition group-hover:translate-x-0.5">→</span>
@@ -39,7 +39,7 @@ export function Sidebar({onLogout,onSystemSelect}:SidebarProps){
   </nav>
   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
    <div className="mb-2 px-1 font-mono text-[9px] font-semibold tracking-[.16em] text-[var(--pm-subtle)]">SYSTEMS</div>
-   <div className="space-y-1">{SYSTEMS.map(sys=>{const count=threads[sys.id as SystemId]?.length??0;const active=activeSystemId===sys.id;return <button key={sys.id} type="button" aria-pressed={active} onClick={()=>{const id=sys.id as SystemId;setActiveSystem(id);onSystemSelect?.(id)}} className="flex min-h-10 w-full items-center gap-2 rounded-lg border px-2.5 text-left transition" style={{borderColor:active?"rgba(155,185,170,.18)":"transparent",background:active?"rgba(155,185,170,.08)":"transparent"}}>
+   <div className="flex flex-col gap-1.5">{SYSTEMS.map(sys=>{const count=threads[sys.id as SystemId]?.length??0;const active=activeSystemId===sys.id;return <button key={sys.id} type="button" aria-pressed={active} onClick={()=>{const id=sys.id as SystemId;setActiveSystem(id);onSystemSelect?.(id)}} className="flex min-h-10 w-full items-center gap-2 rounded-lg border px-2.5 text-left transition" style={{borderColor:active?"rgba(155,185,170,.18)":"transparent",background:active?"rgba(155,185,170,.08)":"transparent"}}>
     <span className="min-w-8 rounded-md px-1.5 py-1 text-center font-mono text-[8px] font-semibold" style={{background:"rgba(155,185,170,.10)",color:"var(--pm-accent-strong)"}}>{sys.id}</span><span className="min-w-0 flex-1 truncate text-[11px]" style={{color:active?"var(--pm-text)":"var(--pm-muted)",fontWeight:active?600:400}}>{sys.name}</span>{count>0&&<span className="rounded-full px-2 py-0.5 font-mono text-[9px] text-[var(--pm-muted)]" style={{background:"rgba(255,255,255,.05)"}}>{count}</span>}
    </button>})}</div>
   </div>
