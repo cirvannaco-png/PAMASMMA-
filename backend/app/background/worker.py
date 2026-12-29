@@ -47,7 +47,7 @@ async def _heartbeat(job_id: uuid.UUID, stop: asyncio.Event, lease_lost: asyncio
             """), {"lease_until": datetime.now(UTC) + timedelta(seconds=LEASE_SECONDS),
                    "job_id": job_id, "worker_id": WORKER_ID})
             await db.commit()
-            if result.rowcount != 1:
+            if getattr(result, "rowcount", 0) != 1:
                 log.warning("job lease lost", extra={"job_id": str(job_id)})
                 lease_lost.set()
                 return
