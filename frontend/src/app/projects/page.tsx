@@ -169,7 +169,7 @@ export default function ProjectsPage() {
     } finally { setSyncingOffline(false); }
   }
 
-  const snapshotJobId = snapshotJob?.id;
+  useEffect(() => {\n    if (isOnline && offlineCount > 0) void syncOfflineQueue();\n  }, [isOnline, offlineCount]);\n\n  const snapshotJobId = snapshotJob?.id;
   const snapshotJobStatus = snapshotJob?.status;
 
   useEffect(() => {
@@ -256,7 +256,7 @@ export default function ProjectsPage() {
       <div className="mx-auto max-w-6xl">
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl"/><div><p className="font-mono text-[9px] tracking-[.2em] text-[#D8B76A]">PAMASMMA PRIME / WORKSPACE</p><h1 className="text-2xl font-semibold">Projects</h1></div></div>
-          <div className="flex gap-2"><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
+          <div className="flex gap-2"><Link href="/communications" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">Contacts & inbox</Link><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
         </header>
         <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL and scoped to the authenticated founder account.</p>
         <div className="grid gap-6 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
