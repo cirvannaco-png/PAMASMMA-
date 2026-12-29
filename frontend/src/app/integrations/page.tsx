@@ -140,6 +140,28 @@ export default function IntegrationsPage() {
     toast("HubSpot requires a pre-registered MCP connector. Enter its issued client ID and secret.");
   };
 
+  const applyBufferOAuthPreset = () => {
+    setName("Buffer");
+    setEndpoint("https://mcp.buffer.com/mcp");
+    setAuthMode("oauth");
+    setOauthIssuer("https://auth.buffer.com");
+    setOauthTokenMethod("client_secret_post");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    toast("Buffer OAuth requires a registered Buffer App Client. Register PAMASMMA's exact callback URL, then enter the issued client ID and secret.");
+  };
+
+  const applyBufferBearerPreset = () => {
+    setName("Buffer");
+    setEndpoint("https://mcp.buffer.com/mcp");
+    setAuthMode("bearer");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    setOauthIssuer("");
+    setToken("");
+    toast("Buffer API-token mode is a founder-only fallback. Create a key in Buffer Settings → API and enter it in the encrypted bearer-token field.");
+  };
+
   const addMcp = async () => {
     if (!name.trim() || !endpoint.trim()) return;
     try {
@@ -282,9 +304,13 @@ export default function IntegrationsPage() {
 
         <section style={{ border: "1px solid #202040", borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16 }}>MCP application + AI connector fabric</h2>
-          <p style={{ color: "#77779A", fontSize: 13 }}>Register authorized Streamable HTTP MCP servers. Discover their tool schemas, review JSON arguments, and approve each invocation before it runs. Results from external tools are displayed as untrusted output.</p>
+          <p style={{ color: "#77779A", fontSize: 13 }}>Register authorized remote MCP servers. PAMASMMA prefers Streamable HTTP and falls back to legacy HTTP+SSE only when the MCP endpoint rejects the modern transport. Discover tool schemas, review JSON arguments, and approve each invocation before it runs. Results from external tools are displayed as untrusted output.</p>
           <div id="mcp-connect-form" style={{ display: "grid", gap: 8 }}>
-            <button type="button" onClick={applyHubSpotOAuthPreset} style={{ justifySelf: "start", padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+              <button type="button" onClick={applyBufferOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer OAuth preset</button>
+              <button type="button" onClick={applyBufferBearerPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer API-token fallback</button>
+              <button type="button" onClick={applyHubSpotOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
+            </div>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Connector name" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://example.com/mcp" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
@@ -313,7 +339,7 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
+                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. For Buffer, use the Buffer OAuth preset and enter a registered Buffer App Client ID and secret; register the exact callback displayed below in Buffer Settings → API → App Clients. Buffer&apos;s official alternative is an API token, which has account-wide access and should be reserved for a trusted founder-owned connection. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
                 </p>
                 {oauthConfig && <div style={{ padding: 10, border: "1px solid #29294A", borderRadius: 8, background: "#0D0D1B", display: "grid", gap: 5 }}>
                   <strong style={{ color: "#AEEBFF", fontSize: 11 }}>Register this exact OAuth callback with the provider</strong>
