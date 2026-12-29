@@ -1,8 +1,7 @@
 """Contracts for Google Workspace and MCP integrations."""
+import re
 from enum import StrEnum
 from typing import Literal
-
-import re
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
