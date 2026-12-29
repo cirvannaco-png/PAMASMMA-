@@ -29,7 +29,8 @@ export default function IntegrationsPage() {
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
-  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth">("bearer");
+  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth" | "custom_headers">("bearer");
+  const [customHeadersText, setCustomHeadersText] = useState("{\n  \"X-API-Key\": \"\"\n}");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
@@ -143,8 +144,22 @@ export default function IntegrationsPage() {
   const addMcp = async () => {
     if (!name.trim() || !endpoint.trim()) return;
     try {
-      await integrations.mcpAdd({ name: name.trim(), endpoint: endpoint.trim(), auth_mode: authMode, bearer_token: authMode === "bearer" ? token || undefined : undefined, oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined, oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined, oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined, oauth_token_endpoint_auth_method: oauthTokenMethod, enabled: true });
-      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
+      const customHeaders = authMode === "custom_headers"
+        ? JSON.parse(customHeadersText) as Record<string, string>
+        : undefined;
+      await integrations.mcpAdd({
+        name: name.trim(),
+        endpoint: endpoint.trim(),
+        auth_mode: authMode,
+        bearer_token: authMode === "bearer" ? token || undefined : undefined,
+        custom_headers: customHeaders,
+        oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined,
+        oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined,
+        oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined,
+        oauth_token_endpoint_auth_method: oauthTokenMethod,
+        enabled: true,
+      });
+      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{\n  \"X-API-Key\": \"\"\n}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
       await load();
       toast.success("MCP connector registered.");
     } catch (error) {
@@ -282,22 +297,39 @@ export default function IntegrationsPage() {
 
         <section style={{ border: "1px solid #202040", borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16 }}>MCP application + AI connector fabric</h2>
-          <p style={{ color: "#77779A", fontSize: 13 }}>Register authorized Streamable HTTP MCP servers. Discover their tool schemas, review JSON arguments, and approve each invocation before it runs. Results from external tools are displayed as untrusted output.</p>
+          <p style={{ color: "#77779A", fontSize: 13 }}>Connect remote MCP servers over Streamable HTTP or legacy HTTP+SSE. PAMASMMA negotiates the transport, supports public, Bearer, OAuth and encrypted custom-header credentials, and keeps explicit approval around remote actions. Results from external tools remain untrusted.</p>
           <div id="mcp-connect-form" style={{ display: "grid", gap: 8 }}>
             <button type="button" onClick={applyHubSpotOAuthPreset} style={{ justifySelf: "start", padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Connector name" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://example.com/mcp" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
               Authentication mode
-              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "none" | "bearer" | "oauth")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
+              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "none" | "bearer" | "oauth" | "custom_headers")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
                 <option value="none">Public server / no authentication</option>
                 <option value="bearer">Bearer token / API token</option>
                 <option value="oauth">OAuth 2.1 / MCP authorization</option>
+                <option value="custom_headers">Custom HTTP headers / API-key header</option>
               </select>
             </label>
             {authMode === "none" && <p style={{ color: "#D5B46D", fontSize: 11, margin: 0 }}>Use only when this endpoint is intentionally public and requires no credentials. PAMASMMA still enforces HTTPS, public-IP validation, owner isolation, audit logging and confirmation before every tool call.</p>}
             {authMode === "bearer" && (
               <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token (optional)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
+            )}
+            {authMode === "custom_headers" && (
+              <>
+                <textarea
+                  rows={5}
+                  value={customHeadersText}
+                  onChange={(e) => setCustomHeadersText(e.target.value)}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={'{ "X-API-Key": "your-provider-key" }'}
+                  style={{ width: "100%", minHeight: 110, padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8, fontFamily: "monospace", fontSize: 12 }}
+                />
+                <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
+                  Enter a JSON object of provider-required HTTP headers, such as X-API-Key or Authorization. Values are encrypted at rest and never returned by connector-list APIs. Transport-managed headers cannot be overridden.
+                </p>
+              </>
             )}
             {authMode === "oauth" && (
               <>
