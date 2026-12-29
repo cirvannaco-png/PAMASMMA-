@@ -10,6 +10,7 @@ const settings = [
   { title: "Models & reasoning", detail: "Provider and context behaviour", href: "/jarvis", action: "VIEW" },
   { title: "Integrations", detail: "Connections, permissions and audit history", href: "/integrations", action: "MANAGE" },
   { title: "Memory & knowledge", detail: "Knowledge sources and training", href: "/memory", action: "MANAGE" },
+  { title: "Your persona", detail: "Identity, communication and brand voices", href: "/persona", action: "PERSONALISE" },
 ];
 
 const facts = [

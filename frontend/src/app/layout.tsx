@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
+import "./persona/persona.css";
 import { InstallPwaButton, PwaRuntime } from "./PwaRuntime";
 import { LaunchSplash } from "./LaunchSplash";
+import { ThemeRuntime } from "@/components/theme/ThemeRuntime";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], display: "swap" });
@@ -35,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen overflow-x-hidden bg-[#0b1010]">
         <PwaRuntime />
+        <ThemeRuntime />
         <LaunchSplash />
         {children}
         <div className="fixed bottom-4 right-4 z-50"><InstallPwaButton /></div>

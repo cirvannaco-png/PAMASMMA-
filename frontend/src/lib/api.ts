@@ -967,3 +967,36 @@ export const communications = {
     ),
 };
 
+
+
+export interface PersonaBrandProfile {
+  name: string;
+  industry: string;
+  audience: string;
+  voice: string;
+  values: string[];
+  platforms: string[];
+}
+
+export interface PersonaProfile {
+  preferred_name: string;
+  identity_archetype: "self_described" | "builder" | "creator" | "strategist" | "connector" | "explorer" | "operator" | "learner";
+  introduction: string;
+  interests: string[];
+  values: string[];
+  goals: string[];
+  working_style: "structured" | "collaborative" | "independent" | "exploratory";
+  communication_style: "direct" | "warm" | "analytical" | "expressive" | "balanced";
+  response_detail: "concise" | "balanced" | "deep";
+  humour: "none" | "subtle" | "playful";
+  boundaries: string[];
+  brands: PersonaBrandProfile[];
+}
+
+export const persona = {
+  get: () => apiFetch<{ profile: PersonaProfile }>("/persona"),
+  save: (profile: PersonaProfile) => apiFetch<{ status: string; profile: PersonaProfile; persistence: string }>("/persona", {
+    method: "PUT", body: JSON.stringify(profile),
+  }),
+  remove: () => apiFetch<{ status: string }>("/persona", { method: "DELETE" }),
+};

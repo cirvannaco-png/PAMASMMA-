@@ -26,6 +26,7 @@ from app.knowledge.router import router as knowledge_router
 from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.persona.router import router as persona_router
 from app.redis_client import close_redis
 from app.routers.cognitive import router as cognitive_router
 from app.routers.contacts import communications_router, contacts_router
@@ -163,6 +164,7 @@ def create_app() -> FastAPI:
     app.include_router(cognitive_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
+    app.include_router(persona_router, prefix="/api/v1")
     app.include_router(image_studio_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
