@@ -197,6 +197,11 @@ async def patch_project_record(project_id: uuid.UUID, record_id: uuid.UUID,
         raise HTTPException(404, "Project intelligence record not found.")
     if current["version"] != body.expected_version:
         raise HTTPException(409, detail={"code": "version_conflict", "current": _record(current)})
+    if current["kind"] == "budget":
+        next_amount = values.get("amount", current["amount"])
+        next_currency = values.get("currency", current["currency"])
+        if next_amount is None or next_currency is None:
+            raise HTTPException(422, "Budget records require both amount and currency.")
     if not values:
         return {"record": _record(current)}
     assignments = []
@@ -250,6 +255,15 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                 owned = await db.scalar(text("SELECT id FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
                                         {"id": project_id, "user_id": user["user_id"]})
                 if owned and mutation.base_version == 0:
+                    if fields.kind == "budget" and (fields.amount is None or fields.currency is None):
+                        raise ValueError("budget_requires_amount_and_currency")
+                    if fields.depends_on_id:
+                        dependency = await db.scalar(text("""
+                            SELECT id FROM pamasmma_project_intelligence
+                            WHERE id=:id AND project_id=:project_id AND user_id=:user_id
+                        """), {"id": fields.depends_on_id, "project_id": project_id, "user_id": user["user_id"]})
+                        if dependency is None:
+                            raise ValueError("dependency_not_in_project")
                     row = (await db.execute(text("""
                         INSERT INTO pamasmma_project_intelligence
                           (id,project_id,user_id,kind,title,description,status,amount,currency,target_date,depends_on_id,metadata)
@@ -280,6 +294,15 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
             else:
                 patch = ProjectRecordPatch.model_validate({**mutation.payload, "expected_version": mutation.base_version})
                 values = patch.model_dump(exclude={"expected_version"}, exclude_unset=True)
+                if current["kind"] == "budget":
+                    next_amount = values.get("amount", current["amount"])
+                    next_currency = values.get("currency", current["currency"])
+                    if next_amount is None or next_currency is None:
+                        raise ValueError("budget_requires_amount_and_currency")
+                if values.get("depends_on_id"):
+                    if await _dependency_would_cycle(db, current["project_id"], user["user_id"],
+                                                     mutation.entity_id, values["depends_on_id"]):
+                        raise ValueError("dependency_cycle")
                 if values:
                     assignments, params = [], {"id": mutation.entity_id, "user_id": user["user_id"],
                                                 "base_version": mutation.base_version}
