@@ -393,3 +393,19 @@ jobs:
             --build-arg NEXT_PUBLIC_API_URL=https://pamasmma-api.onrender.com/api/v1 \
             -t pamasmma-web:ci \
             ./frontend
+
+
+  browser-worker:
+    name: Cloudflare Browser Worker — Syntax & Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Validate browser worker JavaScript
+        run: node --check cloudflare/browser-worker/src/index.js
+      - name: Validate Wrangler configuration
+        run: node -e "JSON.parse(require('node:fs').readFileSync('cloudflare/browser-worker/wrangler.jsonc', 'utf8'))"
