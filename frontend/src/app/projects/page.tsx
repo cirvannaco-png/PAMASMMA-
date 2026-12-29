@@ -39,6 +39,7 @@ export default function ProjectsPage() {
   const [recordDependsOn, setRecordDependsOn] = useState("");
   const [recordTargetDate, setRecordTargetDate] = useState("");
   const [offlineCount, setOfflineCount] = useState(0);
+  const [offlineConflicts, setOfflineConflicts] = useState<Array<{ idempotency_key: string; result: unknown }>>([]);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
 
@@ -169,6 +170,7 @@ export default function ProjectsPage() {
       const result = await prime.syncOffline(queued);
       const applied = result.results.filter((item) => item.status === "applied").map((item) => item.idempotency_key);
       await acknowledgeEncryptedMutations(userId, applied);
+      setOfflineConflicts(result.results.filter((item) => item.status === "conflict").map((item) => ({ idempotency_key: item.idempotency_key, result: item.result })));
       const remaining = await readEncryptedMutations(userId);
       setOfflineCount(remaining.length);
       if (selected) {
@@ -180,6 +182,35 @@ export default function ProjectsPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Offline synchronisation failed.");
     } finally { setSyncingOffline(false); }
+  }
+
+  async function resolveOfflineConflict(idempotencyKey: string, retry: boolean) {
+    if (!userId) return;
+    try {
+      const queued = await readEncryptedMutations(userId);
+      const local = queued.find((item) => item.idempotency_key === idempotencyKey);
+      if (!local) return;
+      if (retry) {
+        const conflict = offlineConflicts.find((item) => item.idempotency_key === idempotencyKey);
+        const detail = conflict?.result as { current?: { version?: number } } | undefined;
+        const version = detail?.current?.version;
+        if (typeof version !== "number") {
+          toast.error("The server did not return a current version. Inspect this change manually.");
+          return;
+        }
+        await queueEncryptedMutation(userId, {
+          entity_type: local.entity_type, entity_id: local.entity_id,
+          operation: local.operation, base_version: version, payload: local.payload,
+        });
+      }
+      await acknowledgeEncryptedMutations(userId, [idempotencyKey]);
+      const remaining = await readEncryptedMutations(userId);
+      setOfflineCount(remaining.length);
+      setOfflineConflicts((items) => items.filter((item) => item.idempotency_key !== idempotencyKey));
+      toast.success(retry ? "Local change queued against the latest server version." : "Local change discarded.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not resolve offline conflict.");
+    }
   }
 
   const snapshotJobId = snapshotJob?.id;
@@ -332,6 +363,7 @@ export default function ProjectsPage() {
                   {!records.length && <p className="text-[10px] text-[#91899D]">No intelligence records yet.</p>}
                 </div>
                 {offlineCount > 0 && <p className="mt-3 text-[10px] text-[#C4B5FD]">{offlineCount} encrypted offline change(s) waiting to sync. Conflicts are retained locally.</p>}
+                {offlineConflicts.length > 0 && <div className="mt-3 space-y-2 rounded-xl border border-[#D8B76A]/20 bg-[#D8B76A]/[.04] p-3"><p className="text-[10px] font-semibold text-[#D8B76A]">Conflict review</p>{offlineConflicts.map((conflict) => { const detail = conflict.result as { code?: string; current?: { version?: number; title?: string } }; return <div key={conflict.idempotency_key} className="rounded-lg border border-white/[.06] p-3"><p className="text-[10px] text-[#A9A1B2]">{detail?.code || "version_conflict"}{detail?.current?.version ? " · server version " + detail.current.version : ""}</p>{detail?.current?.title && <p className="mt-1 text-xs">{detail.current.title}</p>}<div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={() => void resolveOfflineConflict(conflict.idempotency_key, false)} className="rounded-md border border-white/10 px-2 py-1 text-[10px]">Discard local</button>{typeof detail?.current?.version === "number" && <button type="button" onClick={() => void resolveOfflineConflict(conflict.idempotency_key, true)} className="rounded-md border border-[#D8B76A]/30 px-2 py-1 text-[10px] text-[#D8B76A]">Retry my change against v{detail.current.version}</button>}</div></div>; })}</div>}
               </section>
               <div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Tasks</h3><span className="font-mono text-[10px] text-[#91899D]">{tasks.filter(t=>t.status==="done").length}/{tasks.length} COMPLETE</span></div>
               <form onSubmit={createTask} className="mb-4 grid gap-2 rounded-xl border border-white/[.07] bg-[#0D0C13] p-3 sm:grid-cols-2"><input value={taskTitle} onChange={(e)=>setTaskTitle(e.target.value)} required maxLength={180} placeholder="Task title" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><select value={taskPriority} onChange={(e)=>setTaskPriority(e.target.value as PrimeTask["priority"])} aria-label="Task priority" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs"><option value="low">Low priority</option><option value="medium">Medium priority</option><option value="high">High priority</option></select><textarea value={taskDescription} onChange={(e)=>setTaskDescription(e.target.value)} rows={2} maxLength={4000} placeholder="Task details (optional)" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs outline-none focus:border-[#D8B76A]/60"/><label className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-[10px] text-[#A9A1B2]">Due date <input type="date" value={taskDueAt} onChange={(e)=>setTaskDueAt(e.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-[#F5F0E8]"/></label><button disabled={saving} className="sm:col-span-2 rounded-lg border border-[#D8B76A]/30 px-4 py-2 text-xs text-[#D8B76A] disabled:opacity-50">{saving ? "Saving…" : "Add task +"}</button></form>
