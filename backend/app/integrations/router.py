@@ -243,6 +243,7 @@ async def mcp_add(
             body.bearer_token,
             body.enabled,
             body.auth_mode,
+            body.custom_headers,
         )
         if body.oauth_client_id:
             client_info = OAuthClientInformationFull.model_validate(
