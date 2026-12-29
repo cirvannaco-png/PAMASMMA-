@@ -4,9 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from mcp.shared.auth import OAuthToken
 
 import app.integrations.mcp as broker
-from mcp.shared.auth import OAuthToken
 
 
 @pytest.mark.asyncio
