@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import re
-from urllib.parse import urlparse
 
 import httpx
 
@@ -26,12 +24,10 @@ def _validate_domain(raw: str) -> str:
         or "@" in host
         or host == "localhost"
         or host.endswith((".localhost", ".local"))
-        or re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", host)
+        or re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", host)
     ):
         raise BrowserAccessError("Only public DNS hostnames are permitted.")
     try:
-        addresses = awaitable = None
-        # Reuse the same public-address validation used by hosted extraction.
         _validate_public_url("https://" + host)
     except WebAccessError as exc:
         raise BrowserAccessError(str(exc)) from exc
@@ -54,7 +50,6 @@ async def run_browser_task(
     except WebAccessError as exc:
         raise BrowserAccessError(str(exc)) from exc
 
-    parsed = urlparse(safe_url)
     approved_domains = []
     for domain in (allowed_domains or [])[:9]:
         approved_domains.append(await asyncio.to_thread(_validate_domain, domain))
