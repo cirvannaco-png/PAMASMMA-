@@ -43,18 +43,22 @@ def _default_profile() -> dict:
     return PersonaProfile().model_dump()
 
 
-@router.get("")
-async def get_persona(current_user: CurrentUser) -> dict:
-    user_id = current_user["user_id"]
+async def load_persona_profile(user_id: str) -> dict:
+    """Load one owner's persona without exposing it to another account."""
     if not get_settings().is_persistent or AsyncSessionLocal is None:
-        return {"profile": _memory_profiles.get(user_id, _default_profile())}
+        return _memory_profiles.get(user_id, _default_profile())
     async with AsyncSessionLocal() as session:
         result = await session.execute(
             text("SELECT profile FROM pamasmma_persona_profiles WHERE user_id = :user_id"),
             {"user_id": user_id},
         )
         row = result.mappings().first()
-    return {"profile": dict(row["profile"]) if row else _default_profile()}
+    return dict(row["profile"]) if row else _default_profile()
+
+
+@router.get("")
+async def get_persona(current_user: CurrentUser) -> dict:
+    return {"profile": await load_persona_profile(current_user["user_id"])}
 
 
 @router.put("")
