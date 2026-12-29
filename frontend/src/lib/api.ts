@@ -896,3 +896,54 @@ export const executionApprovals = {
       { method: "POST", body: JSON.stringify({ decision }) },
     ),
 };
+
+
+export interface PrimeProjectRecord {
+  id: string;
+  project_id: string;
+  user_id: string;
+  kind: "goal" | "milestone" | "budget" | "decision" | "risk" | "dependency";
+  title: string;
+  description: string;
+  status: string;
+  amount: string | null;
+  currency: string | null;
+  target_date: string | null;
+  depends_on_id: string | null;
+  metadata: Record<string, unknown>;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrimeOfflineMutation {
+  idempotency_key: string;
+  entity_type: "project_record";
+  entity_id: string;
+  operation: "create" | "update" | "delete";
+  base_version: number;
+  payload: Record<string, unknown>;
+}
+
+export const prime = {
+  projectRecords: (projectId: string, kind?: PrimeProjectRecord["kind"]) =>
+    apiFetch<{ records: PrimeProjectRecord[]; count: number }>(
+      `/prime/projects/${encodeURIComponent(projectId)}/records${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`,
+    ),
+  createProjectRecord: (projectId: string, body: Omit<PrimeProjectRecord, "id" | "project_id" | "user_id" | "version" | "created_at" | "updated_at">) =>
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records`, {
+      method: "POST", body: JSON.stringify(body),
+    }),
+  updateProjectRecord: (projectId: string, recordId: string, body: { expected_version: number } & Partial<PrimeProjectRecord>) =>
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records/${encodeURIComponent(recordId)}`, {
+      method: "PATCH", body: JSON.stringify(body),
+    }),
+  syncOffline: (mutations: PrimeOfflineMutation[]) =>
+    apiFetch<{ results: Array<{ idempotency_key: string; status: string; result: unknown }>; applied: number; conflicts: number }>(
+      "/prime/offline/sync", { method: "POST", body: JSON.stringify({ mutations }) },
+    ),
+  contacts: () => apiFetch<{ contacts: Array<Record<string, unknown>>; count: number }>("/prime/contacts"),
+  createContact: (body: { display_name: string; email?: string; phone?: string; organisation?: string; notes?: string }) =>
+    apiFetch<{ contact: Record<string, unknown> }>("/prime/contacts", { method: "POST", body: JSON.stringify(body) }),
+  inbox: () => apiFetch<{ messages: Array<Record<string, unknown>>; count: number }>("/prime/inbox"),
+};
