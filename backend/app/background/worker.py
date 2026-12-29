@@ -29,7 +29,7 @@ HEARTBEAT_SECONDS = max(15, min(LEASE_SECONDS // 3, 60))
 WORKER_ID = os.getenv("WORKER_ID") or f"{socket.gethostname()}:{uuid.uuid4().hex[:12]}"
 
 
-async def _heartbeat(job_id: uuid.UUID, stop: asyncio.Event) -> None:
+async def _heartbeat(job_id: uuid.UUID, stop: asyncio.Event, lease_lost: asyncio.Event) -> None:
     """Extend only the lease still owned by this worker."""
     while not stop.is_set():
         try:
@@ -49,6 +49,7 @@ async def _heartbeat(job_id: uuid.UUID, stop: asyncio.Event) -> None:
             await db.commit()
             if result.rowcount != 1:
                 log.warning("job lease lost", extra={"job_id": str(job_id)})
+                lease_lost.set()
                 return
 
 
@@ -63,10 +64,23 @@ async def process_one() -> bool:
 
     job_id = uuid.UUID(str(job["id"]))
     stop_heartbeat = asyncio.Event()
-    heartbeat = asyncio.create_task(_heartbeat(job_id, stop_heartbeat))
+    lease_lost = asyncio.Event()
+    heartbeat = asyncio.create_task(_heartbeat(job_id, stop_heartbeat, lease_lost))
     try:
-        async with AsyncSessionLocal() as db:
-            result = await execute_job(db, job)
+        async def _execute() -> dict:
+            async with AsyncSessionLocal() as db:
+                return await execute_job(db, job)
+
+        execution = asyncio.create_task(_execute())
+        done, _ = await asyncio.wait({execution, heartbeat}, return_when=asyncio.FIRST_COMPLETED)
+        if heartbeat in done and not stop_heartbeat.is_set():
+            execution.cancel()
+            with suppress(asyncio.CancelledError):
+                await execution
+            if lease_lost.is_set():
+                raise RuntimeError("job_lease_lost")
+            await heartbeat
+        result = await execution
         async with AsyncSessionLocal() as db:
             completed = await complete_job(db, job_id=job_id, worker_id=WORKER_ID, result=result)
             await db.commit()
