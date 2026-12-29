@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.background.service import enqueue_job
+from app.background.internal_tools import list_internal_tools
 from app.database import get_db
 from app.security.crypto import encrypt_secret
 
@@ -192,6 +193,12 @@ async def list_jobs(user: CurrentUser, db: Database,
         ORDER BY created_at DESC LIMIT :limit
     """), {"user_id": user["user_id"], "limit": limit})).mappings().all()
     return {"jobs": [dict(row) for row in rows]}
+
+
+@router.get("/native-tools")
+async def native_tools(_: CurrentUser) -> dict:
+    """Expose the static native tool allowlist and permission classes."""
+    return {"tools": list_internal_tools()}
 
 
 @router.get("/{job_id}")
