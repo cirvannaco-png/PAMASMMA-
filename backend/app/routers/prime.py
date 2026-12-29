@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from email.utils import parseaddr
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
@@ -237,7 +237,8 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                             "result": previous["result"] if previous else {"code": "idempotency_race"},
                             "replayed": True})
             continue
-        state, output = "rejected", {"code": "unsupported_mutation"}
+        state: str = "rejected"
+        output: dict[str, Any] = {"code": "unsupported_mutation"}
         if mutation.operation == "create":
             try:
                 project_id = uuid.UUID(str(mutation.payload["project_id"]))
