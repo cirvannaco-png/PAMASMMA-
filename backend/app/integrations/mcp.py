@@ -1393,12 +1393,14 @@ async def disconnect_oauth(user_id: str, connector_id: str) -> dict[str, str]:
             _oauth_tasks.pop(local_flow_id, None)
             _oauth_task_connectors.pop(local_flow_id, None)
     connector = await get_mcp_connector(user_id, connector_id)
-    remote_revocation = (
-        await _revoke_mcp_oauth_grant(user_id, connector)
-        if connector
-        else "not_connected"
-    )
-    await clear_mcp_oauth_credentials(user_id, connector_id)
+    remote_revocation = "not_connected"
+    try:
+        if connector:
+            remote_revocation = await _revoke_mcp_oauth_grant(user_id, connector)
+    finally:
+        # Local disconnection is authoritative even if the provider is offline
+        # or the request is cancelled while remote revocation is in flight.
+        await clear_mcp_oauth_credentials(user_id, connector_id)
     return {"remote_revocation": remote_revocation}
 
 
