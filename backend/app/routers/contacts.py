@@ -374,7 +374,7 @@ async def send_conversation_message(
         "recipient": recipient_value,
         "account_id": provider_account_id,
     }
-    queued = (await session.execute(text("""
+    (await session.execute(text("""
         INSERT INTO pamasmma_messages
           (id,user_id,conversation_id,direction,message_type,body,delivery_status,metadata)
         VALUES (:id,:user_id,:conversation_id,'outbound',:message_type,:body,'queued',CAST(:metadata AS jsonb))
