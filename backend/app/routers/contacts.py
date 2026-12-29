@@ -330,7 +330,7 @@ async def send_conversation_message(
     whatsapp_account_id: str | None = None
     subject = (body.subject or str(conversation["title"] or "")).strip()
     if provider == "gmail":
-        account_id, _, _thread_id = external_id.partition(":")
+        account_id = external_id.partition(":")[0]
         if not account_id:
             raise HTTPException(status_code=422, detail="Gmail conversation is missing its linked account.")
         recipient = str(conversation["email"] or (conversation["metadata"] or {}).get("from") or "").strip()
