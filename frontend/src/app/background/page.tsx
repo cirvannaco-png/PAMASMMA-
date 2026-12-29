@@ -25,16 +25,19 @@ export default function BackgroundWorkPage() {
   const [workflowScheduledAt, setWorkflowScheduledAt] = useState("");
   const [workflowJson, setWorkflowJson] = useState('[{"key":"contacts","agent":"researcher","description":"Search my contacts","action_class":"read","tool_name":"pamasmma.contacts.search","arguments":{"query":"Cirvanna"}}]');
   const [workflowBusy, setWorkflowBusy] = useState(false);
+  const [nativeTools, setNativeTools] = useState<Array<{ name: string; action_class: string; description: string }>>([]);
 
   const refresh = useCallback(async () => {
     const [jobResult, approvalResult, metricsResult] = await Promise.all([
       backgroundJobs.list(),
       executionApprovals.pending(),
       backgroundJobs.metrics(),
+      backgroundJobs.nativeTools(),
     ]);
     setJobs(jobResult.jobs);
     setApprovals(approvalResult.approvals);
     setMetrics(metricsResult);
+    setNativeTools(nativeToolsResult.tools);
   }, []);
 
   useEffect(() => {
@@ -44,12 +47,13 @@ export default function BackgroundWorkPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    Promise.all([backgroundJobs.list(), executionApprovals.pending(), backgroundJobs.metrics()])
-      .then(([jobResult, approvalResult, metricsResult]) => {
+    Promise.all([backgroundJobs.list(), executionApprovals.pending(), backgroundJobs.metrics(), backgroundJobs.nativeTools()])
+      .then(([jobResult, approvalResult, metricsResult, nativeToolsResult]) => {
         if (!active) return;
         setJobs(jobResult.jobs);
         setApprovals(approvalResult.approvals);
         setMetrics(metricsResult);
+        setNativeTools(nativeToolsResult.tools);
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load background work."))
       .finally(() => { if (active) setLoading(false); });
@@ -130,7 +134,7 @@ export default function BackgroundWorkPage() {
           <p className="mt-1 text-[10px] leading-5 text-[#91899D]">Use a registered PAMASMMA tool (no connector ID required) or bind a remote step to a connected MCP tool. Native writes and external writes enter the approval queue.</p>
           <form onSubmit={createWorkflow} className="mt-4 space-y-3">
             <input value={workflowObjective} onChange={(e)=>setWorkflowObjective(e.target.value)} required maxLength={2000} placeholder="What should the workflow accomplish?" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 text-sm"/>
-            <div className="rounded-xl border border-white/[.06] bg-[#0D0C13] p-3 text-[10px] leading-5 text-[#A9A1B2]"><p className="font-semibold text-[#E7CB8F]">Registered native tools</p><p className="mt-1">pamasmma.projects.get_summary · pamasmma.projects.list_intelligence · pamasmma.contacts.search</p><p className="mt-1">Write (approval required): pamasmma.projects.create_intelligence_record</p><p className="mt-1">For native steps, omit connector_id. For remote MCP steps, provide connector_id and tool_name.</p></div>
+            <div className="rounded-xl border border-white/[.06] bg-[#0D0C13] p-3 text-[10px] leading-5 text-[#A9A1B2]"><p className="font-semibold text-[#E7CB8F]">Registered native tools</p><p className="mt-1">For native steps, omit connector_id. For remote MCP steps, provide connector_id and tool_name.</p><div className="mt-2 space-y-1">{nativeTools.map((tool) => <p key={tool.name}><span className="font-mono text-[#E7CB8F]">{tool.name}</span> <span className="text-[#91899D]">· {tool.action_class} · {tool.description}</span></p>)}</div></div>
             <textarea value={workflowJson} onChange={(e)=>setWorkflowJson(e.target.value)} rows={8} spellCheck={false} aria-label="Workflow steps JSON" className="w-full rounded-xl border border-white/10 bg-[#0D0C13] px-3 py-3 font-mono text-[10px] leading-5 text-[#CFC6D8]"/>
             <label className="flex flex-wrap items-center gap-3 text-[10px] text-[#91899D]">Schedule for (optional) <input type="datetime-local" value={workflowScheduledAt} onChange={(e)=>setWorkflowScheduledAt(e.target.value)} className="rounded-lg border border-white/10 bg-[#0D0C13] px-3 py-2 text-xs text-[#F5F0E8]"/></label>
             <button disabled={workflowBusy} className="rounded-xl bg-[#D8B76A] px-4 py-3 text-xs font-semibold text-[#17130B] disabled:opacity-50">{workflowBusy ? "Queueing…" : "Validate & queue workflow"}</button>
