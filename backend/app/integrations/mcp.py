@@ -1,6 +1,7 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -24,6 +25,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAu
 from pydantic import AnyUrl
 
 from app.config import get_settings
+from app.integrations.mcp_provider_adapters import normalize_custom_mcp_headers
 from app.integrations.store import (
     clear_mcp_oauth_credentials,
     create_mcp_tool_audit,
@@ -126,13 +128,6 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
         status = int(match.group(1)) if match else None
 
-    if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
-        return (
-            "egress_policy_blocked",
-            "The MCP or OAuth destination is not in the production host allowlist. "
-            "Add only the exact, reviewed hostname to MCP_ALLOWED_HOSTS, then retry.",
-            status,
-        )
     if any(isinstance(item, TimeoutError) for item in chain):
         return (
             "oauth_flow_timeout",
@@ -634,6 +629,15 @@ async def _client(
         headers["Authorization"] = (
             f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
         )
+    elif auth_mode == "custom_headers":
+        encrypted_headers = connector.get("custom_headers_enc")
+        if not encrypted_headers:
+            raise ValueError("Custom MCP authentication headers are missing; reconfigure this connector.")
+        try:
+            stored_headers = json.loads(decrypt_secret(encrypted_headers))
+            headers.update(normalize_custom_mcp_headers(stored_headers))
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise ValueError("Stored custom MCP authentication headers are invalid; reconfigure this connector.") from exc
 
     if transport_mode == "sse":
         # Legacy SSE uses a GET event stream plus POST message endpoint. Its
