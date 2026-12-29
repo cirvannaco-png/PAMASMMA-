@@ -121,7 +121,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             status = candidate
             break
     if status is None:
-        match = re.search(r"\\b(400|401|403|404|405|409|422|429|500|502|503|504)\\b", detail)
+        match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
         status = int(match.group(1)) if match else None
 
     if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
@@ -131,7 +131,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "Add only the exact, reviewed hostname to MCP_ALLOWED_HOSTS, then retry.",
             status,
         )
-    if isinstance(exc, TimeoutError):
+    if any(isinstance(item, TimeoutError) for item in chain):
         return (
             "oauth_flow_timeout",
             "The provider did not finish OAuth discovery or authorization before the flow expired. Retry and complete the provider approval promptly.",
