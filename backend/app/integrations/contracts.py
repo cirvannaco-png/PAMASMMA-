@@ -61,17 +61,22 @@ class McpConnectorCreate(BaseModel):
         ):
             raise ValueError("Public MCP mode cannot include credentials.")
         if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.custom_headers
+            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer
         ):
-            raise ValueError("OAuth credentials and custom headers require their matching authentication mode.")
-        if self.auth_mode == "oauth" and (self.bearer_token or self.custom_headers):
-            raise ValueError("Bearer and custom-header credentials cannot be combined with OAuth.")
+            raise ValueError("OAuth credentials require auth_mode='oauth'.")
+        if self.auth_mode == "oauth" and self.bearer_token:
+            raise ValueError("Bearer credentials cannot be combined with OAuth.")
         if self.auth_mode == "custom_headers":
             if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer:
-                raise ValueError("Custom headers cannot be combined with bearer or OAuth credentials.")
+                raise ValueError("Custom-header-only authentication cannot be combined with Bearer or OAuth credentials.")
             self.custom_headers = normalize_custom_mcp_headers(self.custom_headers)
+        elif self.auth_mode in {"bearer", "oauth"} and self.custom_headers:
+            self.custom_headers = normalize_custom_mcp_headers(
+                self.custom_headers,
+                block_authorization=True,
+            )
         elif self.custom_headers:
-            raise ValueError("custom_headers require auth_mode='custom_headers'.")
+            raise ValueError("Public MCP mode cannot include custom authentication headers.")
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
         if (
