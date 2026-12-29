@@ -146,7 +146,7 @@ async def test_gmail_unified_send_persists_and_returns_provider_acceptance(monke
 
 
 @pytest.mark.asyncio
-async def test_unified_send_refuses_to_repeat_an_existing_idempotency_key() -> None:
+async def test_unified_send_returns_prior_success_for_same_idempotency_key() -> None:
     conversation_id = uuid.uuid4()
     session = _FakeSession([
         _FakeResult({
@@ -161,15 +161,15 @@ async def test_unified_send_refuses_to_repeat_an_existing_idempotency_key() -> N
         _FakeResult({"id": uuid.uuid4(), "delivery_status": "sent"}),
     ])
 
-    with pytest.raises(HTTPException) as error:
-        await send_conversation_message(
-            conversation_id,
-            MessageSend(body="Hello", confirm_send=True, idempotency_key="request-1234567890"),
-            {"user_id": "owner-1"},
-            session,  # type: ignore[arg-type]
-        )
+    result = await send_conversation_message(
+        conversation_id,
+        MessageSend(body="Hello", confirm_send=True, idempotency_key="request-1234567890"),
+        {"user_id": "owner-1"},
+        session,  # type: ignore[arg-type]
+    )
 
-    assert error.value.status_code == 409
+    assert result["status"] == "sent"
+    assert result["duplicate"] is True
 
 
 @pytest.mark.asyncio
