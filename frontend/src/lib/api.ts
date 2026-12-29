@@ -623,7 +623,7 @@ export const integrations = {
     apiFetch<{ status: string; stage?: string; connector_id: string; category?: string; error_type?: string; message?: string; callback_url?: string; client_metadata_url?: string | null; registration_methods?: string[] }>(
       `/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/status?flow_id=${encodeURIComponent(flowId)}`,
     ),
-  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
+  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string; remote_revocation?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
   mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; error_type?: string; error_category?: string; error_message?: string; http_status?: number | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
   mcpRemove: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
   mcpAudit: (limit = 50, connectorId?: string) => {
