@@ -84,17 +84,44 @@ def _oauth_registration_guidance() -> str:
     )
 
 
+def _exception_chain(exc: BaseException) -> list[BaseException]:
+    """Return an exception and its nested causes without looping on cycles."""
+    pending: list[BaseException] = [exc]
+    chain: list[BaseException] = []
+    seen: set[int] = set()
+    while pending and len(chain) < 12:
+        current = pending.pop(0)
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        chain.append(current)
+        nested = getattr(current, "exceptions", ())
+        if isinstance(nested, (list, tuple)):
+            pending.extend(item for item in nested if isinstance(item, BaseException))
+        cause = getattr(current, "__cause__", None) or getattr(current, "__context__", None)
+        if isinstance(cause, BaseException):
+            pending.append(cause)
+    return chain
+
+
 def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     """Map provider OAuth failures to safe, actionable client-facing guidance.
 
-    Never return the provider response body: it may contain sensitive metadata.
+    Inspect wrapped SDK/HTTP exceptions as well as the outer exception, but
+    never return provider response bodies or raw exception text to the browser.
     """
-    response = getattr(exc, "response", None)
-    status = getattr(response, "status_code", None)
-    status = status if isinstance(status, int) else None
-    detail = str(exc).lower()
+    chain = _exception_chain(exc)
+    detail = " ".join(str(item).lower() for item in chain)
+    error_types = " ".join(type(item).__name__.lower() for item in chain)
+    status = None
+    for item in chain:
+        response = getattr(item, "response", None)
+        candidate = getattr(response, "status_code", None)
+        if isinstance(candidate, int):
+            status = candidate
+            break
     if status is None:
-        match = re.search(r"\b(400|401|403|404|405|409|422|429|500|502|503|504)\b", detail)
+        match = re.search(r"\\b(400|401|403|404|405|409|422|429|500|502|503|504)\\b", detail)
         status = int(match.group(1)) if match else None
 
     if "mcp_allowed_hosts" in detail or "not in mcp_allowed_hosts" in detail:
@@ -110,7 +137,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "The provider did not finish OAuth discovery or authorization before the flow expired. Retry and complete the provider approval promptly.",
             status,
         )
-    if "registration" in type(exc).__name__.lower() and status == 404:
+    if "registration" in error_types and status == 404:
         return (
             "registration_endpoint_unavailable",
             "This provider did not expose a usable dynamic client-registration endpoint. "
@@ -120,7 +147,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             status,
         )
     if (
-        "registration" in type(exc).__name__.lower()
+        "registration" in error_types
         and (status == 400 or "invalid_client_metadata" in detail)
     ):
         return (
@@ -131,7 +158,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "requires a pre-registered app, configure its issued client ID and secret.",
             status,
         )
-    if "registration" in type(exc).__name__.lower():
+    if "registration" in error_types:
         return (
             "registration_failed",
             "OAuth client registration failed. If the provider requires pre-registration, "
@@ -166,7 +193,7 @@ def _oauth_failure_details(exc: Exception) -> tuple[str, str, int | None]:
             "website or an ordinary REST API. Other transports require a compatible adapter.",
             status,
         )
-    if "token" in type(exc).__name__.lower():
+    if "token" in error_types:
         return (
             "token_exchange_failed",
             "The provider did not complete the OAuth token exchange. Verify the app's "
@@ -637,8 +664,16 @@ async def discover_tools(
                 ]
     except Exception as exc:
         category, _safe_message, http_status = _mcp_failure_details(exc)
+        try:
+            setattr(exc, "_pamasmma_mcp_stage", stage)
+        except Exception:
+            pass
         log.error(
-            "MCP tool discovery failed",
+            "MCP tool discovery failed stage=%s category=%s error_type=%s http_status=%s",
+            stage,
+            category,
+            type(exc).__name__,
+            http_status,
             extra={
                 "connector_id": str(connector["id"]),
                 "endpoint_host": urlparse(str(connector["endpoint"])).hostname,
@@ -883,14 +918,23 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
         )
     except Exception as exc:
         error_type = type(exc).__name__
+        chain_types = [type(item).__name__ for item in _exception_chain(exc)][:8]
         category, safe_message, http_status = _oauth_failure_details(exc)
+        stage = str(getattr(exc, "_pamasmma_mcp_stage", "oauth_client_or_discovery"))
         log.warning(
-            "MCP OAuth flow failed",
+            "MCP OAuth flow failed stage=%s category=%s error_type=%s error_chain=%s http_status=%s",
+            stage,
+            category,
+            error_type,
+            ",".join(chain_types),
+            http_status,
             extra={
                 "connector_id": connector_id,
                 "error_type": error_type,
                 "category": category,
                 "http_status": http_status,
+                "stage": stage,
+                "error_chain": chain_types,
             },
         )
         try:
@@ -901,9 +945,11 @@ async def _run_oauth_flow(user_id: str, connector_id: str, flow_id: str) -> None
             f"{_OAUTH_KEY_PREFIX}result:{flow_id}",
             {
                 "status": "failed",
-                "stage": "failed",
+                "stage": stage,
                 "category": category,
                 "error_type": error_type,
+                "error_chain": chain_types,
+                "http_status": http_status,
                 "message": safe_message,
                 "user_id": user_id,
                 "connector_id": connector_id,
