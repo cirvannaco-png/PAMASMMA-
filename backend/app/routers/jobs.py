@@ -128,6 +128,11 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
                    "input_data": json.dumps(step)})
         approval = None
         if elevated:
+            action_summary = (body.objective + " | " + "; ".join(
+                f"{step['action_class']} {step['connector_id']}:{step['tool_name']}"
+                for step in plan
+                if step["action_class"] in {"external_write", "destructive", "financial"}
+            ))[:1000]
             approval = (await db.execute(text("""
                 INSERT INTO pamasmma_execution_approvals
                   (id,job_id,user_id,action_type,action_summary,expires_at)
@@ -135,7 +140,7 @@ async def create_workflow(body: WorkflowPlanCreate, user: CurrentUser, db: Datab
                         GREATEST(now() + interval '24 hours', COALESCE(:scheduled_at,now()) + interval '24 hours'))
                 RETURNING id,status,expires_at
             """), {"id": uuid.uuid4(), "job_id": job["id"], "user_id": user["user_id"],
-                   "summary": body.objective[:1000],
+                   "summary": action_summary,
                    "scheduled_at": body.scheduled_at.astimezone(UTC) if body.scheduled_at else None})).mappings().one()
             await db.execute(text("""
                 UPDATE pamasmma_background_jobs SET status='waiting_approval',updated_at=now()
