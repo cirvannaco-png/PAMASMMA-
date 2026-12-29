@@ -105,8 +105,10 @@ async def invoke_system(
     persona = await load_persona_profile(user_id)
     persona_context = {
         "preferred_name": persona.get("preferred_name", ""),
+        "identity_archetype": persona.get("identity_archetype", "self_described"),
         "introduction": persona.get("introduction", ""),
         "interests": persona.get("interests", []),
+        "values": persona.get("values", []),
         "goals": persona.get("goals", []),
         "working_style": persona.get("working_style", "collaborative"),
         "communication_style": persona.get("communication_style", "balanced"),
@@ -114,9 +116,9 @@ async def invoke_system(
         "humour": persona.get("humour", "subtle"),
         "boundaries": persona.get("boundaries", []),
     }
-    if any(persona.get(key) for key in ("preferred_name", "introduction", "interests", "goals", "boundaries")) or any(
+    if any(persona.get(key) for key in ("preferred_name", "introduction", "interests", "values", "goals", "boundaries")) or any(
         persona.get(key) != default
-        for key, default in (("working_style", "collaborative"), ("communication_style", "balanced"), ("response_detail", "balanced"), ("humour", "subtle"))
+        for key, default in (("identity_archetype", "self_described"), ("working_style", "collaborative"), ("communication_style", "balanced"), ("response_detail", "balanced"), ("humour", "subtle"))
     ):
         last_user = next(
             (index for index in range(len(messages) - 1, -1, -1) if messages[index]["role"] == "user"),
