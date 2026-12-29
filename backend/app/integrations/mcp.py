@@ -253,6 +253,9 @@ def _mcp_failure_details(exc: Exception) -> tuple[str, str, int | None]:
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
     status = status if isinstance(status, int) else None
+    if status is None:
+        match = re.search(r"\\b(400|401|403|404|405|406|415|429|500|501|502|503|504)\\b", str(exc))
+        status = int(match.group(1)) if match else None
     parts: list[str] = []
     pending = [exc]
     seen: set[int] = set()
