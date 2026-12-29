@@ -141,7 +141,7 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
     if not isinstance(plan, list) or not plan:
         raise ValueError("workflow_plan_missing")
     elevated = any(
-        step.get("action_class") in {"external_write", "destructive", "financial"}
+        step.get("action_class") in {"internal_write", "external_write", "destructive", "financial"}
         for step in plan
     )
     if elevated:
@@ -186,13 +186,19 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
         except Exception as exc:
             raise ValueError("workflow_arguments_unavailable") from exc
         action_class = step.get("action_class", "read")
-        if not connector_id or not tool_name or not isinstance(arguments, dict):
+        if not tool_name or not isinstance(arguments, dict):
             raise ValueError("workflow_step_missing_tool_binding")
-        if action_class == "internal_write":
-            raise PermissionError("native_internal_tool_not_registered")
-        if action_class not in {"read", "external_write", "destructive", "financial"}:
+        if action_class not in {"read", "internal_write", "external_write", "destructive", "financial"}:
             raise PermissionError("workflow_action_class_not_supported")
-        confirmed = action_class in {"external_write", "destructive", "financial"}
+        is_native = str(tool_name).startswith("pamasmma.")
+        if is_native:
+            from app.background.internal_tools import call_internal_tool, get_internal_tool
+            spec = get_internal_tool(str(tool_name))
+            if connector_id or spec is None or spec.action_class != action_class:
+                raise PermissionError("native_tool_not_registered_or_permission_mismatch")
+        elif not connector_id or action_class == "internal_write":
+            raise ValueError("workflow_step_missing_remote_tool_binding")
+        confirmed = action_class in {"internal_write", "external_write", "destructive", "financial"}
 
         await db.execute(text("""
             UPDATE pamasmma_agent_runs
@@ -204,19 +210,31 @@ async def execute_workflow(db: AsyncSession, job: dict[str, Any]) -> dict[str, A
 
         # The broker validates the current remote schema, connector ownership,
         # OAuth state, tool annotations, spend gates and confirmation requirement.
-        result = await call_tool(
-            str(job["user_id"]), str(connector_id), str(tool_name),
-            arguments, confirmed=confirmed,
-        )
-        if result.get("is_error"):
-            raise RuntimeError("mcp_tool_returned_error")
-        output = {
-            "source": "mcp_external",
-            "trusted": False,
-            "audit_id": result.get("audit_id"),
-            "content": result.get("content", []),
-            "structured_content": result.get("structured_content"),
-        }
+        if is_native:
+            native_result = await call_internal_tool(
+                db, user_id=str(job["user_id"]),
+                tool_name=str(tool_name), arguments=arguments,
+            )
+            output = {
+                "source": "pamasmma_internal",
+                "trusted": True,
+                "tool_name": tool_name,
+                "result": native_result,
+            }
+        else:
+            result = await call_tool(
+                str(job["user_id"]), str(connector_id), str(tool_name),
+                arguments, confirmed=confirmed,
+            )
+            if result.get("is_error"):
+                raise RuntimeError("mcp_tool_returned_error")
+            output = {
+                "source": "mcp_external",
+                "trusted": False,
+                "audit_id": result.get("audit_id"),
+                "content": result.get("content", []),
+                "structured_content": result.get("structured_content"),
+            }
         await db.execute(text("""
             UPDATE pamasmma_agent_runs
             SET status='completed',output_data=CAST(:output AS jsonb),completed_at=now()
