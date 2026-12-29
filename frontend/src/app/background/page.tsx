@@ -120,7 +120,7 @@ export default function BackgroundWorkPage() {
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => void refresh()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C8C0D0]">Refresh</button>
-            <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C8C0D0]">← JARVIS</Link>
+            <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C8C0D0]">← PAMASMMA</Link>
           </div>
         </header>
 
