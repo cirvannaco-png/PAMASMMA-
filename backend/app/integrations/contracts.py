@@ -120,6 +120,15 @@ class McpConnectorCreate(BaseModel):
         return self
 
 
+class McpResourceRead(BaseModel):
+    uri: str = Field(min_length=1, max_length=2000)
+
+
+class McpPromptGet(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    arguments: dict[str, str] = Field(default_factory=dict)
+
+
 class McpToolCall(BaseModel):
     tool_name:str=Field(min_length=1,max_length=255)
     arguments:dict=Field(default_factory=dict)
