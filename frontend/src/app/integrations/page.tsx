@@ -34,6 +34,7 @@ export default function IntegrationsPage() {
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
+  const [oauthScopes, setOauthScopes] = useState("");
   const [oauthTokenMethod, setOauthTokenMethod] = useState<"none" | "client_secret_post" | "client_secret_basic">("client_secret_post");
   const [oauthConfig, setOauthConfig] = useState<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[] } | null>(null);
 
@@ -138,6 +139,7 @@ export default function IntegrationsPage() {
     setAuthMode("oauth");
     setOauthIssuer("https://mcp.hubspot.com");
     setOauthTokenMethod("client_secret_post");
+    setOauthScopes("");
     toast("HubSpot requires a pre-registered MCP connector. Enter its issued client ID and secret.");
   };
 
@@ -147,6 +149,7 @@ export default function IntegrationsPage() {
     setAuthMode("oauth");
     setOauthIssuer("https://auth.buffer.com");
     setOauthTokenMethod("client_secret_post");
+    setOauthScopes("posts:read posts:write ideas:read ideas:write account:read assets:read assets:write offline_access");
     setOauthClientId("");
     setOauthClientSecret("");
     toast("Buffer OAuth requires a registered Buffer App Client. Register PAMASMMA's exact callback URL, then enter the issued client ID and secret.");
@@ -159,6 +162,7 @@ export default function IntegrationsPage() {
     setOauthClientId("");
     setOauthClientSecret("");
     setOauthIssuer("");
+    setOauthScopes("");
     setToken("");
     toast("Buffer API-token mode is a founder-only fallback. Create a key in Buffer Settings → API and enter it in the encrypted bearer-token field.");
   };
@@ -182,9 +186,10 @@ export default function IntegrationsPage() {
         oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined,
         oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined,
         oauth_token_endpoint_auth_method: oauthTokenMethod,
+        oauth_scopes: authMode === "oauth" ? oauthScopes.trim() || undefined : undefined,
         enabled: true,
       });
-      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
+      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthScopes(""); setOauthTokenMethod("client_secret_post");
       await load();
       toast.success("MCP connector registered.");
     } catch (error) {
@@ -365,6 +370,10 @@ export default function IntegrationsPage() {
                 <input value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="OAuth client ID (use provider-issued ID if dynamic registration is unavailable)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
                 <input type="password" value={oauthClientSecret} onChange={(e) => setOauthClientSecret(e.target.value)} placeholder="OAuth client secret (if provider issues one)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="new-password" />
                 <input value={oauthIssuer} onChange={(e) => setOauthIssuer(e.target.value)} placeholder="Exact OAuth authorization-server issuer (static clients only)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="url" />
+                <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
+                  Requested OAuth scopes (space-separated)
+                  <input value={oauthScopes} onChange={(e) => setOauthScopes(e.target.value)} placeholder="posts:read posts:write offline_access" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
+                </label>
                 <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
                   OAuth token endpoint authentication
                   <select value={oauthTokenMethod} onChange={(e) => setOauthTokenMethod(e.target.value as "none" | "client_secret_post" | "client_secret_basic")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
