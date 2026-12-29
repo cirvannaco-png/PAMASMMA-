@@ -1,5 +1,6 @@
 """Disconnecting an MCP connector cancels any pending authorization flow."""
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -28,6 +29,7 @@ async def test_disconnect_cancels_inflight_oauth_flow(monkeypatch):
         cleared.append((owner, connector))
 
     monkeypatch.setattr(mcp_module, "clear_mcp_oauth_credentials", clear_credentials)
+    monkeypatch.setattr(mcp_module, "get_mcp_connector", AsyncMock(return_value=None))
 
     await mcp_module.disconnect_oauth(user_id, connector_id)
     await asyncio.sleep(0)
