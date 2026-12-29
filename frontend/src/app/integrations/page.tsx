@@ -684,7 +684,7 @@ export default function IntegrationsPage() {
                   {connectorAuthMode === "oauth" && authStatus === "connected" && (
                     <button
                       type="button"
-                      onClick={() => void integrations.mcpOAuthDisconnect(connectorId).then(() => load()).then(() => toast.success("Saved MCP authorization cleared.")).catch((error) => toast.error(error instanceof Error ? error.message : "Could not clear authorization."))}
+                      onClick={() => void integrations.mcpOAuthDisconnect(connectorId).then((result) => load().then(() => toast.success(`Local authorization cleared · remote provider revocation: ${result.remote_revocation ?? "unknown"}.`))).catch((error) => toast.error(error instanceof Error ? error.message : "Could not clear authorization."))}
                       style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #543939", background: "#211010", color: "#F0B4B4", cursor: "pointer", fontSize: 11 }}
                     >
                       Clear saved authorization
