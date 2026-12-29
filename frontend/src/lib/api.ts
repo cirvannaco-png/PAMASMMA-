@@ -631,7 +631,7 @@ export const integrations = {
     if (connectorId) params.set("connector_id", connectorId);
     return apiFetch<{ entries: Array<Record<string, unknown>>; count: number }>(`/integrations/mcp/audit?${params.toString()}`);
   },
-  mcpTools: (connectorId: string) => apiFetch<{ tools: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/tools`),
+  mcpTools: (connectorId: string) => apiFetch<{ tools: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/tools`),\n  mcpResources: (connectorId: string) => apiFetch<{ resources: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources`),\n  mcpReadResource: (connectorId: string, uri: string) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources/read`, { method: "POST", body: JSON.stringify({ uri }) }),\n  mcpPrompts: (connectorId: string) => apiFetch<{ prompts: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts`),\n  mcpGetPrompt: (connectorId: string, name: string, arguments_: Record<string, string>) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts/get`, { method: "POST", body: JSON.stringify({ name, arguments: arguments_ }) }),
 };
 
 
