@@ -2,8 +2,12 @@
 
 PAMASMMA does not force every remote MCP provider through one authentication method. Choose the method the provider actually supports.
 
-| Provider | PAMASMMA connection method | Notes |
+| Provider / server type | PAMASMMA connection method | Notes |
 |---|---|---|
+| Any standards-compatible remote MCP | Streamable HTTP, with guarded legacy HTTP+SSE fallback | Unknown providers are not rejected for being absent from PAMASMMA's curated catalog. Add a public HTTPS endpoint; the gateway performs DNS/IP validation and pins outbound requests. |
+| OAuth-protected MCP | Pre-registered client, Client ID Metadata Document (CIMD), and DCR compatibility fallback | The provider decides which method it supports. PAMASMMA validates issuer, callback, state, PKCE and resource-bound tokens; provider application approval cannot be bypassed. |
+| API-key/custom-header MCP | Encrypted custom HTTP headers | Use a JSON header map such as `{"X-API-Key":"provider-key"}` or the provider's documented authorization header. PAMASMMA blocks transport-managed headers and header injection. |
+| Public MCP | No authentication | Only use for endpoints explicitly intended to be public. |
 | GitHub remote MCP | Fine-grained PAT as Bearer token | GitHub remote OAuth for custom hosts requires a host-registered GitHub App or OAuth App. Use a least-privilege PAT instead of assuming DCR. |
 | Apify | Public discovery (no auth), OAuth via DCR, or API token | Use `https://mcp.apify.com?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs` for free discovery-only tools. Actor execution and storage require OAuth or a Bearer API token and can consume Apify usage. |
 | Buffer | Pre-registered OAuth App Client (preferred for PAMASMMA until DCR is verified); API-token fallback | Official endpoint: `https://mcp.buffer.com/mcp`; authorization-server issuer: `https://auth.buffer.com`. Create an App Client in Buffer Settings → API → App Clients, register PAMASMMA's exact callback shown in Integrations, then enter the issued client ID and secret in PAMASMMA using `client_secret_post`. Buffer documents DCR for generic MCP clients, but PAMASMMA's observed registration attempt returned `400 invalid_client_metadata`; do not retry blind DCR until a conformance test passes. Buffer API keys are account-wide; use only for a trusted founder-owned connection and retain approval for every write. |

@@ -4,6 +4,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
+from app.integrations.mcp_provider_adapters import (
+    normalize_custom_mcp_headers,
+    validate_mcp_provider_auth,
+)
+
 
 class IntegrationProvider(StrEnum):
     GOOGLE="google"
@@ -34,8 +39,9 @@ class DriveUpload(BaseModel):
 class McpConnectorCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     endpoint: HttpUrl
-    auth_mode: Literal["none", "bearer", "oauth"] = "bearer"
+    auth_mode: Literal["none", "bearer", "oauth", "custom_headers"] = "bearer"
     bearer_token: str | None = Field(default=None, max_length=10000)
+    custom_headers: dict[str, str] | None = None
     oauth_client_id: str | None = Field(default=None, min_length=1, max_length=2000)
     oauth_client_secret: str | None = Field(default=None, max_length=10000)
     oauth_issuer: str | None = Field(default=None, min_length=1, max_length=2000)
@@ -51,14 +57,26 @@ class McpConnectorCreate(BaseModel):
             or self.oauth_client_id
             or self.oauth_client_secret
             or self.oauth_issuer
+            or self.custom_headers
         ):
             raise ValueError("Public MCP mode cannot include credentials.")
         if self.auth_mode == "bearer" and (
             self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer
         ):
-            raise ValueError("OAuth client credentials require auth_mode='oauth'.")
+            raise ValueError("OAuth credentials require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
-            raise ValueError("Bearer token and OAuth authentication cannot be combined.")
+            raise ValueError("Bearer credentials cannot be combined with OAuth.")
+        if self.auth_mode == "custom_headers":
+            if self.bearer_token or self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer:
+                raise ValueError("Custom-header-only authentication cannot be combined with Bearer or OAuth credentials.")
+            self.custom_headers = normalize_custom_mcp_headers(self.custom_headers)
+        elif self.auth_mode in {"bearer", "oauth"} and self.custom_headers:
+            self.custom_headers = normalize_custom_mcp_headers(
+                self.custom_headers,
+                block_authorization=True,
+            )
+        elif self.custom_headers:
+            raise ValueError("Public MCP mode cannot include custom authentication headers.")
         if self.oauth_client_secret and not self.oauth_client_id:
             raise ValueError("An OAuth client secret requires an OAuth client ID.")
         if (
@@ -73,21 +91,14 @@ class McpConnectorCreate(BaseModel):
             raise ValueError(
                 "Pre-registered OAuth clients require the exact authorization-server issuer."
             )
-        if self.endpoint.host == "mcp.hubspot.com":
-            if self.auth_mode != "oauth":
-                raise ValueError("HubSpot remote MCP requires OAuth authentication.")
-            if not self.oauth_client_id or not self.oauth_client_secret:
-                raise ValueError(
-                    "HubSpot requires a pre-registered MCP connector client ID and secret."
-                )
-            if self.oauth_issuer != "https://mcp.hubspot.com":
-                raise ValueError(
-                    "HubSpot's OAuth issuer must be exactly https://mcp.hubspot.com."
-                )
-            if self.oauth_token_endpoint_auth_method != "client_secret_post":
-                raise ValueError(
-                    "HubSpot requires client_secret_post token endpoint authentication."
-                )
+        validate_mcp_provider_auth(
+            endpoint=str(self.endpoint),
+            auth_mode=self.auth_mode,
+            oauth_client_id=self.oauth_client_id,
+            oauth_client_secret=self.oauth_client_secret,
+            oauth_issuer=self.oauth_issuer,
+            oauth_token_endpoint_auth_method=self.oauth_token_endpoint_auth_method,
+        )
         return self
 
 
