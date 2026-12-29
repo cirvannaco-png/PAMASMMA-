@@ -34,6 +34,9 @@ class WorkflowStep(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     depends_on: list[str] = Field(default_factory=list)
     action_class: Literal["read", "internal_write", "external_write", "destructive", "financial"] = "read"
+    connector_id: str | None = Field(default=None, max_length=80)
+    tool_name: str | None = Field(default=None, max_length=255)
+    arguments: dict = Field(default_factory=dict)
 
 
 class ApprovalDecision(BaseModel):
@@ -51,6 +54,8 @@ def validate_workflow(steps: list[WorkflowStep]) -> tuple[list[dict], bool]:
     if len(by_key) != len(steps):
         raise ValueError("Workflow step keys must be unique.")
     for step in steps:
+        if not step.connector_id or not step.tool_name:
+            raise ValueError("Every workflow step must bind to an enabled MCP connector and tool.")
         if len(set(step.depends_on)) != len(step.depends_on):
             raise ValueError("Workflow dependencies must not contain duplicates.")
         if any(dep not in by_key or dep == step.key for dep in step.depends_on):
