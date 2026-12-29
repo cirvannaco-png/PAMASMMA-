@@ -8,7 +8,7 @@ export default function OfflinePage() {
         <div className="mt-8 text-3xl font-semibold text-[#ECECF8]">You’re offline.</div>
         <p className="mt-4 text-sm leading-7 text-[#8585A8]">
           Your connection is unavailable. Reconnect to continue securely. For your protection,
-          PAMASMMA does not cache private conversations, authentication pages, or API responses.
+          PAMASMMA does not cache private conversations, authentication pages, or API responses. Project changes you explicitly queue are encrypted in this browser and can be synchronised when you return online.
         </p>
         <Link href="/" className="mt-7 inline-flex rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-5 py-3 text-sm font-semibold text-white">
           Try again
