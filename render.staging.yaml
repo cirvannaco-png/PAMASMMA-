@@ -23,6 +23,10 @@ services:
         value: kelson-mwangi-cirvanna
       - key: FOUNDER_USERNAME
         value: kelson@cirvanna.co
+      - key: MCP_OAUTH_REDIRECT_URI
+        value: https://pamasmma-api-staging-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback
+      - key: MCP_OAUTH_CLIENT_METADATA_URL
+        value: https://pamasmma-api-staging-free.onrender.com/api/v1/integrations/mcp/oauth/client-metadata.json
 
   - type: web
     name: pamasmma-web-staging
