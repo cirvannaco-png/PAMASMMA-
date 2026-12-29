@@ -257,7 +257,7 @@ def _mcp_failure_details(exc: Exception) -> tuple[str, str, int | None]:
         match = re.search(r"\\b(400|401|403|404|405|406|415|429|500|501|502|503|504)\\b", str(exc))
         status = int(match.group(1)) if match else None
     parts: list[str] = []
-    pending = [exc]
+    pending: list[BaseException] = [exc]
     seen: set[int] = set()
     while pending:
         current = pending.pop()
