@@ -872,6 +872,7 @@ export interface PrimeBackgroundJob {
 }
 
 export const backgroundJobs = {
+  nativeTools: () => apiFetch<{ tools: Array<{ name: string; action_class: string; description: string }> }>("/jobs/native-tools"),
   enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string; scheduled_at?: string }) =>
     apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
   list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
