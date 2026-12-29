@@ -27,8 +27,8 @@ class CloudflareAiProvider:
                 "Configure the authenticated Cloudflare inference worker or the direct Workers AI account/token pair."
             )
         self.model = settings.cloudflare_ai_model.strip()
-        if not self.account_id or not self.model:
-            raise RuntimeError("Cloudflare Workers AI account ID and model must be non-empty.")
+        if not self.model or (not (self.worker_url and self.worker_token) and not self.account_id):
+            raise RuntimeError("Cloudflare Workers AI model and an inference route must be configured.")
         self.timeout = settings.cloudflare_ai_timeout_seconds
         self._client = client
 
