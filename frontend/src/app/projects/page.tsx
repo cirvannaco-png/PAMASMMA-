@@ -29,7 +29,7 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
-  const [snapshotLoading, setSnapshotLoading] = useState(false);\n  const [records, setRecords] = useState<PrimeProjectRecord[]>([]);\n  const [recordKind, setRecordKind] = useState<PrimeProjectRecord["kind"]>("goal");\n  const [recordTitle, setRecordTitle] = useState("");\n  const [recordDescription, setRecordDescription] = useState("");\n  const [recordAmount, setRecordAmount] = useState("");\n  const [recordCurrency, setRecordCurrency] = useState("KES");\n  const [offlineCount, setOfflineCount] = useState(0);\n  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);\n  const [records, setRecords] = useState<PrimeProjectRecord[]>([]);\n  const [recordKind, setRecordKind] = useState<PrimeProjectRecord["kind"]>("goal");\n  const [recordTitle, setRecordTitle] = useState("");\n  const [recordDescription, setRecordDescription] = useState("");\n  const [recordAmount, setRecordAmount] = useState("");\n  const [recordCurrency, setRecordCurrency] = useState("KES");\n  const [offlineCount, setOfflineCount] = useState(0);\n  const [syncingOffline, setSyncingOffline] = useState(false);\n  const [isOnline, setIsOnline] = useState(true);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -301,7 +301,7 @@ export default function ProjectsPage() {
               <section className="mb-6 rounded-xl border border-white/[.07] bg-[#0D0C13] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><h3 className="text-sm font-semibold">Project intelligence</h3><p className="mt-1 text-[10px] text-[#91899D]">Goals, milestones, budgets, dependencies, decisions and risks.</p></div>
-                  <button type="button" onClick={() => void syncOfflineQueue()} disabled={!offlineCount || syncingOffline || !navigator.onLine} className="rounded-lg border border-[#BCA8FF]/30 px-3 py-2 text-[10px] text-[#C4B5FD] disabled:opacity-40">{syncingOffline ? "Syncing…" : `Sync encrypted queue (${offlineCount})`}</button>
+                  <button type="button" onClick={() => void syncOfflineQueue()} disabled={!offlineCount || syncingOffline || !isOnline} className="rounded-lg border border-[#BCA8FF]/30 px-3 py-2 text-[10px] text-[#C4B5FD] disabled:opacity-40">{syncingOffline ? "Syncing…" : `Sync encrypted queue (${offlineCount})`}</button>
                 </div>
                 <form onSubmit={saveProjectRecord} className="mt-4 grid gap-2 sm:grid-cols-2">
                   <select value={recordKind} onChange={(e)=>setRecordKind(e.target.value as PrimeProjectRecord["kind"])} aria-label="Record type" className="rounded-lg border border-white/10 bg-[#15131D] px-3 py-2 text-xs">
