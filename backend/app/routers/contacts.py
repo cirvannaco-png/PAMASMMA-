@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.security.crypto import decrypt_secret
-from app.social.contracts import Platform, PublishCommand
+from app.social.contracts import Platform, PublishCommand, SocialProviderError
 from app.social.providers.adapters import get_provider
 
 contacts_router = APIRouter(prefix="/contacts", tags=["Contacts"])
@@ -407,7 +407,14 @@ async def send_conversation_message(
             provider_message_id = provider_message_id or None
     except Exception as exc:
         status_code = getattr(exc, "status_code", None)
-        definite_rejection = isinstance(status_code, int) and 400 <= status_code < 500 and status_code not in {408, 425, 429}
+        definite_rejection = (
+            isinstance(status_code, int)
+            and 400 <= status_code < 500
+            and status_code not in {408, 425, 429}
+        ) or (
+            isinstance(exc, SocialProviderError)
+            and exc.code in {"api_version_not_configured", "recipient_required", "oauth_not_applicable"}
+        )
         if definite_rejection:
             await session.execute(text("""
                 UPDATE pamasmma_messages
