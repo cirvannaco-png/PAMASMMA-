@@ -145,7 +145,7 @@ def normalize_oauth_scopes(scopes: str | None) -> str | None:
         or len(tokens) > 64
         or len(tokens) != len(set(tokens))
         or any(
-            not re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,128}", token)
+            not re.fullmatch(r"[\x21\x23-\x5B\x5D-\x7E]{1,128}", token)
             for token in tokens
         )
     ):
