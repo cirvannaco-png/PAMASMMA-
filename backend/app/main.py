@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.router import router as auth_router
 from app.background.worker import run as run_background_worker
+from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
 from app.database import close_db, init_db, pg_event_bus
 from app.events.handlers import (
@@ -183,6 +184,7 @@ def create_app() -> FastAPI:
     app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(jarvis_router, prefix="/api/v1")
     app.include_router(web_intelligence_router, prefix="/api/v1")
+    app.include_router(browser_automation_router, prefix="/api/v1")
     app.include_router(projects_router, prefix="/api/v1")
     app.include_router(jobs_router, prefix="/api/v1")
     app.include_router(contacts_router, prefix="/api/v1")
