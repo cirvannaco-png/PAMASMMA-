@@ -243,9 +243,14 @@ async def save_mcp_connector(
     if auth_mode == "custom_headers":
         custom_headers = normalize_custom_mcp_headers(custom_headers)
         if bearer_token:
-            raise ValueError("Custom headers cannot be combined with a bearer token.")
+            raise ValueError("Custom-header-only authentication cannot be combined with a bearer token.")
+    elif auth_mode in {"bearer", "oauth"} and custom_headers:
+        custom_headers = normalize_custom_mcp_headers(
+            custom_headers,
+            block_authorization=True,
+        )
     elif custom_headers:
-        raise ValueError("Custom headers require auth_mode='custom_headers'.")
+        raise ValueError("Public MCP connectors cannot include custom authentication headers.")
     if auth_mode == "none" and bearer_token:
         raise ValueError("Public MCP connectors cannot include a bearer token.")
     if auth_mode == "oauth" and bearer_token:
