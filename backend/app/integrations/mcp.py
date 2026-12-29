@@ -659,16 +659,38 @@ async def _client(
     return http_client, transport
 
 
-def _is_transport_compatibility_error(exc: BaseException) -> bool:
-    """Only fall back to legacy SSE for clear HTTP transport-negotiation failures."""
+def _is_transport_compatibility_error(
+    exc: BaseException,
+    endpoint: str,
+) -> bool:
+    """Fall back only when the MCP endpoint itself rejects HTTP transport negotiation."""
+    chain = _exception_chain(exc)
+    if any(
+        any(marker in type(item).__name__.lower() for marker in ("oauth", "registration", "token"))
+        for item in chain
+    ):
+        return False
+
+    endpoint_url = urlparse(endpoint)
     unsupported_statuses = {404, 405, 406, 415, 501}
-    for item in _exception_chain(exc):
+    for item in chain:
         response = getattr(item, "response", None)
         status = getattr(response, "status_code", None)
-        if status in unsupported_statuses:
-            return True
+        request = getattr(response, "request", None)
+        request_url = getattr(request, "url", None) or getattr(response, "url", None)
+        if status in unsupported_statuses and request_url:
+            failed_url = urlparse(str(request_url))
+            same_endpoint = (
+                failed_url.scheme == endpoint_url.scheme
+                and failed_url.netloc == endpoint_url.netloc
+                and failed_url.path.rstrip("/") == endpoint_url.path.rstrip("/")
+            )
+            if same_endpoint:
+                return True
+            continue
+
         detail = str(item).lower()
-        if any(
+        if not request_url and any(
             marker in detail
             for marker in (
                 "method not allowed",
@@ -708,7 +730,7 @@ async def _connected_mcp_client(
             await stack.aclose()
             if (
                 transport_mode == "streamable_http"
-                and _is_transport_compatibility_error(exc)
+                and _is_transport_compatibility_error(exc, str(connector["endpoint"]))
             ):
                 log.info(
                     "MCP Streamable HTTP rejected; retrying legacy SSE",
