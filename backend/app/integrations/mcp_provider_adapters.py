@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-
 _HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 _BLOCKED_CUSTOM_HEADERS = {
     "accept",
