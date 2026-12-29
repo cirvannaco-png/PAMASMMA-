@@ -250,8 +250,8 @@ def test_oauth_failure_details_classifies_provider_protocol_errors(
 def test_oauth_failure_details_classifies_host_allowlist_blocks_safely():
     error = ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
     category, safe_message, status = mcp_module._oauth_failure_details(error)
-    assert category == "egress_policy_blocked"
-    assert "exact, reviewed hostname" in safe_message
+    assert category == "legacy_egress_policy_error"
+    assert "older MCP host-allowlist path" in safe_message
     assert status is None
 
 
