@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.auth.router import router as auth_router
+from app.background.worker import run as run_background_worker
 from app.config import get_settings
 from app.database import close_db, init_db, pg_event_bus
 from app.events.handlers import (
@@ -34,6 +35,7 @@ from app.routers.events import router as events_router
 from app.routers.health import router as health_router
 from app.routers.jobs import router as jobs_router
 from app.routers.projects import router as projects_router
+from app.routers.prime import router as prime_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
 from app.web_intelligence.router import router as web_intelligence_router
@@ -97,11 +99,25 @@ async def lifespan(app: FastAPI):
     for channel in ("cognitive_invocation", "cognitive_outcome", "override_queue", "scheduler_event"):
         pg_event_bus.subscribe(channel, broadcast)
     event_bus_task = asyncio.create_task(_connect_event_bus_with_retry())
-
-    log.info("Recurring jobs are owned by the dedicated worker process")
+    worker_stop = asyncio.Event()
+    worker_task = (
+        asyncio.create_task(run_background_worker(worker_stop))
+        if settings.is_persistent else None
+    )
+    if worker_task is not None:
+        log.info("Durable background worker started inside the API service")
+    else:
+        log.warning("Background worker disabled: persistent PostgreSQL is required")
 
     yield
 
+    worker_stop.set()
+    if worker_task is not None:
+        try:
+            await asyncio.wait_for(worker_task, timeout=10)
+        except TimeoutError:
+            worker_task.cancel()
+            await asyncio.gather(worker_task, return_exceptions=True)
     event_bus_task.cancel()
     await asyncio.gather(event_bus_task, return_exceptions=True)
     await pg_event_bus.disconnect()
@@ -172,6 +188,7 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router, prefix="/api/v1")
     app.include_router(contacts_router, prefix="/api/v1")
     app.include_router(communications_router, prefix="/api/v1")
+    app.include_router(prime_router, prefix="/api/v1")
     return app
 
 
