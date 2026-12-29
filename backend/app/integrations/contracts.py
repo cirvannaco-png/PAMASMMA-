@@ -1,6 +1,6 @@
 """Contracts for Google Workspace and MCP integrations."""
-from enum import StrEnum
 import re
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
@@ -57,7 +57,10 @@ class McpConnectorCreate(BaseModel):
         ):
             raise ValueError("Public MCP mode cannot include credentials or OAuth scopes.")
         if self.auth_mode == "bearer" and (
-            self.oauth_client_id or self.oauth_client_secret or self.oauth_issuer or self.oauth_scopes
+            self.oauth_client_id
+            or self.oauth_client_secret
+            or self.oauth_issuer
+            or self.oauth_scopes
         ):
             raise ValueError("OAuth client credentials and scopes require auth_mode='oauth'.")
         if self.auth_mode == "oauth" and self.bearer_token:
@@ -69,7 +72,7 @@ class McpConnectorCreate(BaseModel):
                 or len(scope_tokens) > 64
                 or len(scope_tokens) != len(set(scope_tokens))
                 or any(
-                    not re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,128}", token)
+                    not re.fullmatch(r"[\x21\x23-\x5B\x5D-\x7E]{1,128}", token)
                     for token in scope_tokens
                 )
             ):
