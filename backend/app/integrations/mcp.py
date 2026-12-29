@@ -470,6 +470,7 @@ def _oauth_client(
         server_url=connector["endpoint"],
         client_metadata=OAuthClientMetadata(
             client_name="PAMASMMA",
+            scope=connector.get("oauth_scopes") or None,
             redirect_uris=[AnyUrl(redirect_uri)],
             # Render uses a remote browser redirect; local development uses a
             # loopback redirect and must retain native-client semantics.
