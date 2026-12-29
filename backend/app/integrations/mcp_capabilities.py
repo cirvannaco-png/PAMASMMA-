@@ -92,4 +92,4 @@ async def get_prompt(
                 + ", ".join(sorted(missing))
             )
         result = await client.get_prompt(name, arguments=supplied)
-        return _serialize(result)
+        return cast(dict[str, Any], _serialize(result))
