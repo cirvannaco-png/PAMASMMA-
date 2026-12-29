@@ -29,7 +29,16 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [snapshotJob, setSnapshotJob] = useState<PrimeBackgroundJob | null>(null);
-  const [snapshotLoading, setSnapshotLoading] = useState(false);\n  const [records, setRecords] = useState<PrimeProjectRecord[]>([]);\n  const [recordKind, setRecordKind] = useState<PrimeProjectRecord["kind"]>("goal");\n  const [recordTitle, setRecordTitle] = useState("");\n  const [recordDescription, setRecordDescription] = useState("");\n  const [recordAmount, setRecordAmount] = useState("");\n  const [recordCurrency, setRecordCurrency] = useState("KES");\n  const [offlineCount, setOfflineCount] = useState(0);\n  const [syncingOffline, setSyncingOffline] = useState(false);\n  const [isOnline, setIsOnline] = useState(true);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [records, setRecords] = useState<PrimeProjectRecord[]>([]);
+  const [recordKind, setRecordKind] = useState<PrimeProjectRecord["kind"]>("goal");
+  const [recordTitle, setRecordTitle] = useState("");
+  const [recordDescription, setRecordDescription] = useState("");
+  const [recordAmount, setRecordAmount] = useState("");
+  const [recordCurrency, setRecordCurrency] = useState("KES");
+  const [offlineCount, setOfflineCount] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
