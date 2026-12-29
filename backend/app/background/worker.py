@@ -18,8 +18,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import text
 
 from app.background.service import claim_next_job, complete_job, execute_job, fail_job
-from app.database import AsyncSessionLocal
 from app.config import get_settings
+from app.database import AsyncSessionLocal
 
 log = logging.getLogger("pamasmma.worker")
 settings = get_settings()
