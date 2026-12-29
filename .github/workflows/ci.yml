@@ -1,4 +1,5 @@
 name: PAMASMMA CI
+# Prime 2.4 execution and offline foundation verification.
 
 on:
   push:
