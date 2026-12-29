@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.auth.router import router as auth_router
+from app.background.worker import run as run_background_worker
 from app.config import get_settings
 from app.database import close_db, init_db, pg_event_bus
 from app.events.handlers import (
@@ -96,11 +97,21 @@ async def lifespan(app: FastAPI):
     for channel in ("cognitive_invocation", "cognitive_outcome", "override_queue", "scheduler_event"):
         pg_event_bus.subscribe(channel, broadcast)
     event_bus_task = asyncio.create_task(_connect_event_bus_with_retry())
-
-    log.info("Recurring jobs are owned by the dedicated worker process")
+    worker_stop = asyncio.Event()
+    worker_task = (
+        asyncio.create_task(run_background_worker(worker_stop))
+        if settings.is_persistent else None
+    )
+    if worker_task is not None:
+        log.info("Durable background worker started inside the API service")
+    else:
+        log.warning("Background worker disabled: persistent PostgreSQL is required")
 
     yield
 
+    worker_stop.set()
+    if worker_task is not None:
+        await asyncio.gather(worker_task, return_exceptions=True)
     event_bus_task.cancel()
     await asyncio.gather(event_bus_task, return_exceptions=True)
     await pg_event_bus.disconnect()
