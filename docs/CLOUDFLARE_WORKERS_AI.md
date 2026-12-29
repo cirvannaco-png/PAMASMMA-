@@ -8,7 +8,7 @@ Set these server-side environment variables on the PAMASMMA API service:
 
 - `CLOUDFLARE_AI_FALLBACK_ENABLED=true`
 - `CLOUDFLARE_AI_ACCOUNT_ID=<Cloudflare account ID>`
-- `CLOUDFLARE_AI_API_TOKEN=<token with Workers AI:Run permission>`
+- `CLOUDFLARE_AI_API_TOKEN=<token with AI Gateway Run permission>`
 - `CLOUDFLARE_AI_GATEWAY_ID=pamasmma` (optional; defaults to `pamasmma`)
 - `CLOUDFLARE_AI_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast` (optional)
 - `CLOUDFLARE_AI_TIMEOUT_SECONDS=60` (optional)
