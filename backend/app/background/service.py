@@ -16,6 +16,7 @@ async def enqueue_job(
     db: AsyncSession, *, user_id: str, kind: str, objective: str,
     payload: dict[str, Any] | None = None, priority: int = 50,
     idempotency_key: str | None = None, max_attempts: int = 3,
+    run_after: datetime | None = None,
 ) -> dict[str, Any]:
     if kind not in ALLOWED_JOB_KINDS:
         raise ValueError("Unsupported background job kind.")
@@ -24,13 +25,14 @@ async def enqueue_job(
     job_id = uuid.uuid4()
     result = await db.execute(text("""
         INSERT INTO pamasmma_background_jobs
-          (id,user_id,kind,objective,priority,payload,idempotency_key,max_attempts)
-        VALUES (:id,:user_id,:kind,:objective,:priority,CAST(:payload AS jsonb),:idem,:max_attempts)
+          (id,user_id,kind,objective,priority,payload,idempotency_key,max_attempts,run_after)
+        VALUES (:id,:user_id,:kind,:objective,:priority,CAST(:payload AS jsonb),:idem,:max_attempts,
+                COALESCE(:run_after,now()))
         ON CONFLICT (user_id,idempotency_key) DO NOTHING
         RETURNING id,kind,objective,status,priority,payload,attempts,max_attempts,run_after,created_at
     """), {"id": job_id, "user_id": user_id, "kind": kind, "objective": objective.strip(),
            "priority": priority, "payload": json.dumps(payload or {}), "idem": idempotency_key,
-           "max_attempts": max_attempts})
+           "max_attempts": max_attempts, "run_after": run_after})
     row = result.mappings().first()
     if row is None and idempotency_key:
         row = (await db.execute(text("""
