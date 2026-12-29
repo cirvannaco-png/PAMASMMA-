@@ -3,6 +3,7 @@
 These tests make real network requests and are enabled only by the dedicated
 GitHub Actions step. They intentionally use read-only/public discovery tools.
 """
+
 import pytest
 
 
