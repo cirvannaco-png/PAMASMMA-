@@ -120,7 +120,7 @@ export default function BackgroundWorkPage() {
 
         <section className="mb-6 rounded-2xl border border-[#D8B76A]/15 bg-[#14121B] p-4">
           <p className="text-xs font-semibold text-[#E7CB8F]">Autonomy boundary</p>
-          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">The worker executes project snapshots and explicitly bound MCP workflow steps. Read-only calls are checked against tool annotations; external writes require a recorded approval. If a remote action's outcome becomes uncertain after interruption, PAMASMMA blocks automatic replay. Native internal tools and Skills execution are not yet registered.</p>
+          <p className="mt-2 text-xs leading-6 text-[#A9A1B2]">The worker executes project snapshots and explicitly bound MCP workflow steps. Read-only calls are checked against tool annotations; external writes require a recorded approval. If a remote action&apos;s outcome becomes uncertain after interruption, PAMASMMA blocks automatic replay. Native internal tools and Skills execution are not yet registered.</p>
         </section>
 
         <section className="mb-6 rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
