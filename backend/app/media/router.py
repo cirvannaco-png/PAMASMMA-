@@ -74,6 +74,15 @@ def _db():
     return AsyncSessionLocal()
 
 
+def _require_video_archive_storage() -> None:
+    if not R2ObjectStorage(settings).enabled:
+        raise HTTPException(
+            503,
+            "Private R2 storage must be configured before generating or editing videos. "
+            "This prevents paid outputs from being lost when provider links expire.",
+        )
+
+
 def _estimate(payload: VideoJobCreate) -> Decimal:
     if payload.model_id == VEO_FAST:
         # Veo 3.1 Fast defaults to eight seconds at 720p/1080p.
@@ -149,7 +158,7 @@ async def _store_output_in_r2(
 ) -> str | None:
     storage = R2ObjectStorage(settings)
     if not storage.enabled:
-        return None
+        raise RuntimeError("Private R2 storage is required to archive generated video output.")
 
     async with R2_TRANSFER_SEMAPHORE:
         data = bytearray()
@@ -270,6 +279,7 @@ async def create_job(
     current_user: CurrentUser,
 ) -> dict:
     """Submit one explicitly approved video-generation request to fal."""
+    _require_video_archive_storage()
     if len(payload.prompt.encode("utf-8")) > 2048:
         raise HTTPException(422, "Prompt exceeds the provider's 2,048-byte limit.")
     if payload.model_id == VEO_FAST and payload.aspect_ratio not in {"16:9", "9:16"}:
@@ -398,6 +408,7 @@ async def edit_video_job(
     current_user: CurrentUser,
 ) -> dict:
     """Apply an instruction-based Wan 2.7 edit to a completed, owned video."""
+    _require_video_archive_storage()
     if not payload.confirmed:
         raise HTTPException(409, "Explicit per-edit cost confirmation is required.")
     api_key = _fal_key()
@@ -627,13 +638,11 @@ async def get_job(
                     if object_key:
                         output = None
                 except Exception as storage_exc:
-                    log.warning(
-                        "R2 media persistence failed; retaining provider URL",
-                        extra={
-                            "job_id": str(job_id),
-                            "error_type": type(storage_exc).__name__,
-                        },
+                    log.exception(
+                        "R2 media persistence failed; refusing to mark video complete",
+                        extra={"job_id": str(job_id)},
                     )
+                    raise RuntimeError("Generated video could not be archived to private storage.") from storage_exc
     except Exception as exc:
         log.warning(
             "fal status refresh failed",
@@ -683,7 +692,7 @@ async def get_job(
                 db, user_id=user_id, source_type="video", source_id=job_id,
                 filename=f"generated-video-{job_id}.mp4", media_type="video/mp4",
                 storage_key=object_key,
-                storage_state="r2" if object_key else "provider_ephemeral",
+                storage_state="r2",
                 prompt=str(job.get("prompt") or ""),
                 metadata={"model_id": model_id, "provider": "fal",
                           "duration_seconds": job.get("duration_seconds")},
