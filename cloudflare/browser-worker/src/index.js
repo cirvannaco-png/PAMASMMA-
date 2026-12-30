@@ -140,7 +140,7 @@ export default {
         text: (anchor.innerText || anchor.getAttribute("aria-label") || "").trim().slice(0, 160),
         href: anchor.href,
       })));
-      return { url: page.url(), title: await page.title(), status: response?.status() ?? null, text: text.slice(0, 10000), extracted, links };
+      return { url: page.url(), title: await page.title(), status: response?.status() ?? null, text: text.slice(0, 30000), extracted, links };
     }`;
 
     let sessionId = null;

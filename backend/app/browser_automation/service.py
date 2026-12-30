@@ -101,7 +101,7 @@ async def run_browser_task(
 
     if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
         raise BrowserAccessError("The browser service returned an invalid result.")
-    payload["text"] = payload["text"][:10000]
+    payload["text"] = payload["text"][:30000]
     payload["links"] = payload.get("links", [])[:40]
     payload["extracted"] = payload.get("extracted", [])[:10]
     return payload

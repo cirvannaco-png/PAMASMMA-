@@ -108,5 +108,17 @@ class GeminiImageProvider:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 response = await client.post(self.endpoint, headers=headers, json=payload)
         if response.is_error:
-            raise RuntimeError(f"Gemini image request failed with HTTP {response.status_code}.")
+            detail = ""
+            try:
+                error_payload = response.json()
+                error_object = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
+                message = error_object.get("message") if isinstance(error_object, dict) else None
+                if isinstance(message, str):
+                    detail = message.replace(self.api_key, "[redacted]")[:400]
+            except (ValueError, TypeError):
+                pass
+            suffix = f": {detail}" if detail else ""
+            raise RuntimeError(
+                f"Gemini image request failed with HTTP {response.status_code}{suffix}"
+            )
         return self._extract_image(response.json(), self.model)

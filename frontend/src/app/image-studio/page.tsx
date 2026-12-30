@@ -31,6 +31,10 @@ export default function ImageStudioPage() {
   const [editPrompt, setEditPrompt] = useState("");
   const [editSourceId, setEditSourceId] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [previewAssetId, setPreviewAssetId] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLabel, setPreviewLabel] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -48,26 +52,40 @@ export default function ImageStudioPage() {
     if (isAuthenticated) void Promise.resolve().then(() => refresh());
   }, [isAuthenticated, isRestoring, router, refresh]);
 
-  const openAsset = async (assetId: string) => {
-    const preview = window.open("about:blank", "_blank");
-    if (!preview) { toast.error("Allow pop-ups to open private image assets."); return; }
-    preview.opener = null;
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const showPreview = async (assetId: string, label: string) => {
+    setPreviewLoading(true);
     try {
       const blob = await imageStudio.assetContent(assetId);
-      const url = URL.createObjectURL(blob);
-      preview.location.replace(url);
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) { preview.close(); toast.error(error instanceof Error ? error.message : "Image could not be opened."); }
+      const nextUrl = URL.createObjectURL(blob);
+      setPreviewAssetId(assetId);
+      setPreviewLabel(label);
+      setPreviewUrl(nextUrl);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Image preview could not be loaded.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const openAsset = async (assetId: string, label: string) => {
+    await showPreview(assetId, label);
   };
 
   const upload = async () => {
     if (!file) return;
     setUploading(true);
     try {
-      await imageStudio.uploadAsset(file, prompt);
+      const result = await imageStudio.uploadAsset(file, prompt);
       setFile(null); setPrompt("");
       await refresh();
-      toast.success("Image saved to your private asset library.");
+      await showPreview(String(result.asset.id), String(result.asset.filename ?? file.name));
+      toast.success("Image saved to your private asset library and opened in preview.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Upload failed."); }
     finally { setUploading(false); }
   };
@@ -106,7 +124,13 @@ export default function ImageStudioPage() {
   const runGeneration = async (approvalId: string) => {
     if (!imagePrompt.trim()) return;
     setGenerating(true);
-    try { await imageStudio.generateImage({ prompt: imagePrompt.trim(), approval_id: approvalId, brand_kit_id: selectedBrandKit || undefined }); setImagePrompt(""); await refresh(); toast.success("Generated image saved to your asset library."); }
+    try {
+      const result = await imageStudio.generateImage({ prompt: imagePrompt.trim(), approval_id: approvalId, brand_kit_id: selectedBrandKit || undefined });
+      setImagePrompt("");
+      await refresh();
+      await showPreview(String(result.asset.id), String(result.asset.filename ?? "Generated image"));
+      toast.success("Generated image saved to your asset library and opened in preview.");
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : "Image generation failed."); }
     finally { setGenerating(false); }
   };
@@ -114,7 +138,13 @@ export default function ImageStudioPage() {
   const runEdit = async (approvalId: string) => {
     if (!editSourceId || !editPrompt.trim()) return;
     setGenerating(true);
-    try { await imageStudio.editImage({ prompt: editPrompt.trim(), approval_id: approvalId, source_asset_id: editSourceId }); setEditPrompt(""); await refresh(); toast.success("Edited image saved as a new version."); }
+    try {
+      const result = await imageStudio.editImage({ prompt: editPrompt.trim(), approval_id: approvalId, source_asset_id: editSourceId });
+      setEditPrompt("");
+      await refresh();
+      await showPreview(String(result.asset.id), String(result.asset.filename ?? "Edited image"));
+      toast.success("Edited image saved as a new version and opened in preview.");
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : "Image editing failed."); }
     finally { setGenerating(false); }
   };
@@ -146,7 +176,7 @@ export default function ImageStudioPage() {
             <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Optional prompt or asset description" className="mt-3 min-h-20 w-full rounded-lg border border-zinc-800 bg-[#090a0d] p-3 text-sm outline-none focus:border-[#b99a58]" />
             <button disabled={!file || uploading} onClick={() => void upload()} className="mt-3 rounded-lg bg-[#b99a58] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">{uploading ? "Saving…" : "Save image"}</button>
             <div className="mt-5 border-t border-zinc-800 pt-4">
-              {loading ? <p className="text-sm text-zinc-500">Loading assets…</p> : assets.length === 0 ? <p className="text-sm text-zinc-500">No images saved yet.</p> : <ul className="space-y-2">{assets.map((asset) => <li key={String(asset.id)} className="flex items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(asset.filename)}</p><p className="text-xs text-zinc-500">{String(asset.mime_type)} · {Math.ceil(Number(asset.size_bytes) / 1024)} KB · {String(asset.provider || "upload")}{asset.model ? " / " + String(asset.model) : ""}</p></div><div className="flex shrink-0 gap-3"><button onClick={() => void openAsset(String(asset.id))} className="text-xs text-[#d7bd83] hover:text-white">Open</button><button onClick={() => setEditSourceId(String(asset.id))} className="text-xs text-[#d7bd83] hover:text-white">Edit</button><button onClick={async () => { try { await imageStudio.deleteAsset(String(asset.id)); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Delete failed."); } }} className="text-xs text-red-300 hover:text-red-200">Delete</button></div></li>)}</ul>}
+              {loading ? <p className="text-sm text-zinc-500">Loading assets…</p> : assets.length === 0 ? <p className="text-sm text-zinc-500">No images saved yet.</p> : <ul className="space-y-2">{assets.map((asset) => <li key={String(asset.id)} className="flex items-center justify-between gap-3 rounded-lg bg-[#090a0d] px-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(asset.filename)}</p><p className="text-xs text-zinc-500">{String(asset.mime_type)} · {Math.ceil(Number(asset.size_bytes) / 1024)} KB · {String(asset.provider || "upload")}{asset.model ? " / " + String(asset.model) : ""}</p></div><div className="flex shrink-0 gap-3"><button onClick={() => void openAsset(String(asset.id), String(asset.filename))} className="text-xs text-[#d7bd83] hover:text-white">Preview</button><button onClick={() => setEditSourceId(String(asset.id))} className="text-xs text-[#d7bd83] hover:text-white">Edit</button><button onClick={async () => { try { const id = String(asset.id); await imageStudio.deleteAsset(id); if (previewAssetId === id) { setPreviewAssetId(""); setPreviewUrl(""); setPreviewLabel(""); } if (editSourceId === id) setEditSourceId(""); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Delete failed."); } }} className="text-xs text-red-300 hover:text-red-200">Delete</button></div></li>)}</ul>}
             </div>
           </div>
 
@@ -161,6 +191,23 @@ export default function ImageStudioPage() {
               {kits.length === 0 ? <p className="text-sm text-zinc-500">No brand kits created.</p> : <ul className="space-y-2">{kits.map((kit) => <li key={String(kit.id)} className="rounded-lg bg-[#090a0d] px-3 py-3"><p className="text-sm">{String(kit.name)}</p><p className="mt-1 text-xs text-zinc-500">Version {String(kit.version)} · {Array.isArray(kit.colors) ? kit.colors.join(" / ") : ""}</p></li>)}</ul>}
             </div>
           </div>
+        </section>
+
+        <section className="mt-5 rounded-2xl border border-zinc-800 bg-[#101115] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-medium">Canvas preview</h2>
+              <p className="mt-1 text-xs text-zinc-500">Private, authenticated preview. Generated and edited images open here automatically.</p>
+            </div>
+            {previewAssetId && <span className="rounded-full border border-[#806a3b] px-3 py-1 text-[10px] text-[#d7bd83]">Selected asset</span>}
+          </div>
+          <div className="mt-4 grid min-h-64 place-items-center overflow-hidden rounded-xl border border-zinc-800 bg-[#090a0d] p-3">
+            {previewLoading ? <p className="text-sm text-zinc-500">Loading private image…</p> :
+              previewUrl ? <img src={previewUrl} alt={previewLabel || "Selected Image Studio asset"} className="max-h-[640px] max-w-full rounded-lg object-contain" /> :
+              <p className="text-sm text-zinc-600">Choose Preview on an asset, upload an image, or generate/edit an image to view it here.</p>}
+          </div>
+          {previewLabel && <p className="mt-2 truncate text-xs text-zinc-500">{previewLabel}</p>}
+          {editSourceId && <p className="mt-2 text-xs text-[#d7bd83]">Selected edit source: {String(assets.find((asset) => String(asset.id) === editSourceId)?.filename ?? editSourceId)}</p>}
         </section>
 
         <section className="mt-5 rounded-2xl border border-zinc-800 bg-[#101115] p-5">

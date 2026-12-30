@@ -11,6 +11,8 @@ The authenticated Image Studio workspace is available at `/image-studio`. Its AP
 - `POST /generate`: generate a new image using Gemini, requiring an approved one-use paid-generation approval.
 - `POST /edit`: edit a user-owned source image and save a new child asset, requiring a separate approved one-use paid-generation approval.
 
+The workspace includes an authenticated in-page canvas preview. Uploads, generated outputs, edited child assets and previously saved assets can be previewed without opening a separate tab or exposing public object URLs. The preview is loaded through the owner-scoped asset-content endpoint and uses a temporary browser object URL that is revoked when replaced or when the workspace unmounts.
+
 ## Storage
 
 Private image bytes are stored in Cloudflare R2 when the R2 account, bucket, access-key ID and secret are configured. PostgreSQL stores ownership, object keys, hashes, dimensions metadata, prompts and lifecycle records; browser clients never receive bucket credentials or public object URLs. The R2 adapter scopes keys by environment and a one-way user hash. Local and CI environments without R2 credentials retain a PostgreSQL-byte fallback so tests and development remain self-contained.
