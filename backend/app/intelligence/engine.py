@@ -352,6 +352,7 @@ class CognitiveEngine:
             system.system_id == "JARVIS"
             and user_id == settings.founder_user_id
             and self._requires_web_research(context.query)
+            and not self._requires_browser(context.query)
             and (not disabled_layers or "web" not in disabled_layers)
         ):
             api_key = (
@@ -550,9 +551,28 @@ class CognitiveEngine:
 
     @staticmethod
     def _requires_browser(query: str) -> bool:
-        return bool(
-            re.search(r"\b(?:browse|open|visit|navigate to)\b", query, re.IGNORECASE)
-            and re.search(r"https://", query, re.IGNORECASE)
+        """Use the integrated browser for explicit URL inspection requests.
+
+        A URL plus a document/repository intent is sufficient; users should not
+        have to know the internal browser command vocabulary.
+        """
+        if not re.search(r"https://", query, re.IGNORECASE):
+            return False
+        lower = query.casefold()
+        actions = (
+            "browse", "open", "visit", "navigate", "read", "review",
+            "inspect", "analyze", "analyse", "summarize", "summarise",
+            "summary", "go through", "check", "examine", "look at",
+            "look up", "tell me about", "extract", "audit",
+        )
+        targets = (
+            "readme", "repository", "repo", "github", "website",
+            "webpage", "web page", "page", "link", "url", "documentation",
+            "docs", "site",
+        )
+        return any(action in lower for action in actions) or (
+            any(target in lower for target in targets)
+            and any(verb in lower for verb in ("what", "explain", "about", "review", "inspect"))
         )
 
     @staticmethod
