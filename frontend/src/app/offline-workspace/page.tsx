@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { readEncryptedSnapshot, queueEncryptedMutation, writeEncryptedSnapshot } from "@/lib/offline-vault";
+import { readEncryptedSnapshot, queueEncryptedMutation, readEncryptedMutations, writeEncryptedSnapshot } from "@/lib/offline-vault";
 import type { PrimeProject, PrimeProjectRecord, PrimeTask } from "@/lib/api";
 
 interface OfflineWorkspaceSnapshot {
@@ -27,6 +27,7 @@ export default function OfflineWorkspacePage() {
       return;
     }
     setUserId(id);
+    readEncryptedMutations(id).then((items) => { if (active) setPending(items.length); }).catch(() => undefined);
     readEncryptedSnapshot<OfflineWorkspaceSnapshot>(id)
       .then(async (cached) => {
         if (!active) return;
