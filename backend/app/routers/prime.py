@@ -59,11 +59,24 @@ class ProjectRecordPatch(BaseModel):
 
 class OfflineMutation(BaseModel):
     idempotency_key: str = Field(min_length=12, max_length=160)
-    entity_type: Literal["project_record"]
+    entity_type: Literal["project_record", "project_task"]
     entity_id: uuid.UUID
     operation: Literal["create", "update", "delete"]
     base_version: int = Field(ge=0)
     payload: dict = Field(default_factory=dict)
+
+
+class OfflineTaskStatusPayload(BaseModel):
+    project_id: uuid.UUID
+    status: Literal["todo", "in_progress", "done"]
+    base_updated_at: datetime
+
+    @field_validator("base_updated_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("base_updated_at must include a timezone.")
+        return value
 
 
 class OfflineSyncRequest(BaseModel):
@@ -239,7 +252,54 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
             continue
         state: str = "rejected"
         output: dict[str, Any] = {"code": "unsupported_mutation"}
-        if mutation.operation == "create":
+        if mutation.entity_type == "project_task":
+            try:
+                if mutation.operation != "update":
+                    raise ValueError("project_task_only_supports_status_updates")
+                task_payload = OfflineTaskStatusPayload.model_validate(mutation.payload)
+                current = (await db.execute(text("""
+                    SELECT id,project_id,title,status,updated_at
+                    FROM pamasmma_project_tasks
+                    WHERE id=:id AND project_id=:project_id AND user_id=:user_id
+                    FOR UPDATE
+                """), {"id": mutation.entity_id, "project_id": task_payload.project_id,
+                       "user_id": user["user_id"]})).mappings().first()
+                if current is None:
+                    state, output = "conflict", {"code": "task_missing"}
+                elif current["updated_at"] != task_payload.base_updated_at:
+                    state, output = "conflict", {
+                        "code": "version_conflict",
+                        "current": {
+                            "id": str(current["id"]),
+                            "project_id": str(current["project_id"]),
+                            "title": current["title"],
+                            "status": current["status"],
+                            "updated_at": current["updated_at"].isoformat(),
+                        },
+                    }
+                else:
+                    updated = (await db.execute(text("""
+                        UPDATE pamasmma_project_tasks
+                        SET status=:status,updated_at=now()
+                        WHERE id=:id AND project_id=:project_id AND user_id=:user_id
+                          AND updated_at=:base_updated_at
+                        RETURNING id,project_id,title,status,updated_at
+                    """), {"status": task_payload.status, "id": mutation.entity_id,
+                           "project_id": task_payload.project_id, "user_id": user["user_id"],
+                           "base_updated_at": task_payload.base_updated_at})).mappings().first()
+                    if updated:
+                        state, output = "applied", {
+                            "id": str(updated["id"]),
+                            "project_id": str(updated["project_id"]),
+                            "title": updated["title"],
+                            "status": updated["status"],
+                            "updated_at": updated["updated_at"].isoformat(),
+                        }
+                    else:
+                        state, output = "conflict", {"code": "concurrent_update"}
+            except (ValueError, TypeError):
+                state, output = "rejected", {"code": "invalid_task_status_update"}
+        elif mutation.operation == "create":
             try:
                 project_id = uuid.UUID(str(mutation.payload["project_id"]))
                 fields = ProjectRecordCreate.model_validate(mutation.payload)
