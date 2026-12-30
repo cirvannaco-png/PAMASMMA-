@@ -451,7 +451,17 @@ async def delete_source(user_id: str, source_id: str) -> bool:
         return True
 
     assert AsyncSessionLocal is not None
+    object_key = None
     async with AsyncSessionLocal() as session:
+        asset = await session.execute(
+            text("""
+                SELECT storage_key FROM pamasmma_asset_memory
+                WHERE source_type='knowledge' AND source_id=:id AND user_id=:user_id
+            """),
+            {"id": source_id, "user_id": user_id},
+        )
+        asset_row = asset.first()
+        object_key = asset_row.storage_key if asset_row else None
         result = await session.execute(
             text(
                 "DELETE FROM pamasmma_knowledge_sources "
@@ -459,8 +469,22 @@ async def delete_source(user_id: str, source_id: str) -> bool:
             ),
             {"id": source_id, "user_id": user_id},
         )
+        deleted = bool(getattr(result, "rowcount", 0))
+        if deleted:
+            await session.execute(
+                text("""
+                    DELETE FROM pamasmma_asset_memory
+                    WHERE source_type='knowledge' AND source_id=:id AND user_id=:user_id
+                """),
+                {"id": source_id, "user_id": user_id},
+            )
         await session.commit()
-        return bool(getattr(result, "rowcount", 0))
+    if deleted and object_key:
+        try:
+            await R2ObjectStorage(settings).delete(key=object_key)
+        except Exception:
+            log.exception("Knowledge source R2 cleanup failed", extra={"source_id": source_id})
+    return deleted
 
 
 async def retrieve_knowledge_items(
