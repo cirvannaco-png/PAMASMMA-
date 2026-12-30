@@ -225,7 +225,7 @@ async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
             error_code=CASE WHEN :status='failed' THEN 'provider_generation_failed' ELSE NULL END,
             updated_at=NOW(),completed_at=CASE WHEN :status IN ('completed','failed') THEN NOW() ELSE completed_at END
             WHERE id=:id AND user_id=:uid RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
-            approved_max_cost_usd,created_at,updated_at,completed_at,output_url,error_code"""),
+            approved_max_cost_usd,created_at,updated_at,completed_at,output_url,output_object_key,error_code"""),
             {"status":normalized,"url":output,"object_key":object_key,"id":job_id,"uid":uid})
         updated_row=updated.mappings().first(); await db.commit()
     return {"job":await _present_job(_serialize(updated_row)) if updated_row else job}
