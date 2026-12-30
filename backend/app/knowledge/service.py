@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from app.config import get_settings
-from app.asset_memory.service import register_asset
+from app.asset_memory.service import register_asset, retrieve_asset_memories
 from app.storage.r2 import R2ObjectStorage
 from app.database import AsyncSessionLocal
 from app.embeddings.service import embed_text
@@ -553,6 +553,9 @@ async def retrieve_knowledge_items(
             )
         )
 
+    # Images, videos and original uploads share the same searchable asset
+    # memory index as extracted knowledge documents.
+    results.extend(await retrieve_asset_memories(query, user_id, limit=limit))
     results.sort(key=lambda item: item.score, reverse=True)
     return results[:limit]
 
