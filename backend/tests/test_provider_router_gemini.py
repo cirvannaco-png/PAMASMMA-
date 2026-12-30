@@ -97,3 +97,54 @@ async def test_successful_gemini_generation_emits_safe_provider_telemetry(monkey
     assert "Cognitive provider generation succeeded" in caplog.text
     assert "private test prompt" not in caplog.text
     assert "A real provider response" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("complexity", "routine_enabled", "moderate_enabled", "expected"),
+    [
+        (TaskComplexity.ROUTINE, True, False, "cloudflare-ai"),
+        (TaskComplexity.MODERATE, False, True, "cloudflare-ai"),
+        (TaskComplexity.COMPLEX, True, True, "gemini"),
+        (TaskComplexity.STRATEGIC, True, True, "gemini"),
+        (TaskComplexity.ROUTINE, False, False, "gemini"),
+    ],
+)
+def test_gemini_task_aware_cloudflare_fast_path_is_opt_in(
+    monkeypatch, complexity, routine_enabled, moderate_enabled, expected
+):
+    monkeypatch.setattr(
+        module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            model_provider="gemini",
+            intelligence_cloud_for_sensitive=False,
+            cloudflare_ai_routine_enabled=routine_enabled,
+            cloudflare_ai_moderate_enabled=moderate_enabled,
+        ),
+    )
+    instances = {
+        "gemini": object(),
+        "cloudflare-ai": object(),
+    }
+    monkeypatch.setattr(
+        ProviderRouter,
+        "_instantiate",
+        staticmethod(lambda name: instances[name]),
+    )
+    selection = ProviderRouter().select(complexity, Sensitivity.STANDARD)
+    assert selection.name == expected
+
+
+def test_sensitive_requests_never_use_cloudflare_fast_path(monkeypatch):
+    monkeypatch.setattr(
+        module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            model_provider="gemini",
+            intelligence_cloud_for_sensitive=False,
+            cloudflare_ai_routine_enabled=True,
+            cloudflare_ai_moderate_enabled=True,
+        ),
+    )
+    selection = ProviderRouter().select(TaskComplexity.ROUTINE, Sensitivity.SENSITIVE)
+    assert selection.name == "kernel"
