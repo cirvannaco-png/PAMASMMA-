@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -42,6 +42,7 @@ export default function ProjectsPage() {
   const [offlineConflicts, setOfflineConflicts] = useState<Array<{ idempotency_key: string; result: unknown }>>([]);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
+  const syncOfflineQueueRef = useRef<() => void>(() => undefined);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -249,10 +250,12 @@ export default function ProjectsPage() {
   }
 
   useEffect(() => {
-    if (isOnline && isAuthenticated && offlineCount > 0 && !syncingOffline) {
-      void syncOfflineQueue();
-    }
-  }, [isOnline, isAuthenticated, offlineCount, userId]);
+    syncOfflineQueueRef.current = () => { void syncOfflineQueue(); };
+  }, [userId, syncingOffline, selected, items]);
+
+  useEffect(() => {
+    if (isOnline && isAuthenticated && userId) syncOfflineQueueRef.current();
+  }, [isOnline, isAuthenticated, userId]);
 
   async function resolveOfflineConflict(idempotencyKey: string, retry: boolean) {
     if (!userId) return;
