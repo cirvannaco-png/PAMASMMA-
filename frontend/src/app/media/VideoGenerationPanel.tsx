@@ -155,7 +155,7 @@ export default function VideoGenerationPanel() {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "start", flexWrap: "wrap" }}>
         <div>
           <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 2, fontWeight: 800 }}>HOSTED VIDEO INFERENCE</div>
-          <h2 style={{ fontSize: 19, color: "#EEEAF8", margin: "7px 0" }}>Generate video</h2>
+          <h2 style={{ fontSize: 19, color: "#EEEAF8", margin: "7px 0" }}>Video production & editing</h2>
           <p style={{ color: "#8D89A6", fontSize: 12, lineHeight: 1.6, maxWidth: 650 }}>Create social clips or cinematic shots through hosted APIs. PAMASMMA keeps provider keys server-side and records each approved generation job.</p>
         </div>
         <span style={{ border: "1px solid " + (configured ? "#28634E" : "#6B4E31"), borderRadius: 20, padding: "6px 10px", color: configured ? "#8BE0B4" : "#E5BC83", fontSize: 11 }}>{configured ? "fal.ai connected" : "fal.ai key not configured"}</span>
