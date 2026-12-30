@@ -1,6 +1,7 @@
 """API-first hosted video generation. Provider keys never leave the server."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -29,6 +30,7 @@ PIXVERSE = "fal-ai/pixverse/v6/text-to-video"
 VEO_FAST = "fal-ai/veo3.1/fast"
 OUTPUT_HOSTS = {"fal.media", "v3b.fal.media", "storage.googleapis.com"}
 MAX_R2_VIDEO_BYTES = 64 * 1024 * 1024
+R2_TRANSFER_SEMAPHORE = asyncio.Semaphore(1)
 
 
 class VideoJobCreate(BaseModel):
@@ -130,36 +132,37 @@ async def _store_output_in_r2(
     if not storage.enabled:
         return None
 
-    data = bytearray()
-    content_type = "video/mp4"
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(90),
-        follow_redirects=False,
-        trust_env=False,
-    ) as client:
-        async with client.stream("GET", url) as response:
-            response.raise_for_status()
-            content_type = response.headers.get(
-                "content-type", "video/mp4"
-            ).split(";", 1)[0].lower()
-            if content_type not in {"video/mp4", "video/webm"}:
-                raise ValueError("provider_output_not_supported_video_type")
-            async for chunk in response.aiter_bytes():
-                if len(data) + len(chunk) > MAX_R2_VIDEO_BYTES:
-                    raise ValueError("provider_output_exceeds_r2_ingest_limit")
-                data.extend(chunk)
+    async with R2_TRANSFER_SEMAPHORE:
+        data = bytearray()
+        content_type = "video/mp4"
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(90),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            async with client.stream("GET", url) as response:
+                response.raise_for_status()
+                content_type = response.headers.get(
+                    "content-type", "video/mp4"
+                ).split(";", 1)[0].lower()
+                if content_type not in {"video/mp4", "video/webm"}:
+                    raise ValueError("provider_output_not_supported_video_type")
+                async for chunk in response.aiter_bytes():
+                    if len(data) + len(chunk) > MAX_R2_VIDEO_BYTES:
+                        raise ValueError("provider_output_exceeds_r2_ingest_limit")
+                    data.extend(chunk)
 
-    if not data:
-        raise ValueError("provider_output_empty")
-    extension = "webm" if content_type == "video/webm" else "mp4"
-    stored = await storage.upload(
-        user_id=user_id,
-        object_id=job_id,
-        filename=f"generated.{extension}",
-        data=bytes(data),
-        content_type=content_type,
-    )
-    return stored.key
+        if not data:
+            raise ValueError("provider_output_empty")
+        extension = "webm" if content_type == "video/webm" else "mp4"
+        stored = await storage.upload(
+            user_id=user_id,
+            object_id=job_id,
+            filename=f"generated.{extension}",
+            data=bytes(data),
+            content_type=content_type,
+        )
+        return stored.key
 
 
 async def _present_job(item: dict) -> dict:
