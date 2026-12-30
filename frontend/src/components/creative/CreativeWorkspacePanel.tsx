@@ -47,7 +47,7 @@ export function CreativeWorkspacePanel() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { const timer = window.setTimeout(() => { void refresh(); }, 0); return () => window.clearTimeout(timer); }, [refresh]);
 
   const askPamasmma = async () => {
     const project = projectRows.find((item) => String(item.id) === selectedProject);
