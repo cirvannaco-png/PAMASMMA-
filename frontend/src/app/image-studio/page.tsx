@@ -82,6 +82,29 @@ export default function ImageStudioPage() {
     await showPreview(assetId, label);
   };
 
+  const retrieveMemoryAsset = async (item: Row) => {
+    const sourceType = String(item.source_type) as "image" | "video" | "knowledge";
+    const sourceId = String(item.source_id);
+    const filename = String(item.filename || "pamasmma-asset");
+    try {
+      if (sourceType === "image") {
+        await showPreview(sourceId, filename);
+        return;
+      }
+      const blob = await assetMemory.content(sourceType, sourceId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Saved asset could not be retrieved.");
+    }
+  };
+
   const upload = async () => {
     if (!file) return;
     setUploading(true);
@@ -186,7 +209,7 @@ export default function ImageStudioPage() {
             </div>
           </div>
           <div className="mt-4">
-            {memoryAssets.length === 0 ? <p className="text-sm text-zinc-500">No registered assets match this search yet.</p> : <ul className="divide-y divide-zinc-800">{memoryAssets.map((item) => <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(item.filename)}</p><p className="text-xs text-zinc-500">{String(item.source_type)} · {String(item.media_type)} · {item.size_bytes ? Math.ceil(Number(item.size_bytes) / 1024) + " KB" : "size unavailable"}</p></div><span className={String(item.storage_state) === "r2" || String(item.storage_state) === "database" ? "rounded-full border border-emerald-900 px-2 py-1 text-[10px] text-emerald-300" : "rounded-full border border-amber-900 px-2 py-1 text-[10px] text-amber-300"}>{String(item.storage_state).replaceAll("_", " ")}</span></li>)}</ul>}
+            {memoryAssets.length === 0 ? <p className="text-sm text-zinc-500">No registered assets match this search yet.</p> : <ul className="divide-y divide-zinc-800">{memoryAssets.map((item) => <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(item.filename)}</p><p className="text-xs text-zinc-500">{String(item.source_type)} · {String(item.media_type)} · {item.size_bytes ? Math.ceil(Number(item.size_bytes) / 1024) + " KB" : "size unavailable"}</p></div><div className="flex shrink-0 items-center gap-3"><span className={String(item.storage_state) === "r2" || String(item.storage_state) === "database" ? "rounded-full border border-emerald-900 px-2 py-1 text-[10px] text-emerald-300" : "rounded-full border border-amber-900 px-2 py-1 text-[10px] text-amber-300"}>{String(item.storage_state).replaceAll("_", " ")}</span><button onClick={() => void retrieveMemoryAsset(item)} className="text-xs text-[#d7bd83] hover:text-white">Retrieve</button></div></li>)}</ul>}
           </div>
         </section>
 
