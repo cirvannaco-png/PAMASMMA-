@@ -292,6 +292,13 @@ async def delete_asset(asset_id: uuid.UUID, current_user: CurrentUser) -> dict:
             {"asset_id": asset_id, "uid": user_id},
         )
         affected_kits = [dict(row._mapping) for row in kits_result.fetchall()]
+        await session.execute(
+            text("""
+                DELETE FROM pamasmma_asset_memory
+                WHERE user_id=:uid AND source_type='image' AND source_id=:id
+            """),
+            {"uid": user_id, "id": asset_id},
+        )
         result = await session.execute(
             text("DELETE FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid RETURNING id"),
             {"id": asset_id, "uid": user_id},
