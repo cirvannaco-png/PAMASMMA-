@@ -215,6 +215,7 @@ export default function AuthPage() {
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input
               id="founder-token"
+              name="token"
               type="password"
               value={token}
               maxLength={256}
