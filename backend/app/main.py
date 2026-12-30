@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.auth.router import router as auth_router
+from app.asset_memory.router import router as asset_memory_router
 from app.background.worker import run as run_background_worker
 from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
@@ -177,6 +178,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(qstash_scheduler_router)
     app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(asset_memory_router, prefix="/api/v1")
     app.include_router(cognitive_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
