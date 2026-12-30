@@ -37,7 +37,7 @@ Add FAL_API_KEY only to the staging API service secret store. Never use a fronte
 The upstream studio is separate from its hosted MuAPI inference service. PAMASMMA already has the owner-authorized open-generative-ai MCP profile. Keep that approval and credential boundary; do not embed the upstream client unchanged because it stores keys in browser localStorage and assumes direct MuAPI calls.
 
 ## OpenMontage
-OpenMontage is an agent-first production toolkit, not a hosted generation API or remote MCP endpoint. Its agent orchestrates pipeline manifests and tools; generation is performed by configured providers. Keep upstream source separate under its AGPL-3.0 licence. PAMASMMA can use hosted APIs for generated shots and pass approved briefs/assets into an OpenMontage production workflow. A fully automated OpenMontage executor still needs a compatible isolated Python/Node/FFmpeg runtime and authenticated job bridge; it is not run on Render Free or a standard Worker.
+OpenMontage is an agent-first production toolkit, not a hosted generation API or remote MCP endpoint. Its agent orchestrates pipeline manifests and tools; generation is performed by configured providers. Keep upstream source separate under its AGPL-3.0 licence (https://github.com/OpenMontageInc/OpenMontage). PAMASMMA can use hosted APIs for generated shots and pass approved briefs/assets into an OpenMontage production workflow. A fully automated OpenMontage executor still needs a compatible isolated Python/Node/FFmpeg runtime and authenticated job bridge; it is not run on Render Free or a standard Worker.
 
 ## Cloudflare and Render
 - No GPU inference or video rendering runs on Render Free.
