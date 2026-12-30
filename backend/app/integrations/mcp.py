@@ -31,7 +31,10 @@ from mcp.shared.auth import (
 from pydantic import AnyUrl
 
 from app.config import get_settings
-from app.integrations.mcp_provider_adapters import normalize_custom_mcp_headers
+from app.integrations.mcp_provider_adapters import (
+    is_google_workspace_mcp_endpoint,
+    normalize_custom_mcp_headers,
+)
 from app.integrations.store import (
     clear_mcp_oauth_credentials,
     create_mcp_tool_audit,
@@ -400,6 +403,11 @@ class _PersistentOAuthStorage:
         )
 
 
+async def mcp_oauth_is_authorized(user_id: str, connector_id: str) -> bool:
+    """Return whether an issuer-bound, decryptable OAuth token set is available."""
+    return bool(await _PersistentOAuthStorage(user_id, connector_id).get_tokens())
+
+
 def _oauth_client(
     connector: dict[str, Any],
     user_id: str,
@@ -637,7 +645,11 @@ async def _client(
     auth = None
     auth_mode = str(connector.get("auth_mode") or "bearer")
     if auth_mode == "oauth":
-        auth = _oauth_client(connector, user_id, oauth_flow_id)
+        has_tokens = await mcp_oauth_is_authorized(user_id, str(connector["id"]))
+        # Google Workspace explicitly permits unauthenticated tools/list. Do not
+        # start OAuth just to probe discovery; OAuth is required for tools/call.
+        if has_tokens or oauth_flow_id or not is_google_workspace_mcp_endpoint(str(connector["endpoint"])):
+            auth = _oauth_client(connector, user_id, oauth_flow_id)
     elif auth_mode == "bearer" and connector.get("bearer_token_enc"):
         headers["Authorization"] = (
             f"Bearer {decrypt_secret(connector['bearer_token_enc'])}"
@@ -778,9 +790,15 @@ async def discover_tools(
     connector = await get_mcp_connector(user_id, connector_id)
     if not connector:
         raise ValueError("MCP connector not found or disabled.")
+    has_tokens = (
+        await mcp_oauth_is_authorized(user_id, str(connector_id))
+        if connector.get("auth_mode") == "oauth"
+        else False
+    )
     if (
         connector.get("auth_mode") == "oauth"
-        and not connector.get("oauth_tokens_enc")
+        and not has_tokens
+        and not is_google_workspace_mcp_endpoint(str(connector["endpoint"]))
         and not oauth_flow_id
     ):
         raise PermissionError("Authorize this MCP connector before discovering tools.")
@@ -837,7 +855,7 @@ async def call_tool(
         raise ValueError("MCP connector not found or disabled.")
     if (
         connector.get("auth_mode") == "oauth"
-        and not connector.get("oauth_tokens_enc")
+        and not await mcp_oauth_is_authorized(user_id, str(connector_id))
     ):
         raise PermissionError("Authorize this MCP connector before using its tools.")
 
