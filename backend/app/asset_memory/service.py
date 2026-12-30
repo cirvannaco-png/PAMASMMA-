@@ -1,0 +1,52 @@
+"""Shared persistence index for files and generated media."""
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any
+
+from sqlalchemy import text
+
+
+async def register_asset(
+    session,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: uuid.UUID,
+    filename: str,
+    media_type: str,
+    size_bytes: int | None = None,
+    content_hash: str | None = None,
+    storage_key: str | None = None,
+    storage_state: str = "metadata_only",
+    prompt: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """Idempotently index an owner-verified source asset in durable memory."""
+    if source_type not in {"image", "video", "knowledge"}:
+        raise ValueError("Unsupported asset memory source type.")
+    if storage_state not in {"r2", "database", "provider_ephemeral", "metadata_only"}:
+        raise ValueError("Unsupported asset storage state.")
+    await session.execute(
+        text("""
+            INSERT INTO pamasmma_asset_memory
+                (id,user_id,source_type,source_id,filename,media_type,size_bytes,
+                 content_hash,storage_key,storage_state,prompt,metadata,created_at,updated_at)
+            VALUES (:id,:uid,:kind,:source_id,:filename,:media_type,:size,
+                    :hash,:storage_key,:storage_state,:prompt,CAST(:metadata AS jsonb),NOW(),NOW())
+            ON CONFLICT (user_id,source_type,source_id) DO UPDATE SET
+                filename=EXCLUDED.filename,media_type=EXCLUDED.media_type,
+                size_bytes=EXCLUDED.size_bytes,content_hash=EXCLUDED.content_hash,
+                storage_key=EXCLUDED.storage_key,storage_state=EXCLUDED.storage_state,
+                prompt=EXCLUDED.prompt,metadata=EXCLUDED.metadata,updated_at=NOW()
+        """),
+        {
+            "id": uuid.uuid4(), "uid": user_id, "kind": source_type,
+            "source_id": source_id, "filename": filename[:255],
+            "media_type": media_type[:127], "size": size_bytes,
+            "hash": content_hash, "storage_key": storage_key,
+            "storage_state": storage_state, "prompt": prompt,
+            "metadata": json.dumps(metadata or {}),
+        },
+    )
