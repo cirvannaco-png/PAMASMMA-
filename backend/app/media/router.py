@@ -196,6 +196,16 @@ def _serialize(row) -> dict:
     item["id"] = str(item["id"])
     item["estimated_cost_usd"] = str(item["estimated_cost_usd"])
     item["approved_max_cost_usd"] = str(item["approved_max_cost_usd"])
+    input_payload = item.pop("input_payload", None) or {}
+    duration = input_payload.get("duration", input_payload.get(
+        "source_duration_seconds", input_payload.get("duration_seconds", 0)
+    ))
+    if isinstance(duration, str):
+        duration = duration.lower().removesuffix("s")
+    try:
+        item["duration_seconds"] = int(float(duration))
+    except (TypeError, ValueError):
+        item["duration_seconds"] = None
     return item
 
 
@@ -496,7 +506,7 @@ async def list_jobs(
             text(
                 """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
                           approved_max_cost_usd,created_at,updated_at,completed_at,
-                          output_url,output_object_key,error_code
+                          output_url,output_object_key,error_code,input_payload
                    FROM pamasmma_media_generation_jobs
                    WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""
             ),
@@ -522,7 +532,7 @@ async def get_job(
             text(
                 """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
                           approved_max_cost_usd,created_at,updated_at,completed_at,
-                          output_url,output_object_key,error_code
+                          output_url,output_object_key,error_code,input_payload
                    FROM pamasmma_media_generation_jobs
                    WHERE id=:id AND user_id=:uid"""
             ),
