@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
+from app.asset_memory.service import register_asset
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.image_studio.gemini_provider import GeminiImageProvider
@@ -218,6 +219,13 @@ async def upload_asset(
             {"id": asset_id, "uid": user_id, "filename": filename, "mime": mime,
              "size": len(data), "hash": digest, "content": stored_content,
              "object_key": object_key, "prompt": prompt, "parent": parent_asset_id},
+        )
+        await register_asset(
+            session, user_id=user_id, source_type="image", source_id=asset_id,
+            filename=filename, media_type=mime, size_bytes=len(data),
+            content_hash=digest, storage_key=object_key,
+            storage_state="r2" if object_key else "database",
+            prompt=prompt, metadata={"origin": "upload"},
         )
         await session.commit()
         row = dict(result.fetchone()._mapping)
@@ -573,6 +581,15 @@ async def _save_generated_asset(
                                  "response_text": generated.response_text})},
     )
     row = dict(result.fetchone()._mapping)
+    await register_asset(
+        session, user_id=user_id, source_type="image", source_id=asset_id,
+        filename=filename, media_type=mime, size_bytes=len(data),
+        content_hash=hashlib.sha256(data).hexdigest(), storage_key=object_key,
+        storage_state="r2" if object_key else "database",
+        prompt=prompt, metadata={"origin": "generation", "model": generated.model,
+                                 "parent_asset_id": str(parent_asset_id) if parent_asset_id else None,
+                                 "aspect_ratio": aspect_ratio},
+    )
     row["id"] = str(row["id"])
     row["parent_asset_id"] = str(row["parent_asset_id"]) if row["parent_asset_id"] else None
     return row
