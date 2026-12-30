@@ -8,6 +8,27 @@ import toast from "react-hot-toast";
 import { integrations, mcp as mcpApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 
+function isGoogleWorkspaceMcpEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:"
+      && [
+        "gmailmcp.googleapis.com",
+        "drivemcp.googleapis.com",
+        "docsmcp.googleapis.com",
+        "sheetsmcp.googleapis.com",
+        "slidesmcp.googleapis.com",
+        "calendarmcp.googleapis.com",
+        "chatmcp.googleapis.com",
+        "tasksmcp.googleapis.com",
+        "people.googleapis.com",
+      ].includes(url.hostname.toLowerCase())
+      && url.pathname.startsWith("/mcp/");
+  } catch {
+    return false;
+  }
+}
+
 export default function IntegrationsPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring } = useAuth();
@@ -149,6 +170,22 @@ export default function IntegrationsPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Google connection failed.");
     }
+  };
+
+  const applyGoogleGmailMcpPreset = () => {
+    setName("Google Workspace · Gmail MCP");
+    setEndpoint("https://gmailmcp.googleapis.com/mcp/v1");
+    setAuthMode("oauth");
+    setToken("");
+    setCustomHeadersText("{}");
+    setOauthIssuer("https://accounts.google.com");
+    setOauthTokenMethod("client_secret_post");
+    setOauthScopes(
+      "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify",
+    );
+    setOauthClientId("");
+    setOauthClientSecret("");
+    toast("Google Workspace MCP requires a pre-registered Google Cloud OAuth client marked for an AI-powered agent. Add PAMASMMA's exact callback URI, then enter its client ID and secret.");
   };
 
   const applyHubSpotOAuthPreset = () => {
@@ -435,6 +472,7 @@ export default function IntegrationsPage() {
               <button type="button" onClick={applyBufferOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer OAuth preset</button>
               <button type="button" onClick={applyBufferBearerPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer API-token fallback</button>
               <button type="button" onClick={applyApifyPublicPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Apify public MCP preset</button>
+              <button type="button" onClick={applyGoogleGmailMcpPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Google Gmail MCP preset</button>
               <button type="button" onClick={applyHubSpotOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
             </div>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Connector name" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
@@ -486,7 +524,7 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. For Buffer, use the Buffer OAuth preset and enter a registered Buffer App Client ID and secret; register the exact callback displayed below in Buffer Settings → API → App Clients. Buffer&apos;s official alternative is an API token, which has account-wide access and should be reserved for a trusted founder-owned connection. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
+                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. Google Workspace MCP does not support DCR: create a Google Cloud Web OAuth client, select "Use this client for an AI-powered agent", add the exact PAMASMMA callback URI below, enable the required Workspace MCP service and product API, then enter the issued client ID and secret. Google allows tools/list before authorization; tool execution remains blocked until OAuth completes. For Buffer, use the Buffer OAuth preset and enter a registered Buffer App Client ID and secret; register the exact callback displayed below in Buffer Settings → API → App Clients. Buffer&apos;s official alternative is an API token, which has account-wide access and should be reserved for a trusted founder-owned connection. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
                 </p>
                 {oauthConfig && <div style={{ padding: 10, border: "1px solid #29294A", borderRadius: 8, background: "#0D0D1B", display: "grid", gap: 5 }}>
                   <strong style={{ color: "#AEEBFF", fontSize: 11 }}>Register this exact OAuth callback with the provider</strong>
@@ -503,6 +541,8 @@ export default function IntegrationsPage() {
               const connectorId = String(item.id);
               const connectorAuthMode = String(item.auth_mode ?? "bearer");
               const authStatus = String(item.auth_status ?? "configured");
+              const googleWorkspaceMcp = connectorAuthMode === "oauth"
+                && isGoogleWorkspaceMcpEndpoint(String(item.endpoint ?? ""));
               return (
                 <div key={connectorId} style={{ padding: 10, background: "#0A0A18", borderRadius: 8, marginTop: 8 }}>
                   <strong>{String(item.name)}</strong>
@@ -550,7 +590,8 @@ export default function IntegrationsPage() {
                             ? result.error_category.replaceAll("_", " ")
                             : "";
                         setHealthDiagnostics((current) => ({ ...current, [connectorId]: diagnostic }));
-                        if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
+                        if (result.status === "healthy" && result.authorization_required === true) toast.success(`MCP reachable · ${result.tool_count ?? 0} tools. Authorize before running tools.`);
+                        else if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
                         else if (result.status === "authorization_required") toast("Authorize this connector to continue.");
                         else toast.error(diagnostic || `MCP health: ${result.status}`);
                       }).catch((error) => toast.error(error instanceof Error ? error.message : "Health check failed."))}
@@ -582,14 +623,17 @@ export default function IntegrationsPage() {
                   <div style={{ marginTop: 12, borderTop: "1px solid #18182F", paddingTop: 10 }}>
                     <button
                       type="button"
-                      disabled={Boolean(toolBusy[`discover:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))}
+                      disabled={Boolean(toolBusy[`discover:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp))}
                       onClick={() => void toggleMcpTools(connectorId)}
-                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11, opacity: connectorAuthMode === "oauth" && authStatus !== "connected" ? 0.55 : 1 }}
+                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11, opacity: connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp ? 0.55 : 1 }}
                     >
                       {toolBusy[`discover:${connectorId}`] ? "Discovering tools…" : Object.prototype.hasOwnProperty.call(toolLists, connectorId) ? "Hide tools" : "Discover tools"}
                     </button>
-                    {connectorAuthMode === "oauth" && authStatus !== "connected" && (
+                    {connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp && (
                       <span style={{ marginLeft: 8, color: "#68688A", fontSize: 11 }}>Authorize this connector first.</span>
+                    )}
+                    {googleWorkspaceMcp && authStatus !== "connected" && (
+                      <span style={{ marginLeft: 8, color: "#D5B46D", fontSize: 11 }}>Public tool discovery is available; authorize before running tools.</span>
                     )}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
                       <button type="button" disabled={Boolean(toolBusy[`resources:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))} onClick={() => void toggleMcpResources(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`resources:${connectorId}`] ? "Loading resources…" : Object.prototype.hasOwnProperty.call(resourceLists, connectorId) ? "Hide resources" : "Discover resources"}</button>
