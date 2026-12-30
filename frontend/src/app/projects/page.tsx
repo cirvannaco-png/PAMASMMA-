@@ -97,7 +97,7 @@ export default function ProjectsPage() {
     })
       .catch(async (error) => {
         if (!alive) return;
-        if (userId) {
+        if (!navigator.onLine && userId) {
           try {
             const snapshot = await readEncryptedSnapshot<{ projects?: PrimeProject[]; selected_project_id?: string; tasks?: PrimeTask[]; records?: PrimeProjectRecord[] }>(userId);
             if (snapshot?.projects) {
