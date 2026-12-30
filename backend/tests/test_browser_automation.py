@@ -39,9 +39,19 @@ async def test_browser_rejects_unsupported_mutating_actions():
             await run_browser_task("https://example.com", steps=[{"type": "submit_form"}])
 
 
-def test_browser_intent_requires_explicit_url():
+def test_browser_intent_accepts_natural_language_link_inspection():
     from app.intelligence.engine import CognitiveEngine
 
     assert CognitiveEngine._requires_browser("Browse https://example.com")
+    assert CognitiveEngine._requires_browser(
+        "Go through the README https://github.com/cirvannaco-png/Cirvanna-demo"
+    )
+    assert CognitiveEngine._requires_browser(
+        "Please inspect this repository https://github.com/example/project"
+    )
+    assert CognitiveEngine._requires_browser(
+        "Summarize this webpage: https://example.com/article"
+    )
     assert not CognitiveEngine._requires_browser("Browse the internet for AI news")
+    assert not CognitiveEngine._requires_browser("Here is a link https://example.com")
     assert CognitiveEngine._browser_url("Open https://example.com/path.") == "https://example.com/path"
