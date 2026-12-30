@@ -21,7 +21,7 @@ Search is not run for every message. Retrieved content is untrusted evidence, ne
 
 ## Interactive browser
 
-The isolated browser worker uses Cloudflare Browser Run and Playwright. It supports HTTPS navigation, read-only anchor following, page text extraction, short waits and scrolling. PAMASMMA can request a page browse in an ordinary conversation by explicitly asking to browse/open/visit a full HTTPS URL.
+The isolated browser worker uses Cloudflare Browser Run and Playwright. It supports HTTPS navigation, read-only anchor following, page text extraction, short waits and scrolling. PAMASMMA invokes it natively from ordinary conversation requests whenever a user supplies a URL and asks to read, review, inspect, summarize, audit, or otherwise examine the linked page or repository. Users do not need to say "browse" or open a separate workspace. Long-form page text is bounded at 30,000 characters by the worker and 24,000 characters in the reasoning evidence window; retrieved content remains untrusted evidence.
 
 The Render API does not launch Chromium. Each browser task runs in a remote ephemeral session that is closed after completion. The backend exposes a founder-authenticated browser endpoint and never forwards browser credentials to the frontend.
 
