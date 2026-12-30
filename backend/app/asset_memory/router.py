@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import Response
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
@@ -111,12 +111,14 @@ async def get_asset_content(
         )
     if row["storage_key"]:
         try:
-            url = await R2ObjectStorage(settings).presign_download(
-                key=row["storage_key"], expires_seconds=300,
-            )
+            data = await R2ObjectStorage(settings).download(key=row["storage_key"])
         except Exception as exc:
             raise HTTPException(503, "Private asset storage is unavailable.") from exc
-        return RedirectResponse(url=url, status_code=307)
+        return Response(
+            content=data, media_type=row["media_type"],
+            headers={"Cache-Control": "private, no-store",
+                     "X-Content-Type-Options": "nosniff"},
+        )
     if row["content"] is not None:
         return Response(
             content=bytes(row["content"]), media_type=row["media_type"],
