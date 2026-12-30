@@ -6,7 +6,7 @@ from app.media.router import (
     VideoJobCreate,
     _estimate,
     _provider_input,
-    _safe_url,
+    _safe_output_url,
 )
 
 
