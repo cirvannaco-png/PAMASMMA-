@@ -202,7 +202,7 @@ export default function ImageStudioPage() {
               <p className="text-sm text-zinc-600">Choose Preview on an asset, upload an image, or generate/edit an image to view it here.</p>}
           </div>
           {previewLabel && <p className="mt-2 truncate text-xs text-zinc-500">{previewLabel}</p>}
-          {editSourceId && <p className="mt-2 text-xs text-[#d7bd83]">Selected edit source: {assets.find((asset) => String(asset.id) === editSourceId)?.filename ?? editSourceId}</p>}
+          {editSourceId && <p className="mt-2 text-xs text-[#d7bd83]">Selected edit source: {String(assets.find((asset) => String(asset.id) === editSourceId)?.filename ?? editSourceId)}</p>}
         </section>
 
         <section className="mt-5 rounded-2xl border border-zinc-800 bg-[#101115] p-5">
