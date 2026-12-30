@@ -15,7 +15,6 @@ interface OfflineWorkspaceSnapshot {
 
 export default function OfflineWorkspacePage() {
   const [snapshot, setSnapshot] = useState<OfflineWorkspaceSnapshot | null>(null);
-  const [userId, setUserId] = useState<string | null>(null);
   const [message, setMessage] = useState("Opening encrypted workspace…");
   const [pending, setPending] = useState(0);
 
@@ -23,10 +22,11 @@ export default function OfflineWorkspacePage() {
     let active = true;
     const id = localStorage.getItem("pamasmma_offline_user");
     if (!id) {
-      setMessage("No offline workspace has been prepared on this device. Open Projects while online first.");
+      Promise.resolve().then(() => {
+        if (active) setMessage("No offline workspace has been prepared on this device. Open Projects while online first.");
+      });
       return;
     }
-    setUserId(id);
     readEncryptedMutations(id).then((items) => { if (active) setPending(items.length); }).catch(() => undefined);
     readEncryptedSnapshot<OfflineWorkspaceSnapshot>(id)
       .then(async (cached) => {
@@ -46,9 +46,10 @@ export default function OfflineWorkspacePage() {
     ?? snapshot?.projects?.[0] ?? null;
 
   async function updateTask(task: PrimeTask, status: PrimeTask["status"]) {
-    if (!userId || !snapshot || !selectedProject || !task.updated_at) return;
+    const ownerId = localStorage.getItem("pamasmma_offline_user");
+    if (!ownerId || !snapshot || !selectedProject || !task.updated_at) return;
     try {
-      await queueEncryptedMutation(userId, {
+      await queueEncryptedMutation(ownerId, {
         entity_type: "project_task",
         entity_id: task.id,
         operation: "update",
@@ -58,7 +59,7 @@ export default function OfflineWorkspacePage() {
       const tasks = (snapshot.tasks ?? []).map((item) => item.id === task.id ? { ...item, status } : item);
       const next = { ...snapshot, selected_project_id: selectedProject.id, tasks };
       setSnapshot(next);
-      await writeEncryptedSnapshot(userId, next as unknown as Record<string, unknown>);
+      await writeEncryptedSnapshot(ownerId, next as unknown as Record<string, unknown>);
       setPending((count) => count + 1);
       setMessage("Task change encrypted locally. Reconnect and open Projects to synchronise it.");
     } catch {
