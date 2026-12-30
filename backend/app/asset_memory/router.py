@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
@@ -71,3 +72,59 @@ async def list_assets(
         # Never expose object keys or provider URLs to browser clients.
         row.pop("storage_key", None)
     return {"assets": rows, "count": count, "limit": limit, "offset": offset}
+
+
+@router.get("/{source_type}/{source_id}/content")
+async def get_asset_content(
+    source_type: str,
+    source_id: str,
+    current_user: CurrentUser,
+):
+    """Serve a retained asset only after checking the authenticated owner."""
+    import uuid
+    from app.storage.r2 import R2ObjectStorage
+
+    if source_type not in {"image", "video", "knowledge"}:
+        raise HTTPException(404, "Asset not found.")
+    try:
+        asset_uuid = uuid.UUID(source_id)
+    except ValueError as exc:
+        raise HTTPException(404, "Asset not found.") from exc
+    async with _db() as session:
+        result = await session.execute(
+            text("""
+                SELECT storage_key,content,media_type,storage_state
+                FROM pamasmma_asset_memory
+                WHERE user_id=:uid AND source_type=:kind AND source_id=:source_id
+            """),
+            {"uid": current_user["user_id"], "kind": source_type,
+             "source_id": asset_uuid},
+        )
+        row = result.mappings().first()
+    if not row:
+        raise HTTPException(404, "Asset not found.")
+    if source_type == "image":
+        # The Image Studio endpoint performs its own owner check and reads
+        # the canonical image row, avoiding a second copy of image bytes.
+        return RedirectResponse(
+            url=f"/api/v1/image-studio/assets/{asset_uuid}/content",
+            status_code=307,
+        )
+    if row["storage_key"]:
+        try:
+            url = await R2ObjectStorage(settings).presign_download(
+                key=row["storage_key"], expires_seconds=300,
+            )
+        except Exception as exc:
+            raise HTTPException(503, "Private asset storage is unavailable.") from exc
+        return RedirectResponse(url=url, status_code=307)
+    if row["content"] is not None:
+        return Response(
+            content=bytes(row["content"]), media_type=row["media_type"],
+            headers={"Cache-Control": "private, no-store",
+                     "X-Content-Type-Options": "nosniff"},
+        )
+    raise HTTPException(
+        409,
+        "This asset has no durable file copy. It must be archived before download.",
+    )
