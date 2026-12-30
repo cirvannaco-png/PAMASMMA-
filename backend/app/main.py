@@ -10,8 +10,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.auth.router import router as auth_router
 from app.asset_memory.router import router as asset_memory_router
+from app.auth.router import router as auth_router
 from app.background.worker import run as run_background_worker
 from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
