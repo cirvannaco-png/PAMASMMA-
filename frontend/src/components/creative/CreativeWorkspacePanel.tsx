@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { creativeWorkspace, imageStudio, projects, social, videoStudio } from "@/lib/api";
+import { cognitive, creativeWorkspace, imageStudio, projects, social, videoStudio } from "@/lib/api";
 
 type Row = Record<string, unknown>;
 type MediaItem = { id: string; type: "image" | "video"; name: string; status?: string };
@@ -21,6 +21,8 @@ export function CreativeWorkspacePanel() {
   const [selectedMedia, setSelectedMedia] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPlan, setAiPlan] = useState("");
 
   const media = useMemo<MediaItem[]>(() => [
     ...imageRows.map((item) => ({ id: String(item.id), type: "image" as const, name: String(item.filename ?? "Image asset") })),
@@ -46,6 +48,37 @@ export function CreativeWorkspacePanel() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const askPamasmma = async () => {
+    const project = projectRows.find((item) => String(item.id) === selectedProject);
+    const account = accountRows.find((item) => String(item.id) === selectedAccount);
+    const chosen = media.find((item) => item.id === selectedMedia);
+    if (!brief.trim() && !campaignName.trim() && !project && !account && !chosen) {
+      toast.error("Add a project, campaign, asset, or creative brief first.");
+      return;
+    }
+    const context = {
+      project: project ? { name: project.name, description: project.description, status: project.status } : null,
+      social_account: account ? { platform: account.platform, name: account.display_name, capabilities: account.capabilities } : null,
+      campaign_name: campaignName.trim() || null,
+      selected_asset: chosen ? { type: chosen.type, name: chosen.name, status: chosen.status } : null,
+      workflow_stage: role,
+      creative_brief: brief,
+    };
+    setAiBusy(true);
+    try {
+      const result = await cognitive.invoke("S4", [{
+        role: "user",
+        content: "Act as PAMASMMA's Creator Economy intelligence system. Coordinate this creative work as one coherent project/social workflow. Return: (1) the creative objective, (2) recommended image/video deliverables and platform variants, (3) concrete editing/generation prompts, (4) a production sequence with dependencies, (5) review and publishing checks. Do not publish or spend money. Respect the attached project and social account context. Context:\n" + JSON.stringify(context, null, 2),
+      }]);
+      setAiPlan(result.response);
+      toast.success("PAMASMMA AI prepared the creative workflow.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "PAMASMMA AI could not prepare the workflow.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const attach = async () => {
     const selected = media.find((item) => item.id === selectedMedia);
@@ -128,6 +161,8 @@ export function CreativeWorkspacePanel() {
         </label>
       </div>
       <button disabled={saving || !selectedMedia || (!selectedProject && !selectedAccount && !campaignName.trim())} onClick={() => void attach()} className="mt-3 rounded-lg bg-[#b99a58] px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-40">{saving ? "Attaching…" : "Add to project / social workflow"}</button>
+      <button disabled={aiBusy} onClick={() => void askPamasmma()} className="ml-2 mt-3 rounded-lg border border-[#8b79c6] px-4 py-2.5 text-sm font-semibold text-[#d7cbff] disabled:opacity-40">{aiBusy ? "PAMASMMA AI is working…" : "Ask PAMASMMA AI to organise this work"}</button>
+      {aiPlan ? <div className="mt-4 rounded-xl border border-[#4b4167] bg-[#080810] p-4"><div className="mb-2 flex items-center justify-between gap-3"><h3 className="text-sm font-semibold text-[#d7bd83]">PAMASMMA AI · Creative plan</h3><button onClick={() => { void navigator.clipboard.writeText(aiPlan); toast.success("AI plan copied."); }} className="text-xs text-[#c6b9ff]">Copy plan</button></div><pre className="whitespace-pre-wrap break-words text-xs leading-6 text-zinc-300">{aiPlan}</pre></div> : null}
 
       <div className="mt-5 border-t border-zinc-800 pt-4">
         <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-zinc-200">Shared assets</h3><span className="text-xs text-zinc-500">{links.length} links</span></div>
