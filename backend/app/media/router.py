@@ -640,7 +640,7 @@ async def get_job(
                    WHERE id=:id AND user_id=:uid
                    RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
                              approved_max_cost_usd,created_at,updated_at,completed_at,
-                             output_url,output_object_key,error_code"""
+                             output_url,output_object_key,error_code,input_payload"""
             ),
             {
                 "status": normalized_status,
