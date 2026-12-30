@@ -2,13 +2,13 @@ const CACHE_NAME = "pamasmma-shell-v2";
 const STATIC_CACHE = "pamasmma-static-v1";
 const OFFLINE_URL = "/offline";
 
-async function cacheOfflineShell(cache) {
-  const response = await fetch(OFFLINE_URL, { cache: "reload" });
-  if (!response.ok) throw new Error("Could not precache PAMASMMA offline page.");
-  await cache.put(OFFLINE_URL, response.clone());
+async function cacheOfflineRoute(cache, route) {
+  const response = await fetch(route, { cache: "reload" });
+  if (!response.ok) throw new Error(`Could not precache ${route}.`);
+  await cache.put(route, response.clone());
 
-  // Next.js emits content-hashed assets. Cache only assets referenced by the
-  // offline document; never cache authenticated HTML or API responses.
+  // Only cache public application shells and their content-hashed assets.
+  // Never cache authenticated HTML, API responses, or private user data.
   const html = await response.text();
   const assets = [...html.matchAll(/(?:src|href)="([^"]*\\/_next\\/static\\/[^"]+)"/g)]
     .map((match) => new URL(match[1], self.location.origin).href)
@@ -18,9 +18,14 @@ async function cacheOfflineShell(cache) {
       const asset = await fetch(url, { cache: "reload" });
       if (asset.ok) await caches.open(STATIC_CACHE).then((store) => store.put(url, asset));
     } catch {
-      // A single optional chunk must not prevent installation.
+      // An optional chunk must not prevent installation.
     }
   }));
+}
+
+async function cacheOfflineShell(cache) {
+  await cacheOfflineRoute(cache, OFFLINE_URL);
+  await cacheOfflineRoute(cache, "/offline-workspace");
 }
 
 self.addEventListener("install", (event) => {
@@ -69,6 +74,9 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
+      if (url.pathname === "/offline-workspace") {
+        return (await cache.match("/offline-workspace")) || (await cache.match(OFFLINE_URL)) || Response.error();
+      }
       return (await cache.match(OFFLINE_URL)) || Response.error();
     })
   );
