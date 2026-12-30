@@ -1,6 +1,7 @@
 """Owner-scoped searchable index of uploaded and generated assets."""
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
+from app.storage.r2 import R2ObjectStorage
 
 router = APIRouter(prefix="/asset-memory", tags=["Asset Memory"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -81,9 +83,6 @@ async def get_asset_content(
     current_user: CurrentUser,
 ):
     """Serve a retained asset only after checking the authenticated owner."""
-    import uuid
-    from app.storage.r2 import R2ObjectStorage
-
     if source_type not in {"image", "video", "knowledge"}:
         raise HTTPException(404, "Asset not found.")
     try:
