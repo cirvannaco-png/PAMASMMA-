@@ -394,6 +394,22 @@ async def edit_video_job(
     new_job_id = uuid.uuid4()
 
     async with _db() as db:
+        if payload.idempotency_key:
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+                {"lock_key": user_id + ":edit:" + payload.idempotency_key},
+            )
+            prior = await db.execute(
+                text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
+                               approved_max_cost_usd,created_at,updated_at,completed_at,
+                               output_url,output_object_key,error_code,input_payload
+                        FROM pamasmma_media_generation_jobs
+                        WHERE user_id=:uid AND idempotency_key=:idem"""),
+                {"uid": user_id, "idem": payload.idempotency_key},
+            )
+            existing = prior.mappings().first()
+            if existing:
+                return {"job": await _present_job(_serialize(existing)), "reused": True}
         result = await db.execute(
             text("""SELECT id,output_url,output_object_key,input_payload
                     FROM pamasmma_media_generation_jobs
