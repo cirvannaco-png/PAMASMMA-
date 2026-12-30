@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.auth.dependencies import get_current_user
+from app.asset_memory.service import register_asset
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.storage.r2 import R2ObjectStorage
@@ -558,7 +559,7 @@ async def get_job(
             text(
                 """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
                           approved_max_cost_usd,created_at,updated_at,completed_at,
-                          output_url,output_object_key,error_code,input_payload
+                          output_url,output_object_key,error_code,input_payload,prompt
                    FROM pamasmma_media_generation_jobs
                    WHERE id=:id AND user_id=:uid"""
             ),
@@ -677,6 +678,16 @@ async def get_job(
             },
         )
         updated_row = updated.mappings().first()
+        if updated_row and normalized_status == "completed":
+            await register_asset(
+                db, user_id=user_id, source_type="video", source_id=job_id,
+                filename=f"generated-video-{job_id}.mp4", media_type="video/mp4",
+                storage_key=object_key,
+                storage_state="r2" if object_key else "provider_ephemeral",
+                prompt=str(job.get("prompt") or ""),
+                metadata={"model_id": model_id, "provider": "fal",
+                          "duration_seconds": job.get("duration_seconds")},
+            )
         await db.commit()
 
     if not updated_row:
