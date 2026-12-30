@@ -28,9 +28,17 @@ log = logging.getLogger(__name__)
 FAL_QUEUE = "https://queue.fal.run"
 PIXVERSE = "fal-ai/pixverse/v6/text-to-video"
 VEO_FAST = "fal-ai/veo3.1/fast"
+WAN_EDIT = "fal-ai/wan/v2.7/edit-video"
 OUTPUT_HOSTS = {"fal.media", "v3b.fal.media", "storage.googleapis.com"}
 MAX_R2_VIDEO_BYTES = 64 * 1024 * 1024
 R2_TRANSFER_SEMAPHORE = asyncio.Semaphore(1)
+
+
+class VideoEditCreate(BaseModel):
+    prompt: str = Field(min_length=3, max_length=1800)
+    max_cost_usd: Decimal = Field(ge=Decimal("0.01"), le=Decimal("10"), max_digits=8, decimal_places=4)
+    confirmed: bool = False
+    idempotency_key: str | None = Field(default=None, max_length=160)
 
 
 class VideoJobCreate(BaseModel):
@@ -188,6 +196,16 @@ def _serialize(row) -> dict:
     item["id"] = str(item["id"])
     item["estimated_cost_usd"] = str(item["estimated_cost_usd"])
     item["approved_max_cost_usd"] = str(item["approved_max_cost_usd"])
+    input_payload = item.pop("input_payload", None) or {}
+    duration = input_payload.get("duration", input_payload.get(
+        "source_duration_seconds", input_payload.get("duration_seconds", 0)
+    ))
+    if isinstance(duration, str):
+        duration = duration.lower().removesuffix("s")
+    try:
+        item["duration_seconds"] = int(float(duration))
+    except (TypeError, ValueError):
+        item["duration_seconds"] = None
     return item
 
 
@@ -211,6 +229,13 @@ async def providers(current_user: CurrentUser) -> dict:
                         "id": VEO_FAST,
                         "name": "Veo 3.1 Fast",
                         "category": "cinematic",
+                    },
+                    {
+                        "id": WAN_EDIT,
+                        "name": "Wan 2.7 Video Edit",
+                        "category": "video_to_video_editing",
+                        "max_input_seconds": 10,
+                        "max_cost_per_output_second_usd": "0.10",
                     },
                 ],
             },
@@ -269,7 +294,7 @@ async def create_job(
                        FROM pamasmma_media_generation_jobs
                        WHERE user_id=:uid AND idempotency_key=:idem"""
                 ),
-                {"uid": user_id, "idem": payload.idempotency_key},
+                {"uid": user_id, "idem": "edit:" + payload.idempotency_key},
             )
             existing = prior.mappings().first()
             if existing:
@@ -294,7 +319,7 @@ async def create_job(
                 "body": json.dumps(provider_input),
                 "estimate": estimate,
                 "ceiling": payload.max_cost_usd,
-                "idem": payload.idempotency_key,
+                "idem": "edit:" + payload.idempotency_key if payload.idempotency_key else None,
             },
         )
         await db.commit()
@@ -355,6 +380,138 @@ async def create_job(
     return {"job": await _present_job(_serialize(row)), "reused": False}
 
 
+@router.post("/jobs/{source_job_id}/edit", status_code=202)
+async def edit_video_job(
+    source_job_id: uuid.UUID,
+    payload: VideoEditCreate,
+    current_user: CurrentUser,
+) -> dict:
+    """Apply an instruction-based Wan 2.7 edit to a completed, owned video."""
+    if not payload.confirmed:
+        raise HTTPException(409, "Explicit per-edit cost confirmation is required.")
+    api_key = _fal_key()
+    user_id = str(current_user["user_id"])
+    new_job_id = uuid.uuid4()
+
+    async with _db() as db:
+        if payload.idempotency_key:
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+                {"lock_key": user_id + ":edit:" + payload.idempotency_key},
+            )
+            prior = await db.execute(
+                text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
+                               approved_max_cost_usd,created_at,updated_at,completed_at,
+                               output_url,output_object_key,error_code,input_payload
+                        FROM pamasmma_media_generation_jobs
+                        WHERE user_id=:uid AND idempotency_key=:idem"""),
+                {"uid": user_id, "idem": payload.idempotency_key},
+            )
+            existing = prior.mappings().first()
+            if existing:
+                return {"job": await _present_job(_serialize(existing)), "reused": True}
+        result = await db.execute(
+            text("""SELECT id,output_url,output_object_key,input_payload
+                    FROM pamasmma_media_generation_jobs
+                    WHERE id=:id AND user_id=:uid AND status='completed'"""),
+            {"id": source_job_id, "uid": user_id},
+        )
+        source = result.mappings().first()
+        if not source:
+            raise HTTPException(404, "Completed source video not found.")
+        source_input = source["input_payload"] or {}
+        duration_value = source_input.get("duration", source_input.get("duration_seconds", 0))
+        if isinstance(duration_value, str):
+            duration_value = duration_value.lower().removesuffix("s")
+        try:
+            duration_seconds = int(float(duration_value))
+        except (TypeError, ValueError):
+            duration_seconds = 0
+        if not 2 <= duration_seconds <= 10:
+            raise HTTPException(422, "Wan 2.7 editing supports source clips from 2 to 10 seconds.")
+        estimate = (Decimal("0.10") * duration_seconds).quantize(Decimal("0.0001"))
+        if payload.max_cost_usd < estimate:
+            raise HTTPException(409, f"Approved cost ceiling must be at least USD {estimate:.4f}.")
+        source_url = source["output_url"]
+        if source["output_object_key"]:
+            try:
+                source_url = await R2ObjectStorage(settings).presign_download(
+                    key=source["output_object_key"], expires_seconds=900
+                )
+            except Exception as exc:
+                raise HTTPException(503, "Private source video storage is unavailable.") from exc
+        else:
+            source_url = _safe_output_url(source_url)
+        if not source_url:
+            raise HTTPException(409, "The source video has no safe, accessible media URL.")
+        provider_input = {"prompt": payload.prompt, "video_url": source_url}
+        await db.execute(
+            text("""INSERT INTO pamasmma_media_generation_jobs
+                    (id,user_id,provider,model_id,prompt,status,input_payload,
+                     estimated_cost_usd,approved_max_cost_usd,idempotency_key)
+                    VALUES (:id,:uid,'fal',:model,:prompt,'submitting',
+                            CAST(:body AS jsonb),:estimate,:ceiling,:idem)"""),
+            {
+                "id": new_job_id,
+                "uid": user_id,
+                "model": WAN_EDIT,
+                "prompt": payload.prompt,
+                "body": json.dumps({
+                    "source_job_id": str(source_job_id),
+                    "source_duration_seconds": duration_seconds,
+                    "edit_prompt": payload.prompt,
+                }),
+                "estimate": estimate,
+                "ceiling": payload.max_cost_usd,
+                "idem": payload.idempotency_key,
+            },
+        )
+        await db.commit()
+
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
+            response = await client.post(
+                f"{FAL_QUEUE}/{quote(WAN_EDIT, safe='/')}",
+                headers={"Authorization": f"Key {api_key}", "Content-Type": "application/json"},
+                json=provider_input,
+            )
+            response.raise_for_status()
+            request_id = response.json().get("request_id")
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError("missing_provider_request_id")
+    except Exception as exc:
+        log.warning(
+            "fal video edit submission failed",
+            extra={"job_id": str(new_job_id), "error_type": type(exc).__name__},
+        )
+        async with _db() as db:
+            await db.execute(
+                text("""UPDATE pamasmma_media_generation_jobs
+                        SET status='failed',error_code='provider_submission_failed',
+                            completed_at=NOW(),updated_at=NOW()
+                        WHERE id=:id AND user_id=:uid"""),
+                {"id": new_job_id, "uid": user_id},
+            )
+            await db.commit()
+        raise HTTPException(502, "Video editing provider submission failed.") from exc
+
+    async with _db() as db:
+        updated = await db.execute(
+            text("""UPDATE pamasmma_media_generation_jobs
+                    SET status='queued',provider_request_id=:rid,updated_at=NOW()
+                    WHERE id=:id AND user_id=:uid
+                    RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                              approved_max_cost_usd,created_at,updated_at,completed_at,
+                              output_url,output_object_key,error_code"""),
+            {"rid": request_id, "id": new_job_id, "uid": user_id},
+        )
+        row = updated.mappings().first()
+        await db.commit()
+    if not row:
+        raise HTTPException(500, "Video edit ledger update failed.")
+    return {"job": await _present_job(_serialize(row)), "reused": False}
+
+
 @router.get("/jobs")
 async def list_jobs(
     current_user: CurrentUser,
@@ -365,7 +522,7 @@ async def list_jobs(
             text(
                 """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
                           approved_max_cost_usd,created_at,updated_at,completed_at,
-                          output_url,output_object_key,error_code
+                          output_url,output_object_key,error_code,input_payload
                    FROM pamasmma_media_generation_jobs
                    WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""
             ),
@@ -391,7 +548,7 @@ async def get_job(
             text(
                 """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
                           approved_max_cost_usd,created_at,updated_at,completed_at,
-                          output_url,output_object_key,error_code
+                          output_url,output_object_key,error_code,input_payload
                    FROM pamasmma_media_generation_jobs
                    WHERE id=:id AND user_id=:uid"""
             ),
@@ -499,7 +656,7 @@ async def get_job(
                    WHERE id=:id AND user_id=:uid
                    RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
                              approved_max_cost_usd,created_at,updated_at,completed_at,
-                             output_url,output_object_key,error_code"""
+                             output_url,output_object_key,error_code,input_payload"""
             ),
             {
                 "status": normalized_status,
