@@ -9,7 +9,7 @@ type MediaItem = { id: string; type: "image" | "video"; name: string; status?: s
 
 export function CreativeWorkspacePanel() {
   const [projectRows, setProjectRows] = useState<Awaited<ReturnType<typeof projects.list>>["projects"]>([]);
-  const [accountRows, setAccountRows] = useState<Row[]>([]);
+  const [accountRows, setAccountRows] = useState<Awaited<ReturnType<typeof social.accounts>>["accounts"]>([]);
   const [imageRows, setImageRows] = useState<Row[]>([]);
   const [videoRows, setVideoRows] = useState<VideoGenerationJob[]>([]);
   const [links, setLinks] = useState<Row[]>([]);
