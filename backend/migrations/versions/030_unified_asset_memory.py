@@ -21,6 +21,7 @@ def upgrade() -> None:
         sa.Column("size_bytes", sa.BigInteger()),
         sa.Column("content_hash", sa.String(64)),
         sa.Column("storage_key", sa.Text()),
+        sa.Column("content", sa.LargeBinary()),
         sa.Column("storage_state", sa.String(24), nullable=False, server_default="metadata_only"),
         sa.Column("prompt", sa.Text(), nullable=False, server_default=""),
         sa.Column("metadata", postgresql.JSONB(), nullable=False,
