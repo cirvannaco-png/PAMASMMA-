@@ -65,8 +65,9 @@ def _db():
 
 def _estimate(payload: VideoJobCreate) -> Decimal:
     if payload.model_id == VEO_FAST:
-        # Conservative estimate based on the documented eight-second example.
-        return Decimal("1.2000")
+        # Veo 3.1 Fast defaults to eight seconds at 720p/1080p.
+        rate = Decimal("0.1500") if payload.generate_audio else Decimal("0.1000")
+        return (rate * 8).quantize(Decimal("0.0001"))
     rates = {
         ("360p", False): Decimal("0.025"),
         ("360p", True): Decimal("0.035"),
@@ -93,8 +94,17 @@ def _provider_input(payload: VideoJobCreate) -> dict:
             "generate_audio_switch": payload.generate_audio,
             "enable_safety_checker": True,
         }
-    # Keep the Veo request to its documented required field.
-    return {"prompt": payload.prompt}
+    # Veo 3.1 Fast supports 4s, 6s or 8s; use the documented 8s default
+    # so the provider request and estimate remain deterministic.
+    return {
+        "prompt": payload.prompt,
+        "aspect_ratio": payload.aspect_ratio,
+        "duration": "8s",
+        "resolution": payload.resolution,
+        "generate_audio": payload.generate_audio,
+        "auto_fix": True,
+        "safety_tolerance": "4",
+    }
 
 
 def _safe_output_url(value: object) -> str | None:
@@ -223,6 +233,8 @@ async def create_job(
     """Submit one explicitly approved video-generation request to fal."""
     if len(payload.prompt.encode("utf-8")) > 2048:
         raise HTTPException(422, "Prompt exceeds the provider's 2,048-byte limit.")
+    if payload.model_id == VEO_FAST and payload.aspect_ratio not in {"16:9", "9:16"}:
+        raise HTTPException(422, "Veo 3.1 Fast supports only 16:9 and 9:16 aspect ratios.")
     if not payload.confirmed:
         raise HTTPException(409, "Explicit per-job confirmation is required.")
 
