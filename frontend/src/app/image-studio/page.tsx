@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { imageStudio } from "@/lib/api";
+import { assetMemory, imageStudio } from "@/lib/api";
 import { CreativeWorkspacePanel } from "@/components/creative/CreativeWorkspacePanel";
 import VideoGenerationPanel from "@/app/media/VideoGenerationPanel";
 import { useAuth } from "@/hooks/useAuth";
@@ -14,6 +14,9 @@ export default function ImageStudioPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring } = useAuth();
   const [assets, setAssets] = useState<Row[]>([]);
+  const [memoryAssets, setMemoryAssets] = useState<Row[]>([]);
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [memoryLoading, setMemoryLoading] = useState(false);
   const [kits, setKits] = useState<Row[]>([]);
   const [approvals, setApprovals] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +45,8 @@ export default function ImageStudioPage() {
         imageStudio.assets(), imageStudio.brandKits(), imageStudio.approvals(),
       ]);
       setAssets(a.assets); setKits(k.brand_kits); setApprovals(p.approvals);
+      try { const memory = await assetMemory.list({ limit: 100 }); setMemoryAssets(memory.assets); }
+      catch { setMemoryAssets([]); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Image Studio could not load.");
     } finally { setLoading(false); }
@@ -75,6 +80,29 @@ export default function ImageStudioPage() {
 
   const openAsset = async (assetId: string, label: string) => {
     await showPreview(assetId, label);
+  };
+
+  const retrieveMemoryAsset = async (item: Row) => {
+    const sourceType = String(item.source_type) as "image" | "video" | "knowledge";
+    const sourceId = String(item.source_id);
+    const filename = String(item.filename || "pamasmma-asset");
+    try {
+      if (sourceType === "image") {
+        await showPreview(sourceId, filename);
+        return;
+      }
+      const blob = await assetMemory.content(sourceType, sourceId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Saved asset could not be retrieved.");
+    }
   };
 
   const upload = async () => {
@@ -167,6 +195,23 @@ export default function ImageStudioPage() {
 
         <CreativeWorkspacePanel />
         <VideoGenerationPanel />
+
+        <section className="my-6 rounded-2xl border border-zinc-800 bg-[#101115] p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs tracking-[0.22em] text-[#b99a58]">PERSISTENT MEMORY</p>
+              <h2 className="mt-1 text-lg font-medium">Unified asset memory</h2>
+              <p className="mt-1 text-xs text-zinc-500">Search registered images, generated videos and knowledge uploads retained by PAMASMMA.</p>
+            </div>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <input value={memoryQuery} onChange={(event) => setMemoryQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void (async () => { setMemoryLoading(true); try { const result = await assetMemory.list({ query: memoryQuery, limit: 100 }); setMemoryAssets(result.assets); } catch (error) { toast.error(error instanceof Error ? error.message : "Asset memory search failed."); } finally { setMemoryLoading(false); } })(); }} placeholder="Search saved assets…" className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-[#090a0d] px-3 py-2 text-sm outline-none focus:border-[#b99a58] sm:w-64" />
+              <button disabled={memoryLoading} onClick={async () => { setMemoryLoading(true); try { const result = await assetMemory.list({ query: memoryQuery, limit: 100 }); setMemoryAssets(result.assets); } catch (error) { toast.error(error instanceof Error ? error.message : "Asset memory search failed."); } finally { setMemoryLoading(false); } }} className="rounded-lg border border-[#b99a58]/50 px-3 py-2 text-xs text-[#d7bd83] disabled:opacity-40">{memoryLoading ? "Searching…" : "Search"}</button>
+            </div>
+          </div>
+          <div className="mt-4">
+            {memoryAssets.length === 0 ? <p className="text-sm text-zinc-500">No registered assets match this search yet.</p> : <ul className="divide-y divide-zinc-800">{memoryAssets.map((item) => <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm">{String(item.filename)}</p><p className="text-xs text-zinc-500">{String(item.source_type)} · {String(item.media_type)} · {item.size_bytes ? Math.ceil(Number(item.size_bytes) / 1024) + " KB" : "size unavailable"}</p></div><div className="flex shrink-0 items-center gap-3"><span className={String(item.storage_state) === "r2" || String(item.storage_state) === "database" ? "rounded-full border border-emerald-900 px-2 py-1 text-[10px] text-emerald-300" : "rounded-full border border-amber-900 px-2 py-1 text-[10px] text-amber-300"}>{String(item.storage_state).replaceAll("_", " ")}</span><button onClick={() => void retrieveMemoryAsset(item)} className="text-xs text-[#d7bd83] hover:text-white">Retrieve</button></div></li>)}</ul>}
+          </div>
+        </section>
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border border-zinc-800 bg-[#101115] p-5">

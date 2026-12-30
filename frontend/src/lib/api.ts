@@ -752,6 +752,32 @@ export const jarvis = {
 };
 
 
+export const assetMemory = {
+  list: (filters: { query?: string; source_type?: "image" | "video" | "knowledge"; limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.query) params.set("query", filters.query);
+    if (filters.source_type) params.set("source_type", filters.source_type);
+    if (filters.limit) params.set("limit", String(filters.limit));
+    if (filters.offset) params.set("offset", String(filters.offset));
+    const query = params.toString();
+    return apiFetch<{ assets: Array<Record<string, unknown>>; count: number; limit: number; offset: number }>(
+      "/asset-memory" + (query ? "?" + query : ""),
+    );
+  },
+  content: async (sourceType: "image" | "video" | "knowledge", sourceId: string): Promise<Blob> => {
+    const url = API_BASE + "/asset-memory/" + sourceType + "/" + encodeURIComponent(sourceId) + "/content";
+    const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    await waitForApiReady();
+    let response = await request(_accessToken);
+    if (response.status === 401 && _refreshToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) response = await request(refreshed.access_token);
+    }
+    if (!response.ok) throw new Error("This asset is not available as a retained file.");
+    return response.blob();
+  },
+};
+
 export const imageStudio = {
   assets: () => apiFetch<{ assets: Array<Record<string, unknown>>; count: number }>("/image-studio/assets"),
   uploadAsset: (file: File, prompt = "") => {
