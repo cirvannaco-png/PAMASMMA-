@@ -1,8 +1,8 @@
 from decimal import Decimal
 
 from app.media.router import (
-    MODEL_PIXVERSE,
-    MODEL_VEO_FAST,
+    PIXVERSE,
+    VEO_FAST,
     VideoJobCreate,
     _estimate,
     _provider_input,
@@ -12,7 +12,7 @@ from app.media.router import (
 
 def test_pixverse_estimate_uses_resolution_and_audio_rate():
     payload = VideoJobCreate(
-        model_id=MODEL_PIXVERSE,
+        model_id=PIXVERSE,
         prompt="A cinematic product launch in a dark studio",
         duration_seconds=5,
         resolution="720p",
@@ -25,7 +25,7 @@ def test_pixverse_estimate_uses_resolution_and_audio_rate():
 
 def test_veo_estimate_uses_conservative_eight_second_ceiling():
     payload = VideoJobCreate(
-        model_id=MODEL_VEO_FAST,
+        model_id=VEO_FAST,
         prompt="A sweeping cinematic aerial shot over a coastal city",
         max_cost_usd=Decimal("1.2000"),
         confirmed=True,
@@ -35,7 +35,7 @@ def test_veo_estimate_uses_conservative_eight_second_ceiling():
 
 def test_model_payloads_do_not_leak_foreign_model_fields():
     pixverse = VideoJobCreate(
-        model_id=MODEL_PIXVERSE,
+        model_id=PIXVERSE,
         prompt="A cinematic product launch in a dark studio",
         duration_seconds=8,
         resolution="1080p",
@@ -43,7 +43,7 @@ def test_model_payloads_do_not_leak_foreign_model_fields():
         confirmed=True,
     )
     veo = VideoJobCreate(
-        model_id=MODEL_VEO_FAST,
+        model_id=VEO_FAST,
         prompt="A sweeping cinematic aerial shot over a coastal city",
         max_cost_usd=Decimal("1.2000"),
         confirmed=True,
@@ -65,7 +65,7 @@ def test_provider_output_url_is_allowlisted():
 
 def test_veo_audio_estimate_includes_audio_rate():
     payload = VideoJobCreate(
-        model_id=MODEL_VEO_FAST,
+        model_id=VEO_FAST,
         prompt="A cinematic close-up of a jazz musician performing on stage",
         generate_audio=True,
         max_cost_usd=Decimal("1.2000"),
