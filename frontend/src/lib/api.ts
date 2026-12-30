@@ -1094,3 +1094,37 @@ export const prime = {
       `/prime/inbox/sync/gmail/${encodeURIComponent(accountId)}`, { method: "POST" },
     ),
 };
+
+
+export interface VideoGenerationJob {
+  id: string;
+  status: "submitting" | "queued" | "in_progress" | "completed" | "failed";
+  provider_request_id: string | null;
+  model_id: string;
+  estimated_cost_usd: string;
+  approved_max_cost_usd: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  output_url: string | null;
+  error_code: string | null;
+}
+
+export const videoStudio = {
+  providers: () => apiFetch<{ providers: Array<Record<string, unknown>> }>("/media/providers"),
+  createJob: (body: {
+    model_id: "fal-ai/pixverse/v6/text-to-video" | "fal-ai/veo3.1/fast";
+    prompt: string;
+    duration_seconds: number;
+    resolution: "360p" | "540p" | "720p" | "1080p";
+    aspect_ratio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9" | "2:3" | "3:2";
+    generate_audio: boolean;
+    max_cost_usd: string;
+    confirmed: true;
+    idempotency_key: string;
+  }) => apiFetch<{ job: VideoGenerationJob; reused: boolean }>("/media/jobs", {
+    method: "POST", body: JSON.stringify(body),
+  }),
+  listJobs: () => apiFetch<{ jobs: VideoGenerationJob[] }>("/media/jobs"),
+  getJob: (id: string) => apiFetch<{ job: VideoGenerationJob }>("/media/jobs/" + encodeURIComponent(id)),
+};
