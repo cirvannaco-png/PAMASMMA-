@@ -424,7 +424,7 @@ class CognitiveEngine:
                             content=(
                                 f"Title: {browser_result.get('title', '')}\n"
                                 f"URL: {browser_result.get('url', browser_url)}\n"
-                                f"Rendered page evidence: {browser_result['text'][:8000]}"
+                                f"Rendered page evidence: {browser_result['text'][:24000]}"
                             ),
                             memory_type=MemoryType.SEMANTIC,
                             reliability=0.8,
@@ -590,22 +590,21 @@ class CognitiveEngine:
         specialist_text=None,
         founder_corrections: str = "- none",
     ) -> str:
-        memory = "\n".join(
-            (
-                f"- [{item.memory_type.value} "
-                f"score={item.score:.2f} "
-                f"reliability={item.reliability:.2f}] "
-                f"{item.content[:1200]}"
-                + (
-                    f" [SOURCE: {item.metadata.get('url')}]"
-                    if item.metadata.get("source") in {"public_web", "browser"}
-                    else ""
-                )
+        memory_lines = []
+        for item in context.memories[: settings.intelligence_memory_limit]:
+            source = item.metadata.get("source")
+            excerpt_limit = 24000 if source == "browser" else 6000 if source == "public_web" else 1200
+            source_label = (
+                f" [SOURCE: {item.metadata.get('url')}]"
+                if source in {"public_web", "browser"}
+                else ""
             )
-            for item in context.memories[
-                : settings.intelligence_memory_limit
-            ]
-        ) or "- none"
+            memory_lines.append(
+                f"- [{item.memory_type.value} score={item.score:.2f} "
+                f"reliability={item.reliability:.2f}] "
+                f"{item.content[:excerpt_limit]}{source_label}"
+            )
+        memory = "\n".join(memory_lines) or "- none"
 
         beliefs = "\n".join(
             (
