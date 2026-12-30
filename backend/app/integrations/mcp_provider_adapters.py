@@ -9,6 +9,30 @@ import re
 from urllib.parse import urlparse
 
 _HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+_GOOGLE_WORKSPACE_MCP_HOSTS = {
+    "gmailmcp.googleapis.com",
+    "drivemcp.googleapis.com",
+    "docsmcp.googleapis.com",
+    "sheetsmcp.googleapis.com",
+    "slidesmcp.googleapis.com",
+    "calendarmcp.googleapis.com",
+    "chatmcp.googleapis.com",
+    "tasksmcp.googleapis.com",
+    "people.googleapis.com",
+}
+
+
+def is_google_workspace_mcp_endpoint(endpoint: str) -> bool:
+    """Identify Google's documented Workspace MCP endpoints, not arbitrary Google APIs."""
+    parsed = urlparse(endpoint)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return (
+        parsed.scheme == "https"
+        and host in _GOOGLE_WORKSPACE_MCP_HOSTS
+        and parsed.path.startswith("/mcp/")
+    )
+
+
 _BLOCKED_CUSTOM_HEADERS = {
     "accept",
     "connection",
