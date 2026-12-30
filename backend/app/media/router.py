@@ -294,7 +294,7 @@ async def create_job(
                        FROM pamasmma_media_generation_jobs
                        WHERE user_id=:uid AND idempotency_key=:idem"""
                 ),
-                {"uid": user_id, "idem": payload.idempotency_key},
+                {"uid": user_id, "idem": "edit:" + payload.idempotency_key},
             )
             existing = prior.mappings().first()
             if existing:
@@ -319,7 +319,7 @@ async def create_job(
                 "body": json.dumps(provider_input),
                 "estimate": estimate,
                 "ceiling": payload.max_cost_usd,
-                "idem": payload.idempotency_key,
+                "idem": "edit:" + payload.idempotency_key if payload.idempotency_key else None,
             },
         )
         await db.commit()
