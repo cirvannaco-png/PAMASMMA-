@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { imageStudio } from "@/lib/api";
+import { CreativeWorkspacePanel } from "@/components/creative/CreativeWorkspacePanel";
+import VideoGenerationPanel from "@/app/media/VideoGenerationPanel";
 import { useAuth } from "@/hooks/useAuth";
 
 type Row = Record<string, unknown>;
@@ -83,7 +85,7 @@ export default function ImageStudioPage() {
       setFile(null); setPrompt("");
       await refresh();
       await showPreview(String(result.asset.id), String(result.asset.filename ?? file.name));
-      toast.success("Image saved to your private asset library.");
+      toast.success("Image saved to your private asset library and opened in preview.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Upload failed."); }
     finally { setUploading(false); }
   };
@@ -158,10 +160,13 @@ export default function ImageStudioPage() {
           <div>
             <p className="text-xs tracking-[0.28em] text-[#b99a58]">PAMASMMA / CREATIVE WORKSPACE</p>
             <h1 className="mt-2 text-3xl font-semibold">Image Studio</h1>
-            <p className="mt-2 max-w-2xl text-sm text-zinc-400">A private home for campaign imagery, brand identity and governed approvals.</p>
+            <p className="mt-2 max-w-2xl text-sm text-zinc-400">Create and edit images and videos, then organise every asset around the projects and social campaigns it serves.</p>
           </div>
           <button onClick={() => router.push("/dashboard")} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:border-[#b99a58]">Back to dashboard</button>
         </header>
+
+        <CreativeWorkspacePanel />
+        <VideoGenerationPanel />
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border border-zinc-800 bg-[#101115] p-5">
