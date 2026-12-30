@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
+from app.storage.r2 import R2ObjectStorage
 
 router = APIRouter(prefix="/creative-workspace", tags=["Creative Workspace"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -64,7 +65,8 @@ async def list_links(
                             ELSE v.prompt END AS source_prompt,
                        CASE WHEN l.source_type='image' THEN i.id::text
                             ELSE v.id::text END AS source_ref,
-                       v.status AS video_status
+                       v.status AS video_status,v.output_url AS video_url,
+                       v.output_object_key AS video_object_key
                 FROM pamasmma_creative_asset_links l
                 LEFT JOIN pamasmma_projects p ON p.id=l.project_id AND p.user_id=l.user_id
                 LEFT JOIN pamasmma_social_accounts a ON a.id=l.social_account_id AND a.user_id=l.user_id
@@ -78,7 +80,17 @@ async def list_links(
             {"uid": uid, "project_id": project_id, "social_account_id": social_account_id},
         )
         rows = [dict(row) for row in result.mappings().all()]
+    storage = R2ObjectStorage(settings)
     for row in rows:
+        if row["source_type"] == "video":
+            object_key = row.pop("video_object_key", None)
+            if object_key:
+                try:
+                    row["video_url"] = await storage.presign_download(key=object_key, expires_seconds=300)
+                except Exception:
+                    row["video_url"] = None
+        else:
+            row.pop("video_object_key", None)
         for key in ("id", "source_id", "project_id", "social_account_id"):
             if row.get(key) is not None:
                 row[key] = str(row[key])
@@ -101,7 +113,7 @@ async def create_link(payload: CreativeAssetLinkInput, current_user: CurrentUser
             )
         else:
             source = await session.execute(
-                text("SELECT id FROM pamasmma_media_generation_jobs WHERE id=:id AND user_id=:uid"),
+                text("SELECT id FROM pamasmma_media_generation_jobs WHERE id=:id AND user_id=:uid AND status='completed'"),
                 {"id": payload.source_id, "uid": uid},
             )
         if not source.first():
