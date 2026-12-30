@@ -1,5 +1,6 @@
 """Governed MCP bridge with persisted MCP SDK OAuth client support."""
 import asyncio
+import hashlib
 import ipaddress
 import json
 import logging
@@ -435,11 +436,10 @@ def _oauth_client(
                 "user_id": user_id,
                 "connector_id": str(connector["id"]),
                 "flow_id": flow_id,
-                "connector_updated_at": (
-                    connector["updated_at"].isoformat()
-                    if hasattr(connector.get("updated_at"), "isoformat")
-                    else str(connector.get("updated_at") or "")
-                ),
+                # OAuth client registration is persisted during discovery and
+                # updates the row's updated_at timestamp. Bind callbacks to the
+                # actual connector configuration instead of that mutable timestamp.
+                "connector_config_fingerprint": _oauth_connector_config_fingerprint(connector),
             },
             ttl=settings.mcp_oauth_flow_timeout_seconds,
         )
@@ -1174,6 +1174,23 @@ async def begin_oauth_authorization(user_id: str, connector_id: str) -> dict[str
     raise TimeoutError("MCP server did not complete OAuth discovery in time.")
 
 
+def _oauth_connector_config_fingerprint(connector: dict[str, Any]) -> str:
+    """Fingerprint OAuth-relevant connector settings without mutable token metadata."""
+    config = {
+        "id": str(connector.get("id") or ""),
+        "name": str(connector.get("name") or ""),
+        "endpoint": str(connector.get("endpoint") or ""),
+        "auth_mode": str(connector.get("auth_mode") or ""),
+        "oauth_scopes": str(connector.get("oauth_scopes") or ""),
+        "enabled": bool(connector.get("enabled", True)),
+        # Hash the encrypted custom-header blob; never place credential material
+        # in OAuth state or logs. OAuth registration/token columns are excluded.
+        "custom_headers_enc": str(connector.get("custom_headers_enc") or ""),
+    }
+    payload = json.dumps(config, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 async def receive_oauth_callback(
     code: str | None,
     state: str,
@@ -1220,14 +1237,21 @@ async def receive_oauth_callback(
                 "MCP OAuth callback issuer does not match the connector's registered authorization server."
             )
 
-    expected_updated_at = str(pending.get("connector_updated_at") or "")
-    current_updated_at = (
-        connector["updated_at"].isoformat()
-        if hasattr(connector.get("updated_at"), "isoformat")
-        else str(connector.get("updated_at") or "")
-    )
-    if expected_updated_at and current_updated_at != expected_updated_at:
-        raise ValueError("MCP OAuth connector state changed; start a new authorization.")
+    expected_fingerprint = str(pending.get("connector_config_fingerprint") or "")
+    if expected_fingerprint:
+        if expected_fingerprint != _oauth_connector_config_fingerprint(connector):
+            raise ValueError("MCP OAuth connector configuration changed; start a new authorization.")
+    else:
+        # Compatibility for a short-lived flow created by an older application
+        # instance before this fingerprint was introduced.
+        expected_updated_at = str(pending.get("connector_updated_at") or "")
+        current_updated_at = (
+            connector["updated_at"].isoformat()
+            if hasattr(connector.get("updated_at"), "isoformat")
+            else str(connector.get("updated_at") or "")
+        )
+        if expected_updated_at and current_updated_at != expected_updated_at:
+            raise ValueError("MCP OAuth connector state changed; start a new authorization.")
 
     callback: dict[str, Any] = {"state": state, "iss": issuer}
     if error or not code:
