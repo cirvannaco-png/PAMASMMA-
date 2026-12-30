@@ -76,11 +76,11 @@ def upgrade() -> None:
             (id,user_id,source_type,source_id,filename,media_type,size_bytes,
              content_hash,storage_key,storage_state,prompt,metadata,created_at,updated_at)
         SELECT gen_random_uuid(),user_id,'knowledge',id,filename,
-               COALESCE(metadata->>'content_type',media_type,'application/octet-stream'),
-               size_bytes,content_hash,metadata->>'object_key',
-               CASE WHEN metadata->>'object_key' IS NOT NULL THEN 'r2'
+               COALESCE((metadata::jsonb)->>'content_type',media_type,'application/octet-stream'),
+               size_bytes,content_hash,(metadata::jsonb)->>'object_key',
+               CASE WHEN (metadata::jsonb)->>'object_key' IS NOT NULL THEN 'r2'
                     ELSE 'metadata_only' END,
-               '',COALESCE(metadata,'{}'::jsonb),created_at,NOW()
+               '',COALESCE(metadata::jsonb,'{}'::jsonb),created_at,NOW()
         FROM pamasmma_knowledge_sources
         ON CONFLICT (user_id,source_type,source_id) DO NOTHING
     """)
