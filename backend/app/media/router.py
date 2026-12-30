@@ -179,7 +179,7 @@ async def create_job(payload: VideoJobCreate,current_user: CurrentUser) -> dict:
 async def list_jobs(current_user: CurrentUser,limit:int=Query(default=20,ge=1,le=100))->dict:
     async with _db() as db:
         result=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-            created_at,updated_at,completed_at,output_url,error_code FROM pamasmma_media_generation_jobs
+            created_at,updated_at,completed_at,output_url,output_object_key,error_code FROM pamasmma_media_generation_jobs
             WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""),{"uid":str(current_user["user_id"]),"limit":limit})
         return {"jobs":[await _present_job(_serialize(row)) for row in result.mappings().all()]}
 
@@ -193,7 +193,7 @@ async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
         row=result.mappings().first()
     if not row: raise HTTPException(404,"Video job not found.")
     job=_serialize(row)
-    if job["status"] not in {"queued","in_progress"} or not job.get("provider_request_id"): return {"job":job}
+    if job["status"] not in {"queued","in_progress"} or not job.get("provider_request_id"): return {"job":await _present_job(job)}
     key=_key(); model=str(job["model_id"]); rid=str(job["provider_request_id"])
     base=f"{QUEUE}/{quote(model,safe='/')}/requests/{quote(rid,safe='')}"
     try:
@@ -201,6 +201,7 @@ async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
             status_response=await client.get(base+"/status",headers={"Authorization":f"Key {key}"})
             status_response.raise_for_status(); provider_status=str(status_response.json().get("status","")).upper()
             output=None
+            object_key=None
             if provider_status=="COMPLETED":
                 result_response=await client.get(base,headers={"Authorization":f"Key {key}"})
                 result_response.raise_for_status(); data=result_response.json()
