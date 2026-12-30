@@ -14,6 +14,7 @@ from app.auth.router import router as auth_router
 from app.background.worker import run as run_background_worker
 from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
+from app.creative_workspace.router import router as creative_workspace_router
 from app.database import close_db, init_db, pg_event_bus
 from app.events.handlers import (
     handle_cognitive_invocation,
@@ -181,6 +182,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(persona_router, prefix="/api/v1")
     app.include_router(image_studio_router, prefix="/api/v1")
+    app.include_router(creative_workspace_router, prefix="/api/v1")
     app.include_router(media_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
