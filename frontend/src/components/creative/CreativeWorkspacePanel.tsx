@@ -72,7 +72,8 @@ export function CreativeWorkspacePanel() {
         content: "Act as PAMASMMA's Creator Economy intelligence system. Coordinate this creative work as one coherent project/social workflow. Return: (1) the creative objective, (2) recommended image/video deliverables and platform variants, (3) concrete editing/generation prompts, (4) a production sequence with dependencies, (5) review and publishing checks. Do not publish or spend money. Respect the attached project and social account context. Context:\n" + JSON.stringify(context, null, 2),
       }]);
       setAiPlan(result.response);
-      toast.success("PAMASMMA AI prepared the creative workflow.");
+      setBrief((current) => ((current.trim() ? current.trim() + "\\n\\n" : "") + "PAMASMMA AI plan:\\n" + result.response).slice(0, 4000));
+      toast.success("PAMASMMA AI prepared the plan. Attach an asset to save it with the project workflow.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "PAMASMMA AI could not prepare the workflow.");
     } finally {
