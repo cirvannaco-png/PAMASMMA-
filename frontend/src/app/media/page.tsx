@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { integrations, mcp } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import VideoGenerationPanel from "./VideoGenerationPanel";
 
 type Connector = Record<string, unknown>;
 type Tool = Record<string, unknown>;
@@ -116,6 +117,7 @@ export default function MediaStudioPage() {
   return (
     <main className="pamasmma-page" style={{ minHeight: "100vh", background: "#04040D", color: "#D0D0EC", padding: 24 }}>
       <div style={{ maxWidth: 1040, margin: "0 auto" }}>
+        <VideoGenerationPanel />
         <button onClick={() => router.push("/dashboard")} style={{ border: 0, background: "none", color: "#9A8BE8", cursor: "pointer", marginBottom: 18 }}>← Dashboard</button>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 16, flexWrap: "wrap" }}>
           <div>
