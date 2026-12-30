@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     cloudflare_ai_gateway_id: str = "pamasmma"
     cloudflare_ai_timeout_seconds: int = 60
     cloudflare_ai_fallback_enabled: bool = False
+    # Task-aware Cloudflare fast paths are disabled by default; enable in staging
+    # only after latency and response-quality benchmarks pass.
+    cloudflare_ai_routine_enabled: bool = False
+    cloudflare_ai_moderate_enabled: bool = False
 
     # Isolated Cloudflare Browser Run and Workers AI edge gateway.
     browser_worker_url: str | None = None
@@ -283,11 +287,13 @@ class Settings(BaseSettings):
             raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
         if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
             raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
-        if self.cloudflare_ai_fallback_enabled and not (
-            all(cloudflare_ai_values) or all(browser_values)
-        ):
+        if (
+            self.cloudflare_ai_fallback_enabled
+            or self.cloudflare_ai_routine_enabled
+            or self.cloudflare_ai_moderate_enabled
+        ) and not (all(cloudflare_ai_values) or all(browser_values)):
             raise ValueError(
-                "Cloudflare AI fallback requires the authenticated edge worker or direct Workers AI credentials."
+                "Cloudflare AI routing requires the authenticated edge worker or direct Workers AI credentials."
             )
         if self.gemini_thinking_level not in {"low", "medium", "high"}:
             raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
