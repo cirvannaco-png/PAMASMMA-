@@ -88,7 +88,27 @@ export async function queueEncryptedMutation(
   const db = await openVault();
   try {
     const key = await getUserKey(db, userId);
-    const id = mutation.idempotency_key ?? crypto.randomUUID();
+    let id = mutation.idempotency_key;
+    // Coalesce repeated offline status changes for the same task. Preserve the
+    // original server timestamp so one logical change produces one sync write.
+    if (!id && mutation.entity_type === "project_task" && mutation.operation === "update") {
+      const readTx = db.transaction(MUTATION_STORE, "readonly");
+      const existing = await requestValue<CipherRecord[]>(
+        readTx.objectStore(MUTATION_STORE).index("userId").getAll(userId),
+      );
+      for (const record of existing) {
+        const plaintext = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: new Uint8Array(record.iv) }, key, record.ciphertext,
+        );
+        const draft = JSON.parse(new TextDecoder().decode(plaintext)) as OfflineMutationDraft;
+        if (draft.entity_type === "project_task" && draft.entity_id === mutation.entity_id &&
+            draft.operation === "update") {
+          id = draft.idempotency_key;
+          break;
+        }
+      }
+    }
+    id = id ?? crypto.randomUUID();
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plaintext = new TextEncoder().encode(JSON.stringify({ ...mutation, idempotency_key: id }));
     const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
