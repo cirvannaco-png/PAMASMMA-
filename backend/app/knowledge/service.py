@@ -162,7 +162,7 @@ async def ingest_file(
             object_key = stored.key
             retained_content = None
             storage_state = "r2"
-        except Exception:
+        except Exception as exc:
             log.exception("Knowledge source R2 persistence failed", extra={"source_id": source_id})
             raise RuntimeError("Knowledge file could not be durably stored; ingestion was stopped.") from exc
     source_metadata = {
