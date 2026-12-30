@@ -31,7 +31,7 @@ Prices are estimates, not guarantees. Each paid request requires explicit confir
 - GET /api/v1/media/jobs/{job_id}
 
 ## Secrets and deployment
-Add FAL_API_KEY only to the staging API service secret store. Never use a frontend-prefixed variable, browser storage, source code or CI log. No production key is enabled by this change.
+Add FAL_API_KEY (preferred) or FAL_KEY (OpenMontage/fal SDK-compatible alias) only to the staging API service secret store. Never use a frontend-prefixed variable, browser storage, source code or CI log. No production key is enabled by this change.
 
 ## Open Generative AI
 The upstream studio is separate from its hosted MuAPI inference service. PAMASMMA already has the owner-authorized open-generative-ai MCP profile. Keep that approval and credential boundary; do not embed the upstream client unchanged because it stores keys in browser localStorage and assumes direct MuAPI calls.
