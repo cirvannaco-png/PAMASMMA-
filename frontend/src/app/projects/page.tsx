@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { backgroundJobs, prime, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeProjectRecord, type PrimeTask } from "@/lib/api";
-import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations } from "@/lib/offline-vault";
+import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations, readEncryptedSnapshot, writeEncryptedSnapshot } from "@/lib/offline-vault";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
@@ -42,6 +42,7 @@ export default function ProjectsPage() {
   const [offlineConflicts, setOfflineConflicts] = useState<Array<{ idempotency_key: string; result: unknown }>>([]);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
+  const syncOfflineQueueRef = useRef<() => void>(() => undefined);
 
   const openProject = useCallback(async (id: string) => {
     setSelected(id);
@@ -50,23 +51,74 @@ export default function ProjectsPage() {
     try {
       const result = await projects.get(id);
       setTasks(result.tasks);
+      if (userId) void writeEncryptedSnapshot(userId, { projects: items, selected_project_id: id, tasks: result.tasks });
     } catch (error) {
+      if (!navigator.onLine && userId) {
+        try {
+          const snapshot = await readEncryptedSnapshot<{ selected_project_id?: string; tasks?: PrimeTask[]; records?: PrimeProjectRecord[] }>(userId);
+          if (snapshot?.selected_project_id === id) {
+            setTasks(snapshot.tasks ?? []);
+            setRecords(snapshot.records ?? []);
+            toast("Opened the last encrypted project snapshot.");
+            return;
+          }
+        } catch {
+          toast.error("Could not decrypt the cached project snapshot.");
+          return;
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Unable to open project.");
     }
-  }, [items]);
+  }, [items, userId]);
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
   }, [isAuthenticated, isRestoring, router]);
 
   useEffect(() => {
+    const updateOnline = () => setIsOnline(navigator.onLine);
+    updateOnline();
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    if (userId) localStorage.setItem("pamasmma_offline_user", userId);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, [userId]);
+
+  useEffect(() => {
     if (!isAuthenticated) return;
     let alive = true;
-    projects.list().then((result) => { if (alive) setItems(result.projects); })
-      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load projects."))
+    projects.list().then((result) => {
+      if (alive) {
+        setItems(result.projects);
+        if (userId) void writeEncryptedSnapshot(userId, { projects: result.projects });
+      }
+    })
+      .catch(async (error) => {
+        if (!alive) return;
+        if (!navigator.onLine && userId) {
+          try {
+            const snapshot = await readEncryptedSnapshot<{ projects?: PrimeProject[]; selected_project_id?: string; tasks?: PrimeTask[]; records?: PrimeProjectRecord[] }>(userId);
+            if (snapshot?.projects) {
+              setItems(snapshot.projects);
+              if (snapshot.selected_project_id) setSelected(snapshot.selected_project_id);
+              if (snapshot.tasks) setTasks(snapshot.tasks);
+              if (snapshot.records) setRecords(snapshot.records);
+              toast("Showing your encrypted offline workspace snapshot.");
+              return;
+            }
+          } catch {
+            toast.error("Your encrypted offline workspace could not be opened on this device.");
+            return;
+          }
+        }
+        toast.error(error instanceof Error ? error.message : "Could not load projects.");
+      })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userId]);
 
   async function createProject(event: FormEvent) {
     event.preventDefault();
@@ -105,10 +157,15 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (!selected || !isAuthenticated) return;
     let active = true;
-    prime.projectRecords(selected).then((result) => { if (active) setRecords(result.records); })
+    prime.projectRecords(selected).then((result) => {
+      if (active) {
+        setRecords(result.records);
+        if (userId) void writeEncryptedSnapshot(userId, { selected_project_id: selected, records: result.records });
+      }
+    })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load project intelligence."));
     return () => { active = false; };
-  }, [selected, isAuthenticated]);
+  }, [selected, isAuthenticated, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -117,6 +174,7 @@ export default function ProjectsPage() {
       .catch(() => undefined);
     return () => { active = false; };
   }, [userId]);
+
 
   async function saveProjectRecord(event: FormEvent) {
     event.preventDefault();
@@ -174,8 +232,15 @@ export default function ProjectsPage() {
       const remaining = await readEncryptedMutations(userId);
       setOfflineCount(remaining.length);
       if (selected) {
-        const refreshed = await prime.projectRecords(selected);
-        setRecords(refreshed.records);
+        const [refreshed, projectRecords] = await Promise.all([
+          projects.get(selected),
+          prime.projectRecords(selected),
+        ]);
+        setTasks(refreshed.tasks);
+        setRecords(projectRecords.records);
+        await writeEncryptedSnapshot(userId, {
+          projects: items, selected_project_id: selected, tasks: refreshed.tasks, records: projectRecords.records,
+        });
       }
       if (result.conflicts) toast.error(`${result.conflicts} offline change(s) need conflict resolution.`);
       else toast.success(`${result.applied} offline change(s) synchronised.`);
@@ -183,6 +248,14 @@ export default function ProjectsPage() {
       toast.error(error instanceof Error ? error.message : "Offline synchronisation failed.");
     } finally { setSyncingOffline(false); }
   }
+
+  useEffect(() => {
+    syncOfflineQueueRef.current = () => { void syncOfflineQueue(); };
+  }, [userId, syncingOffline, selected, items]);
+
+  useEffect(() => {
+    if (isOnline && isAuthenticated && userId) syncOfflineQueueRef.current();
+  }, [isOnline, isAuthenticated, userId]);
 
   async function resolveOfflineConflict(idempotencyKey: string, retry: boolean) {
     if (!userId) return;
@@ -192,16 +265,29 @@ export default function ProjectsPage() {
       if (!local) return;
       if (retry) {
         const conflict = offlineConflicts.find((item) => item.idempotency_key === idempotencyKey);
-        const detail = conflict?.result as { current?: { version?: number } } | undefined;
-        const version = detail?.current?.version;
-        if (typeof version !== "number") {
-          toast.error("The server did not return a current version. Inspect this change manually.");
-          return;
+        const detail = conflict?.result as { current?: { version?: number; updated_at?: string } } | undefined;
+        if (local.entity_type === "project_task") {
+          const updatedAt = detail?.current?.updated_at;
+          if (!updatedAt) {
+            toast.error("The server did not return the current task version. Inspect this change manually.");
+            return;
+          }
+          await queueEncryptedMutation(userId, {
+            entity_type: local.entity_type, entity_id: local.entity_id,
+            operation: "update", base_version: 0,
+            payload: { ...local.payload, base_updated_at: updatedAt },
+          });
+        } else {
+          const version = detail?.current?.version;
+          if (typeof version !== "number") {
+            toast.error("The server did not return a current version. Inspect this change manually.");
+            return;
+          }
+          await queueEncryptedMutation(userId, {
+            entity_type: local.entity_type, entity_id: local.entity_id,
+            operation: local.operation, base_version: version, payload: local.payload,
+          });
         }
-        await queueEncryptedMutation(userId, {
-          entity_type: local.entity_type, entity_id: local.entity_id,
-          operation: local.operation, base_version: version, payload: local.payload,
-        });
       }
       await acknowledgeEncryptedMutations(userId, [idempotencyKey]);
       const remaining = await readEncryptedMutations(userId);
@@ -241,9 +327,32 @@ export default function ProjectsPage() {
 
   async function updateTask(task: PrimeTask, status: PrimeTask["status"]) {
     if (!selected) return;
+    if (!navigator.onLine) {
+      if (!userId || !task.updated_at) {
+        toast.error("This task has no cached version to safely update offline.");
+        return;
+      }
+      try {
+        await queueEncryptedMutation(userId, {
+          entity_type: "project_task", entity_id: task.id, operation: "update",
+          base_version: 0,
+          payload: { project_id: selected, status, base_updated_at: task.updated_at },
+        });
+        const updated = tasks.map((item) => item.id === task.id ? { ...item, status } : item);
+        setTasks(updated);
+        setOfflineCount((count) => count + 1);
+        void writeEncryptedSnapshot(userId, { projects: items, selected_project_id: selected, tasks: updated, records });
+        toast.success("Task change encrypted on this device. It will sync when you reconnect.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not queue offline task change.");
+      }
+      return;
+    }
     try {
       const result = await projects.updateTask(selected, task.id, { status });
-      setTasks((current) => current.map((item) => item.id === task.id ? result.task : item));
+      const updated = tasks.map((item) => item.id === task.id ? result.task : item);
+      setTasks(updated);
+      if (userId) void writeEncryptedSnapshot(userId, { projects: items, selected_project_id: selected, tasks: updated, records });
     } catch (error) { toast.error(error instanceof Error ? error.message : "Task update failed."); }
   }
 
@@ -303,6 +412,10 @@ export default function ProjectsPage() {
           <div className="flex gap-2"><Link href="/communications" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">Contacts & inbox</Link><Link href="/health" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#C4B5FD]">System health</Link><Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#D8B76A]">← Command centre</Link></div>
         </header>
         <p className="mb-7 max-w-2xl text-sm leading-6 text-[#A9A1B2]">A durable workspace for your initiatives. Projects and tasks are stored in PostgreSQL and scoped to the authenticated founder account.</p>
+        <div className="mb-5 flex items-center justify-between rounded-xl border border-white/[.07] bg-[#0D0C13] px-4 py-3 text-[10px]">
+          <span className="text-[#A9A1B2]">{isOnline ? "ONLINE · changes synchronise automatically" : "OFFLINE · task status changes are encrypted locally"}</span>
+          <span className={isOnline ? "text-[#75D7B0]" : "text-[#D8B76A]"}>{isOnline ? "CONNECTED" : "DEVICE ONLY"}</span>
+        </div>
         <div className="grid gap-6 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
           <section className="rounded-2xl border border-white/[.08] bg-[#14121B] p-5">
             <h2 className="mb-4 text-sm font-semibold">Create a project</h2>

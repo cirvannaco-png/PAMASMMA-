@@ -64,6 +64,7 @@ export function useAuth() {
       // Logout is best-effort; local credentials are still cleared.
     }
     clearAuth();
+    localStorage.removeItem("pamasmma_offline_user");
     router.replace("/auth");
   };
 

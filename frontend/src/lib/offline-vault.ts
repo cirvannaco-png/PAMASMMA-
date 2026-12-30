@@ -8,7 +8,7 @@
  */
 export interface OfflineMutationDraft {
   idempotency_key: string;
-  entity_type: "project_record";
+  entity_type: "project_record" | "project_task";
   entity_id: string;
   operation: "create" | "update" | "delete";
   base_version: number;
@@ -24,9 +24,10 @@ interface CipherRecord {
 }
 
 const DB_NAME = "pamasmma-offline-vault";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const KEY_STORE = "keys";
 const MUTATION_STORE = "mutations";
+const SNAPSHOT_STORE = "snapshots";
 
 function openVault(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
@@ -40,6 +41,9 @@ function openVault(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(MUTATION_STORE)) {
         const store = db.createObjectStore(MUTATION_STORE, { keyPath: "id" });
         store.createIndex("userId", "userId", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+        db.createObjectStore(SNAPSHOT_STORE, { keyPath: "id" });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -84,7 +88,27 @@ export async function queueEncryptedMutation(
   const db = await openVault();
   try {
     const key = await getUserKey(db, userId);
-    const id = mutation.idempotency_key ?? crypto.randomUUID();
+    let id = mutation.idempotency_key;
+    // Coalesce repeated offline status changes for the same task. Preserve the
+    // original server timestamp so one logical change produces one sync write.
+    if (!id && mutation.entity_type === "project_task" && mutation.operation === "update") {
+      const readTx = db.transaction(MUTATION_STORE, "readonly");
+      const existing = await requestValue<CipherRecord[]>(
+        readTx.objectStore(MUTATION_STORE).index("userId").getAll(userId),
+      );
+      for (const record of existing) {
+        const plaintext = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: new Uint8Array(record.iv) }, key, record.ciphertext,
+        );
+        const draft = JSON.parse(new TextDecoder().decode(plaintext)) as OfflineMutationDraft;
+        if (draft.entity_type === "project_task" && draft.entity_id === mutation.entity_id &&
+            draft.operation === "update") {
+          id = draft.idempotency_key;
+          break;
+        }
+      }
+    }
+    id = id ?? crypto.randomUUID();
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plaintext = new TextEncoder().encode(JSON.stringify({ ...mutation, idempotency_key: id }));
     const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
@@ -141,6 +165,69 @@ export async function acknowledgeEncryptedMutations(userId: string, ids: string[
       tx.onerror = () => reject(tx.error ?? new Error("Could not acknowledge offline actions."));
       tx.onabort = () => reject(tx.error ?? new Error("Offline queue acknowledgement was aborted."));
     });
+  } finally {
+    db.close();
+  }
+}
+
+interface SnapshotCipherRecord {
+  id: string;
+  userId: string;
+  iv: ArrayBuffer;
+  ciphertext: ArrayBuffer;
+  updatedAt: number;
+}
+
+export async function writeEncryptedSnapshot(
+  userId: string,
+  partial: Record<string, unknown>,
+): Promise<void> {
+  const db = await openVault();
+  try {
+    const key = await getUserKey(db, userId);
+    const readTx = db.transaction(SNAPSHOT_STORE, "readonly");
+    const previous = await requestValue<SnapshotCipherRecord | undefined>(
+      readTx.objectStore(SNAPSHOT_STORE).get(`workspace:${userId}`),
+    );
+    let snapshot: Record<string, unknown> = {};
+    if (previous) {
+      const plaintext = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: new Uint8Array(previous.iv) }, key, previous.ciphertext,
+      );
+      snapshot = JSON.parse(new TextDecoder().decode(plaintext)) as Record<string, unknown>;
+    }
+    const merged = { ...snapshot, ...partial, cached_at: new Date().toISOString() };
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(merged)),
+    );
+    const tx = db.transaction(SNAPSHOT_STORE, "readwrite");
+    tx.objectStore(SNAPSHOT_STORE).put({
+      id: `workspace:${userId}`, userId, iv: iv.buffer, ciphertext, updatedAt: Date.now(),
+    } satisfies SnapshotCipherRecord);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Could not save offline workspace."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline workspace save was aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function readEncryptedSnapshot<T>(userId: string): Promise<T | null> {
+  const db = await openVault();
+  try {
+    const key = await getUserKey(db, userId);
+    const tx = db.transaction(SNAPSHOT_STORE, "readonly");
+    const record = await requestValue<SnapshotCipherRecord | undefined>(
+      tx.objectStore(SNAPSHOT_STORE).get(`workspace:${userId}`),
+    );
+    if (!record) return null;
+    const plaintext = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: new Uint8Array(record.iv) }, key, record.ciphertext,
+    );
+    return JSON.parse(new TextDecoder().decode(plaintext)) as T;
   } finally {
     db.close();
   }

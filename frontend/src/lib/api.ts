@@ -1065,7 +1065,7 @@ export interface PrimeProjectRecord {
 
 export interface PrimeOfflineMutation {
   idempotency_key: string;
-  entity_type: "project_record";
+  entity_type: "project_record" | "project_task";
   entity_id: string;
   operation: "create" | "update" | "delete";
   base_version: number;
