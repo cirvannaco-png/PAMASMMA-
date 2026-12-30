@@ -593,7 +593,12 @@ class CognitiveEngine:
         memory_lines = []
         for item in context.memories[: settings.intelligence_memory_limit]:
             source = item.metadata.get("source")
-            excerpt_limit = 24000 if source == "browser" else 6000 if source == "public_web" else 1200
+            if source == "browser":
+                excerpt_limit = 24000
+            elif source == "public_web":
+                excerpt_limit = 6000
+            else:
+                excerpt_limit = 1200
             source_label = (
                 f" [SOURCE: {item.metadata.get('url')}]"
                 if source in {"public_web", "browser"}
