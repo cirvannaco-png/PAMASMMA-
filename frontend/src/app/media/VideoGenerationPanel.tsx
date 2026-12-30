@@ -49,7 +49,16 @@ export default function VideoGenerationPanel() {
       const [providers, data] = await Promise.all([videoStudio.providers(), videoStudio.listJobs()]);
       const fal = providers.providers.find((item) => item.id === "fal") as { configured?: boolean } | undefined;
       setConfigured(Boolean(fal?.configured));
-      setJobs(data.jobs);
+      const refreshedJobs = await Promise.all(data.jobs.map(async (job) => {
+        if (job.status !== "queued" && job.status !== "in_progress") return job;
+        try {
+          const refreshed = await videoStudio.getJob(job.id);
+          return refreshed.job;
+        } catch {
+          return job;
+        }
+      }));
+      setJobs(refreshedJobs);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load video generation status.");
     }
@@ -79,7 +88,7 @@ export default function VideoGenerationPanel() {
       const response = await videoStudio.createJob({
         model_id: model,
         prompt,
-        duration_seconds: duration,
+        duration_seconds: model === "fal-ai/veo3.1/fast" ? 8 : duration,
         resolution,
         aspect_ratio: aspect,
         generate_audio: audio,
