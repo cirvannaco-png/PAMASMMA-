@@ -23,6 +23,7 @@ def upgrade() -> None:
         sa.Column("approved_max_cost_usd", sa.Numeric(12,4), nullable=False),
         sa.Column("idempotency_key", sa.String(160)),
         sa.Column("output_url", sa.Text()),
+        sa.Column("output_object_key", sa.String(512)),
         sa.Column("error_code", sa.String(80)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
