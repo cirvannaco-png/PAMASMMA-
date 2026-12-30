@@ -1,13 +1,19 @@
 """API-first hosted video generation. Provider keys never leave the server."""
 from __future__ import annotations
-import json, logging, os, uuid
+
+import json
+import logging
+import os
+import uuid
 from decimal import Decimal
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
@@ -17,51 +23,131 @@ router = APIRouter(prefix="/media", tags=["Media Generation"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 settings = get_settings()
 log = logging.getLogger(__name__)
-QUEUE = "https://queue.fal.run"
+
+FAL_QUEUE = "https://queue.fal.run"
 PIXVERSE = "fal-ai/pixverse/v6/text-to-video"
 VEO_FAST = "fal-ai/veo3.1/fast"
 OUTPUT_HOSTS = {"fal.media", "v3b.fal.media", "storage.googleapis.com"}
+MAX_R2_VIDEO_BYTES = 64 * 1024 * 1024
+
 
 class VideoJobCreate(BaseModel):
     model_id: Literal["fal-ai/pixverse/v6/text-to-video", "fal-ai/veo3.1/fast"]
     prompt: str = Field(min_length=10, max_length=1800)
     duration_seconds: int = Field(default=5, ge=1, le=15)
     resolution: Literal["360p", "540p", "720p", "1080p"] = "720p"
-    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "2:3", "3:2"] = "16:9"
+    aspect_ratio: Literal[
+        "16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "2:3", "3:2"
+    ] = "16:9"
     generate_audio: bool = False
-    max_cost_usd: Decimal = Field(ge=Decimal("0.01"), le=Decimal("100"), max_digits=8, decimal_places=4)
+    max_cost_usd: Decimal = Field(
+        ge=Decimal("0.01"), le=Decimal("100"), max_digits=8, decimal_places=4
+    )
     confirmed: bool = False
     idempotency_key: str | None = Field(default=None, max_length=160)
 
-def _key() -> str:
+
+def _fal_key() -> str:
     value = os.getenv("FAL_API_KEY", "").strip()
     if not value:
-        raise HTTPException(503, "fal.ai is not configured. Add FAL_API_KEY to the API service secrets.")
+        raise HTTPException(
+            503,
+            "fal.ai is not configured. Add FAL_API_KEY to the API service secrets.",
+        )
     return value
 
-async def _store_output_in_r2(user_id: str, job_id: uuid.UUID, url: str) -> str | None:
+
+def _db():
+    if not settings.is_persistent or AsyncSessionLocal is None:
+        raise HTTPException(503, "Video generation requires durable PostgreSQL.")
+    return AsyncSessionLocal()
+
+
+def _estimate(payload: VideoJobCreate) -> Decimal:
+    if payload.model_id == VEO_FAST:
+        # Conservative estimate based on the documented eight-second example.
+        return Decimal("1.2000")
+    rates = {
+        ("360p", False): Decimal("0.025"),
+        ("360p", True): Decimal("0.035"),
+        ("540p", False): Decimal("0.035"),
+        ("540p", True): Decimal("0.045"),
+        ("720p", False): Decimal("0.045"),
+        ("720p", True): Decimal("0.060"),
+        ("1080p", False): Decimal("0.090"),
+        ("1080p", True): Decimal("0.115"),
+    }
+    return (
+        rates[(payload.resolution, payload.generate_audio)]
+        * payload.duration_seconds
+    ).quantize(Decimal("0.0001"))
+
+
+def _provider_input(payload: VideoJobCreate) -> dict:
+    if payload.model_id == PIXVERSE:
+        return {
+            "prompt": payload.prompt,
+            "aspect_ratio": payload.aspect_ratio,
+            "resolution": payload.resolution,
+            "duration": payload.duration_seconds,
+            "generate_audio_switch": payload.generate_audio,
+            "enable_safety_checker": True,
+        }
+    # Keep the Veo request to its documented required field.
+    return {"prompt": payload.prompt}
+
+
+def _safe_output_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return None
+    if host not in OUTPUT_HOSTS and not any(
+        host.endswith("." + allowed_host) for allowed_host in OUTPUT_HOSTS
+    ):
+        return None
+    return value
+
+
+async def _store_output_in_r2(
+    user_id: str,
+    job_id: uuid.UUID,
+    url: str,
+) -> str | None:
     storage = R2ObjectStorage(settings)
     if not storage.enabled:
         return None
+
     data = bytearray()
     content_type = "video/mp4"
-    async with httpx.AsyncClient(timeout=httpx.Timeout(90), follow_redirects=False, trust_env=False) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(90),
+        follow_redirects=False,
+        trust_env=False,
+    ) as client:
         async with client.stream("GET", url) as response:
             response.raise_for_status()
-            received_type = response.headers.get("content-type", "video/mp4").split(";", 1)[0].lower()
-            if received_type not in {"video/mp4", "video/webm"}:
+            content_type = response.headers.get(
+                "content-type", "video/mp4"
+            ).split(";", 1)[0].lower()
+            if content_type not in {"video/mp4", "video/webm"}:
                 raise ValueError("provider_output_not_supported_video_type")
-            content_type = received_type
             async for chunk in response.aiter_bytes():
-                data.extend(chunk)
-                if len(data) > 64 * 1024 * 1024:
+                if len(data) + len(chunk) > MAX_R2_VIDEO_BYTES:
                     raise ValueError("provider_output_exceeds_r2_ingest_limit")
+                data.extend(chunk)
+
     if not data:
         raise ValueError("provider_output_empty")
     extension = "webm" if content_type == "video/webm" else "mp4"
     stored = await storage.upload(
-        user_id=user_id, object_id=job_id, filename=f"generated.{extension}",
-        data=bytes(data), content_type=content_type,
+        user_id=user_id,
+        object_id=job_id,
+        filename=f"generated.{extension}",
+        data=bytes(data),
+        content_type=content_type,
     )
     return stored.key
 
@@ -71,7 +157,8 @@ async def _present_job(item: dict) -> dict:
     if object_key:
         try:
             item["output_url"] = await R2ObjectStorage(settings).presign_download(
-                key=object_key, expires_seconds=300
+                key=object_key,
+                expires_seconds=300,
             )
         except Exception:
             log.exception("Could not sign generated R2 asset URL")
@@ -79,153 +166,337 @@ async def _present_job(item: dict) -> dict:
     return item
 
 
-def _db():
-    if not settings.is_persistent or AsyncSessionLocal is None:
-        raise HTTPException(503, "Video generation requires durable PostgreSQL.")
-    return AsyncSessionLocal()
-
-def _estimate(p: VideoJobCreate) -> Decimal:
-    if p.model_id == VEO_FAST:
-        return Decimal("1.2000")  # conservative 8-second example ceiling
-    rates = {
-        ("360p", False): Decimal("0.025"), ("360p", True): Decimal("0.035"),
-        ("540p", False): Decimal("0.035"), ("540p", True): Decimal("0.045"),
-        ("720p", False): Decimal("0.045"), ("720p", True): Decimal("0.060"),
-        ("1080p", False): Decimal("0.090"), ("1080p", True): Decimal("0.115"),
-    }
-    return (rates[(p.resolution, p.generate_audio)] * p.duration_seconds).quantize(Decimal("0.0001"))
-
-def _provider_input(p: VideoJobCreate) -> dict:
-    if p.model_id == PIXVERSE:
-        return {"prompt":p.prompt,"aspect_ratio":p.aspect_ratio,"resolution":p.resolution,
-                "duration":p.duration_seconds,"generate_audio_switch":p.generate_audio,
-                "enable_safety_checker":True}
-    return {"prompt":p.prompt}
-
-def _safe_url(value: object) -> str | None:
-    if not isinstance(value,str): return None
-    parsed=urlparse(value)
-    host=(parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not host: return None
-    if host not in OUTPUT_HOSTS and not any(host.endswith("."+item) for item in OUTPUT_HOSTS): return None
-    return value
-
 def _serialize(row) -> dict:
-    item=dict(row)
-    for key in ("id","created_at","updated_at","completed_at"):
-        value=item.get(key)
-        if value is not None and hasattr(value,"isoformat"): item[key]=value.isoformat()
-    item["id"]=str(item["id"])
-    item["estimated_cost_usd"]=str(item["estimated_cost_usd"])
-    item["approved_max_cost_usd"]=str(item["approved_max_cost_usd"])
+    item = dict(row)
+    for key in ("id", "created_at", "updated_at", "completed_at"):
+        value = item.get(key)
+        if value is not None and hasattr(value, "isoformat"):
+            item[key] = value.isoformat()
+    item["id"] = str(item["id"])
+    item["estimated_cost_usd"] = str(item["estimated_cost_usd"])
+    item["approved_max_cost_usd"] = str(item["approved_max_cost_usd"])
     return item
+
 
 @router.get("/providers")
 async def providers(current_user: CurrentUser) -> dict:
-    return {"providers":[
-        {"id":"fal","name":"fal.ai","mode":"hosted_api","configured":bool(os.getenv("FAL_API_KEY","").strip()),
-         "models":[{"id":PIXVERSE,"name":"PixVerse V6","category":"social_and_cinematic"},
-                   {"id":VEO_FAST,"name":"Veo 3.1 Fast","category":"cinematic"}]},
-        {"id":"open-generative-ai","name":"Open Generative AI via MuAPI","mode":"governed_mcp",
-         "connection_path":"/integrations","note":"Existing owner-authorized MCP connector; paid calls remain individually approval-gated."}
-    ]}
+    """Return provider readiness and model metadata without exposing secrets."""
+    return {
+        "providers": [
+            {
+                "id": "fal",
+                "name": "fal.ai",
+                "mode": "hosted_api",
+                "configured": bool(os.getenv("FAL_API_KEY", "").strip()),
+                "models": [
+                    {
+                        "id": PIXVERSE,
+                        "name": "PixVerse V6",
+                        "category": "social_and_cinematic",
+                    },
+                    {
+                        "id": VEO_FAST,
+                        "name": "Veo 3.1 Fast",
+                        "category": "cinematic",
+                    },
+                ],
+            },
+            {
+                "id": "open-generative-ai",
+                "name": "Open Generative AI via MuAPI",
+                "mode": "governed_mcp",
+                "connection_path": "/integrations",
+                "note": (
+                    "Use the existing owner-authorized MCP connector; paid "
+                    "calls remain individually approval-gated."
+                ),
+            },
+        ]
+    }
 
-@router.post("/jobs",status_code=202)
-async def create_job(payload: VideoJobCreate,current_user: CurrentUser) -> dict:
-    if len(payload.prompt.encode("utf-8"))>2048: raise HTTPException(422,"Prompt exceeds 2,048 bytes.")
-    if not payload.confirmed: raise HTTPException(409,"Explicit per-job confirmation is required.")
-    estimate=_estimate(payload)
-    if payload.max_cost_usd<estimate: raise HTTPException(409,"Approved cost ceiling is below the conservative estimate.")
-    key=_key(); uid=str(current_user["user_id"]); job_id=uuid.uuid4()
-    body=_provider_input(payload)
+
+@router.post("/jobs", status_code=202)
+async def create_job(
+    payload: VideoJobCreate,
+    current_user: CurrentUser,
+) -> dict:
+    """Submit one explicitly approved video-generation request to fal."""
+    if len(payload.prompt.encode("utf-8")) > 2048:
+        raise HTTPException(422, "Prompt exceeds the provider's 2,048-byte limit.")
+    if not payload.confirmed:
+        raise HTTPException(409, "Explicit per-job confirmation is required.")
+
+    estimate = _estimate(payload)
+    if payload.max_cost_usd < estimate:
+        raise HTTPException(
+            409,
+            "Approved cost ceiling is below the conservative estimate.",
+        )
+
+    api_key = _fal_key()
+    user_id = str(current_user["user_id"])
+    job_id = uuid.uuid4()
+    provider_input = _provider_input(payload)
+
     async with _db() as db:
         if payload.idempotency_key:
-            prior=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-                created_at,updated_at,completed_at,output_url,output_object_key,error_code FROM pamasmma_media_generation_jobs
-                WHERE user_id=:uid AND idempotency_key=:idem"""),{"uid":uid,"idem":payload.idempotency_key})
-            row=prior.mappings().first()
-            if row: return {"job":_serialize(row),"reused":True}
-        await db.execute(text("""INSERT INTO pamasmma_media_generation_jobs
-            (id,user_id,provider,model_id,prompt,status,input_payload,estimated_cost_usd,approved_max_cost_usd,idempotency_key)
-            VALUES (:id,:uid,'fal',:model,:prompt,'submitting',CAST(:body AS jsonb),:estimate,:ceiling,:idem)"""),
-            {"id":job_id,"uid":uid,"model":payload.model_id,"prompt":payload.prompt,"body":json.dumps(body),
-             "estimate":estimate,"ceiling":payload.max_cost_usd,"idem":payload.idempotency_key})
+            await db.execute(
+                text(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"
+                ),
+                {"lock_key": user_id + ":" + payload.idempotency_key},
+            )
+            prior = await db.execute(
+                text(
+                    """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
+                              approved_max_cost_usd,created_at,updated_at,completed_at,
+                              output_url,output_object_key,error_code
+                       FROM pamasmma_media_generation_jobs
+                       WHERE user_id=:uid AND idempotency_key=:idem"""
+                ),
+                {"uid": user_id, "idem": payload.idempotency_key},
+            )
+            existing = prior.mappings().first()
+            if existing:
+                return {
+                    "job": await _present_job(_serialize(existing)),
+                    "reused": True,
+                }
+
+        await db.execute(
+            text(
+                """INSERT INTO pamasmma_media_generation_jobs
+                   (id,user_id,provider,model_id,prompt,status,input_payload,
+                    estimated_cost_usd,approved_max_cost_usd,idempotency_key)
+                   VALUES (:id,:uid,'fal',:model,:prompt,'submitting',
+                           CAST(:body AS jsonb),:estimate,:ceiling,:idem)"""
+            ),
+            {
+                "id": job_id,
+                "uid": user_id,
+                "model": payload.model_id,
+                "prompt": payload.prompt,
+                "body": json.dumps(provider_input),
+                "estimate": estimate,
+                "ceiling": payload.max_cost_usd,
+                "idem": payload.idempotency_key,
+            },
+        )
         await db.commit()
+
     try:
-        async with httpx.AsyncClient(timeout=30,follow_redirects=False,trust_env=False) as client:
-            response=await client.post(f"{QUEUE}/{quote(payload.model_id,safe='/')}",
-                headers={"Authorization":f"Key {key}","Content-Type":"application/json"},json=body)
+        async with httpx.AsyncClient(
+            timeout=30,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = await client.post(
+                f"{FAL_QUEUE}/{quote(payload.model_id, safe='/')}",
+                headers={
+                    "Authorization": f"Key {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=provider_input,
+            )
             response.raise_for_status()
-            request_id=response.json().get("request_id")
-        if not isinstance(request_id,str) or not request_id: raise ValueError("missing_provider_request_id")
+            request_id = response.json().get("request_id")
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError("missing_provider_request_id")
     except Exception as exc:
-        log.warning("fal submission failed",extra={"job_id":str(job_id),"error_type":type(exc).__name__})
+        log.warning(
+            "fal submission failed",
+            extra={"job_id": str(job_id), "error_type": type(exc).__name__},
+        )
         async with _db() as db:
-            await db.execute(text("""UPDATE pamasmma_media_generation_jobs SET status='failed',
-                error_code='provider_submission_failed',completed_at=NOW(),updated_at=NOW() WHERE id=:id AND user_id=:uid"""),
-                {"id":job_id,"uid":uid})
+            await db.execute(
+                text(
+                    """UPDATE pamasmma_media_generation_jobs
+                       SET status='failed',error_code='provider_submission_failed',
+                           completed_at=NOW(),updated_at=NOW()
+                       WHERE id=:id AND user_id=:uid"""
+                ),
+                {"id": job_id, "uid": user_id},
+            )
             await db.commit()
-        raise HTTPException(502,"Video provider submission failed.") from exc
+        raise HTTPException(502, "Video provider submission failed.") from exc
+
     async with _db() as db:
-        result=await db.execute(text("""UPDATE pamasmma_media_generation_jobs SET status='queued',
-            provider_request_id=:rid,updated_at=NOW() WHERE id=:id AND user_id=:uid
-            RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-            created_at,updated_at,completed_at,output_url,error_code"""),{"rid":request_id,"id":job_id,"uid":uid})
-        row=result.mappings().first(); await db.commit()
-    if not row: raise HTTPException(500,"Submitted job ledger update failed.")
-    return {"job":_serialize(row),"reused":False}
+        result = await db.execute(
+            text(
+                """UPDATE pamasmma_media_generation_jobs
+                   SET status='queued',provider_request_id=:rid,updated_at=NOW()
+                   WHERE id=:id AND user_id=:uid
+                   RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                             approved_max_cost_usd,created_at,updated_at,completed_at,
+                             output_url,output_object_key,error_code"""
+            ),
+            {"rid": request_id, "id": job_id, "uid": user_id},
+        )
+        row = result.mappings().first()
+        await db.commit()
+
+    if not row:
+        raise HTTPException(500, "Submitted job ledger update failed.")
+    return {"job": await _present_job(_serialize(row)), "reused": False}
+
 
 @router.get("/jobs")
-async def list_jobs(current_user: CurrentUser,limit:int=Query(default=20,ge=1,le=100))->dict:
+async def list_jobs(
+    current_user: CurrentUser,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict:
     async with _db() as db:
-        result=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-            created_at,updated_at,completed_at,output_url,output_object_key,error_code FROM pamasmma_media_generation_jobs
-            WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""),{"uid":str(current_user["user_id"]),"limit":limit})
-        return {"jobs":[await _present_job(_serialize(row)) for row in result.mappings().all()]}
+        result = await db.execute(
+            text(
+                """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
+                          approved_max_cost_usd,created_at,updated_at,completed_at,
+                          output_url,output_object_key,error_code
+                   FROM pamasmma_media_generation_jobs
+                   WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""
+            ),
+            {"uid": str(current_user["user_id"]), "limit": limit},
+        )
+        rows = result.mappings().all()
+    return {
+        "jobs": [
+            await _present_job(_serialize(row))
+            for row in rows
+        ]
+    }
+
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
-    uid=str(current_user["user_id"])
+async def get_job(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+) -> dict:
+    user_id = str(current_user["user_id"])
     async with _db() as db:
-        result=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-            created_at,updated_at,completed_at,output_url,error_code FROM pamasmma_media_generation_jobs
-            WHERE id=:id AND user_id=:uid"""),{"id":job_id,"uid":uid})
-        row=result.mappings().first()
-    if not row: raise HTTPException(404,"Video job not found.")
-    job=_serialize(row)
-    if job["status"] not in {"queued","in_progress"} or not job.get("provider_request_id"): return {"job":await _present_job(job)}
-    key=_key(); model=str(job["model_id"]); rid=str(job["provider_request_id"])
-    base=f"{QUEUE}/{quote(model,safe='/')}/requests/{quote(rid,safe='')}"
+        result = await db.execute(
+            text(
+                """SELECT id,status,provider_request_id,model_id,estimated_cost_usd,
+                          approved_max_cost_usd,created_at,updated_at,completed_at,
+                          output_url,output_object_key,error_code
+                   FROM pamasmma_media_generation_jobs
+                   WHERE id=:id AND user_id=:uid"""
+            ),
+            {"id": job_id, "uid": user_id},
+        )
+        row = result.mappings().first()
+
+    if not row:
+        raise HTTPException(404, "Video job not found.")
+    job = _serialize(row)
+    if (
+        job["status"] not in {"queued", "in_progress"}
+        or not job.get("provider_request_id")
+    ):
+        return {"job": await _present_job(job)}
+
+    api_key = _fal_key()
+    model_id = str(job["model_id"])
+    request_id = str(job["provider_request_id"])
+    base = (
+        f"{FAL_QUEUE}/{quote(model_id, safe='/')}"
+        f"/requests/{quote(request_id, safe='')}"
+    )
+    output = None
+    object_key = None
+
     try:
-        async with httpx.AsyncClient(timeout=20,follow_redirects=False,trust_env=False) as client:
-            status_response=await client.get(base+"/status",headers={"Authorization":f"Key {key}"})
-            status_response.raise_for_status(); provider_status=str(status_response.json().get("status","")).upper()
-            output=None
-            object_key=None
-            if provider_status=="COMPLETED":
-                result_response=await client.get(base,headers={"Authorization":f"Key {key}"})
-                result_response.raise_for_status(); data=result_response.json()
-                video=data.get("video") if isinstance(data,dict) else None
-                output=_safe_url(video.get("url") if isinstance(video,dict) else None)
-                if not output: raise ValueError("unsafe_or_missing_video_url")
+        async with httpx.AsyncClient(
+            timeout=20,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            status_response = await client.get(
+                base + "/status",
+                headers={"Authorization": f"Key {api_key}"},
+            )
+            status_response.raise_for_status()
+            provider_status = str(
+                status_response.json().get("status", "")
+            ).upper()
+
+            if provider_status == "COMPLETED":
+                result_response = await client.get(
+                    base,
+                    headers={"Authorization": f"Key {api_key}"},
+                )
+                result_response.raise_for_status()
+                result_payload = result_response.json()
+                video = (
+                    result_payload.get("video")
+                    if isinstance(result_payload, dict)
+                    else None
+                )
+                output = _safe_output_url(
+                    video.get("url") if isinstance(video, dict) else None
+                )
+                if not output:
+                    raise ValueError("unsafe_or_missing_video_url")
                 try:
-                    object_key = await _store_output_in_r2(uid, job_id, output)
+                    object_key = await _store_output_in_r2(
+                        user_id,
+                        job_id,
+                        output,
+                    )
                     if object_key:
                         output = None
                 except Exception as storage_exc:
-                    log.warning("R2 media persistence failed; retaining provider URL", extra={"job_id": str(job_id), "error_type": type(storage_exc).__name__})
+                    log.warning(
+                        "R2 media persistence failed; retaining provider URL",
+                        extra={
+                            "job_id": str(job_id),
+                            "error_type": type(storage_exc).__name__,
+                        },
+                    )
     except Exception as exc:
-        log.warning("fal status refresh failed",extra={"job_id":str(job_id),"error_type":type(exc).__name__})
-        raise HTTPException(502,"Could not refresh video status; retry shortly.") from exc
-    status_map={"IN_QUEUE":"queued","IN_PROGRESS":"in_progress","COMPLETED":"completed","FAILED":"failed"}
-    normalized=status_map.get(provider_status)
-    if not normalized: raise HTTPException(502,"Provider returned an unknown status.")
+        log.warning(
+            "fal status refresh failed",
+            extra={"job_id": str(job_id), "error_type": type(exc).__name__},
+        )
+        raise HTTPException(
+            502,
+            "Could not refresh video status; retry shortly.",
+        ) from exc
+
+    status_map = {
+        "IN_QUEUE": "queued",
+        "IN_PROGRESS": "in_progress",
+        "COMPLETED": "completed",
+        "FAILED": "failed",
+    }
+    normalized_status = status_map.get(provider_status)
+    if not normalized_status:
+        raise HTTPException(502, "Provider returned an unknown status.")
+
     async with _db() as db:
-        updated=await db.execute(text("""UPDATE pamasmma_media_generation_jobs SET status=:status,output_url=:url,output_object_key=:object_key,
-            error_code=CASE WHEN :status='failed' THEN 'provider_generation_failed' ELSE NULL END,
-            updated_at=NOW(),completed_at=CASE WHEN :status IN ('completed','failed') THEN NOW() ELSE completed_at END
-            WHERE id=:id AND user_id=:uid RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
-            approved_max_cost_usd,created_at,updated_at,completed_at,output_url,output_object_key,error_code"""),
-            {"status":normalized,"url":output,"object_key":object_key,"id":job_id,"uid":uid})
-        updated_row=updated.mappings().first(); await db.commit()
-    return {"job":await _present_job(_serialize(updated_row)) if updated_row else job}
+        updated = await db.execute(
+            text(
+                """UPDATE pamasmma_media_generation_jobs
+                   SET status=:status,output_url=:url,output_object_key=:object_key,
+                       error_code=CASE WHEN :status='failed'
+                                       THEN 'provider_generation_failed' ELSE NULL END,
+                       updated_at=NOW(),
+                       completed_at=CASE WHEN :status IN ('completed','failed')
+                                         THEN NOW() ELSE completed_at END
+                   WHERE id=:id AND user_id=:uid
+                   RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                             approved_max_cost_usd,created_at,updated_at,completed_at,
+                             output_url,output_object_key,error_code"""
+            ),
+            {
+                "status": normalized_status,
+                "url": output,
+                "object_key": object_key,
+                "id": job_id,
+                "uid": user_id,
+            },
+        )
+        updated_row = updated.mappings().first()
+        await db.commit()
+
+    if not updated_row:
+        return {"job": job}
+    return {"job": await _present_job(_serialize(updated_row))}
