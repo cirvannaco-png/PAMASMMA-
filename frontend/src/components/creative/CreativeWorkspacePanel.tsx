@@ -2,21 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { cognitive, creativeWorkspace, imageStudio, projects, social, videoStudio } from "@/lib/api";
+import { cognitive, creativeWorkspace, imageStudio, projects, social, videoStudio, type VideoGenerationJob } from "@/lib/api";
 
 type Row = Record<string, unknown>;
 type MediaItem = { id: string; type: "image" | "video"; name: string; status?: string };
 
 export function CreativeWorkspacePanel() {
-  const [projectRows, setProjectRows] = useState<Row[]>([]);
+  const [projectRows, setProjectRows] = useState<Awaited<ReturnType<typeof projects.list>>["projects"]>([]);
   const [accountRows, setAccountRows] = useState<Row[]>([]);
   const [imageRows, setImageRows] = useState<Row[]>([]);
-  const [videoRows, setVideoRows] = useState<Row[]>([]);
+  const [videoRows, setVideoRows] = useState<VideoGenerationJob[]>([]);
   const [links, setLinks] = useState<Row[]>([]);
   const [selectedProject, setSelectedProject] = useState("");
   const [selectedAccount, setSelectedAccount] = useState("");
   const [campaignName, setCampaignName] = useState("");
-  const [role, setRole] = useState("draft");
+  const [role, setRole] = useState<"concept" | "draft" | "approved" | "scheduled" | "published" | "archive">("draft");
   const [brief, setBrief] = useState("");
   const [selectedMedia, setSelectedMedia] = useState("");
   const [loading, setLoading] = useState(true);
