@@ -705,7 +705,7 @@ export default function IntegrationsPage() {
                               </label>
                               <button
                                 type="button"
-                                disabled={Boolean(toolBusy[toolKey])}
+                                disabled={Boolean(toolBusy[toolKey] || (connectorAuthMode === "oauth" && authStatus !== "connected"))}
                                 onClick={() => void runMcpTool(connectorId, String(item.name ?? connectorId), toolName)}
                                 style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #5E4C28", background: "#211A0D", color: "#E7C98C", cursor: "pointer", fontSize: 11, opacity: toolBusy[toolKey] ? 0.6 : 1 }}
                               >
