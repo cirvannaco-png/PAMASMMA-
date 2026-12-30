@@ -170,6 +170,7 @@ export function CreativeWorkspacePanel() {
           {links.map((item) => <article key={String(item.id)} className="rounded-xl border border-zinc-800 bg-[#080810] p-3">
             <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm text-zinc-100">{String(item.asset_name ?? item.source_type)}</p><p className="mt-1 text-[11px] text-zinc-500">{String(item.project_name ?? "No project")} · {String(item.social_platform ?? "No social account")}{item.campaign_name ? " · " + String(item.campaign_name) : ""}</p></div><span className="shrink-0 rounded-full border border-zinc-700 px-2 py-1 text-[10px] text-[#d7bd83]">{String(item.role)}</span></div>
             {item.brief ? <p className="mt-2 text-xs leading-5 text-zinc-400">{String(item.brief)}</p> : null}
+            {item.source_type === "video" && item.video_url ? <video controls preload="metadata" src={String(item.video_url)} className="mt-3 max-h-56 w-full rounded-lg bg-black" /> : null}
             <div className="mt-3 flex items-center justify-between"><span className="text-[10px] uppercase tracking-wider text-zinc-600">{String(item.source_type)} · {String(item.video_status ?? "saved")}</span><button onClick={() => void detach(String(item.id))} className="text-xs text-red-300">Unlink</button></div>
           </article>)}
         </div>}
