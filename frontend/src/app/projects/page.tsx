@@ -174,12 +174,6 @@ export default function ProjectsPage() {
     return () => { active = false; };
   }, [userId]);
 
-  useEffect(() => {
-    if (!userId) return;
-    const resumeSync = () => { void syncOfflineQueue(); };
-    window.addEventListener("online", resumeSync);
-    return () => window.removeEventListener("online", resumeSync);
-  }, [userId]);
 
   async function saveProjectRecord(event: FormEvent) {
     event.preventDefault();
