@@ -50,7 +50,7 @@ class VideoJobCreate(BaseModel):
 
 
 def _fal_key() -> str:
-    value = (os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or "").strip()
+    value = (os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or os.getenv("FAL_AI_KEY") or "").strip()
     if not value:
         raise HTTPException(
             503,
@@ -200,7 +200,7 @@ async def providers(current_user: CurrentUser) -> dict:
                 "id": "fal",
                 "name": "fal.ai",
                 "mode": "hosted_api",
-                "configured": bool((os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or "").strip()),
+                "configured": bool((os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or os.getenv("FAL_AI_KEY") or "").strip()),
                 "models": [
                     {
                         "id": PIXVERSE,
