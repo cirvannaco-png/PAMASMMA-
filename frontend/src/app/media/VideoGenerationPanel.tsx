@@ -111,6 +111,45 @@ export default function VideoGenerationPanel() {
     }
   };
 
+  const editableJobs = jobs.filter((job) =>
+    job.status === "completed" && Boolean(job.output_url) &&
+    typeof job.duration_seconds === "number" &&
+    job.duration_seconds >= 2 && job.duration_seconds <= 10
+  );
+  const selectedEditSource = editableJobs.find((job) => job.id === editSourceId);
+  const editEstimate = selectedEditSource
+    ? (selectedEditSource.duration_seconds! * 0.1).toFixed(4)
+    : "0.0000";
+
+  const submitEdit = async () => {
+    if (!selectedEditSource || editPrompt.trim().length < 3) {
+      toast.error("Choose a completed 2–10 second video and describe the edit.");
+      return;
+    }
+    if (!editConfirmed) {
+      toast.error("Confirm the estimated editing charge before submitting.");
+      return;
+    }
+    setEditBusy(true);
+    try {
+      const result = await videoStudio.editJob(selectedEditSource.id, {
+        prompt: editPrompt.trim(),
+        max_cost_usd: editEstimate,
+        confirmed: true,
+        idempotency_key: crypto.randomUUID(),
+      });
+      setJobs((current) => [result.job, ...current.filter((job) => job.id !== result.job.id)]);
+      setEditPrompt("");
+      setEditConfirmed(false);
+      toast.success("AI video edit submitted. The original remains unchanged.");
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Video edit could not be submitted.");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   return (
     <section style={{ margin: "20px 0 26px", border: "1px solid #39304F", borderRadius: 14, padding: 18, background: "linear-gradient(145deg,#0D0B18,#080812)", boxShadow: "0 18px 60px rgba(0,0,0,.18)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "start", flexWrap: "wrap" }}>
