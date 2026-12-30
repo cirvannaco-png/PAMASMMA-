@@ -144,7 +144,7 @@ export default function VideoGenerationPanel() {
         <div style={{ border: "1px solid #302A43", borderRadius: 9, padding: 12 }}>
           <div style={{ color: "#817B99", fontSize: 10, letterSpacing: 1 }}>ESTIMATED COST</div>
           <div style={{ color: "#F1E8D2", fontSize: 22, fontWeight: 700, marginTop: 4 }}>USD {estimate.toFixed(4)}</div>
-          <div style={{ color: "#817B99", fontSize: 10, marginTop: 3 }}>Provider pricing can change; estimate is not a guaranteed final charge.</div>
+          <div style={{ color: "#817B99", fontSize: 10, marginTop: 3 }}>Estimate only. Provider pricing can change; this is not a provider-enforced billing cap.</div>
         </div>
         <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Maximum approved spend (USD)
           <input type="number" min={estimate} step="0.0001" value={ceiling} onChange={(e) => setCeiling(e.target.value)} style={fieldStyle} />
@@ -153,7 +153,7 @@ export default function VideoGenerationPanel() {
 
       <label style={{ display: "flex", gap: 9, alignItems: "start", color: "#AAA5C1", fontSize: 11, lineHeight: 1.5, marginTop: 14 }}>
         <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} style={{ marginTop: 2 }} />
-        I approve sending this prompt to the selected external provider and authorize a charge up to the maximum spend shown above.
+        I approve this estimated spend and the resulting provider charge. This is a PAMASMMA approval ceiling, not a hard provider-side billing cap; actual charges follow the provider's current pricing.
       </label>
       <button disabled={busy || !configured || !confirmed || prompt.trim().length < 10 || Number(ceiling) < estimate} onClick={() => void submit()} style={{ marginTop: 14, width: "100%", border: 0, borderRadius: 9, padding: "12px 16px", background: busy ? "#39334A" : "#B99A58", color: "#15111A", fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: !configured || !confirmed ? .55 : 1 }}>
         {busy ? "Submitting…" : "Approve & generate video"}
