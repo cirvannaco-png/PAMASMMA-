@@ -63,25 +63,53 @@ async def retrieve_asset_memories(
     user_id: str,
     limit: int = 5,
 ) -> list[MemoryItem]:
-    """Return matching owner-scoped asset descriptions as AI memory evidence."""
+    """Return matching owner-scoped assets, including recent-asset requests."""
     if not query.strip() or AsyncSessionLocal is None:
         return []
+    normalized = query.casefold()
     terms = [term for term in query.strip().split() if len(term) > 2][:8]
-    if not terms:
-        return []
-    clauses = " OR ".join(
-        f"(filename ILIKE :term_{index} OR prompt ILIKE :term_{index} OR metadata::text ILIKE :term_{index})"
-        for index, _ in enumerate(terms)
+    recent_asset_intent = any(
+        phrase in normalized
+        for phrase in (
+            "my asset", "my assets", "saved asset", "saved assets",
+            "my image", "my images", "my video", "my videos",
+            "my file", "my files", "what did i upload", "what have i uploaded",
+            "what did i generate", "what have i generated", "recent upload",
+            "recent uploads", "recently uploaded", "recently generated",
+            "latest image", "latest video", "latest file",
+        )
     )
-    params = {"uid": user_id, "limit": max(1, min(limit, 20))}
-    params.update({f"term_{index}": f"%{term}%" for index, term in enumerate(terms)})
+    if not terms and not recent_asset_intent:
+        return []
+
+    source_type = None
+    if "image" in normalized or "images" in normalized:
+        source_type = "image"
+    elif "video" in normalized or "videos" in normalized:
+        source_type = "video"
+    elif "document" in normalized or "documents" in normalized:
+        source_type = "knowledge"
+
+    params: dict[str, Any] = {
+        "uid": user_id,
+        "limit": max(1, min(limit, 20)),
+        "kind": source_type,
+    }
+    clauses = ""
+    if terms and not recent_asset_intent:
+        clauses = " AND (" + " OR ".join(
+            f"(filename ILIKE :term_{index} OR prompt ILIKE :term_{index} OR metadata::text ILIKE :term_{index})"
+            for index, _ in enumerate(terms)
+        ) + ")"
+        params.update({f"term_{index}": f"%{term}%" for index, term in enumerate(terms)})
     async with AsyncSessionLocal() as session:
         result = await session.execute(
             text(f"""
                 SELECT source_type,source_id,filename,media_type,prompt,
                        storage_state,metadata,created_at
                 FROM pamasmma_asset_memory
-                WHERE user_id=:uid AND ({clauses})
+                WHERE user_id=:uid
+                  AND (:kind IS NULL OR source_type=:kind){clauses}
                 ORDER BY created_at DESC LIMIT :limit
             """),
             params,
@@ -89,12 +117,6 @@ async def retrieve_asset_memories(
         rows = result.mappings().all()
     memories = []
     for row in rows:
-        metadata = row["metadata"] or {}
-        if isinstance(metadata, str):
-            try:
-                metadata = json.loads(metadata)
-            except ValueError:
-                metadata = {}
         summary = (
             f"Saved {row['source_type']} asset: {row['filename']} "
             f"({row['media_type']}); storage={row['storage_state']}."
