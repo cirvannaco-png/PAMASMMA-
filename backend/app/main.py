@@ -11,7 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.auth.router import router as auth_router
+from app.background.worker import run as run_background_worker
+from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
+from app.creative_workspace.router import router as creative_workspace_router
 from app.database import close_db, init_db, pg_event_bus
 from app.events.handlers import (
     handle_cognitive_invocation,
@@ -23,14 +26,19 @@ from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
+from app.media.router import router as media_router
 from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.persona.router import router as persona_router
 from app.redis_client import close_redis
 from app.routers.cognitive import router as cognitive_router
+from app.routers.contacts import communications_router, contacts_router
 from app.routers.events import broadcast
 from app.routers.events import router as events_router
 from app.routers.health import router as health_router
+from app.routers.jobs import router as jobs_router
+from app.routers.prime import router as prime_router
 from app.routers.projects import router as projects_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
@@ -95,6 +103,12 @@ async def lifespan(app: FastAPI):
     for channel in ("cognitive_invocation", "cognitive_outcome", "override_queue", "scheduler_event"):
         pg_event_bus.subscribe(channel, broadcast)
     event_bus_task = asyncio.create_task(_connect_event_bus_with_retry())
+    worker_stop = asyncio.Event()
+    worker_task = asyncio.create_task(run_background_worker(worker_stop)) if settings.is_persistent else None
+    if worker_task is not None:
+        log.info("Durable background worker started inside the API service")
+    else:
+        log.warning("Background worker disabled: persistent PostgreSQL is required")
 
     if settings.qstash_scheduler_enabled:
         log.info("Recurring jobs are delivered through signed QStash callbacks")
@@ -103,8 +117,16 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("Recurring jobs are disabled: no scheduler owner is configured")
 
+
     yield
 
+    worker_stop.set()
+    if worker_task is not None:
+        try:
+            await asyncio.wait_for(worker_task, timeout=10)
+        except TimeoutError:
+            worker_task.cancel()
+            await asyncio.gather(worker_task, return_exceptions=True)
     event_bus_task.cancel()
     await asyncio.gather(event_bus_task, return_exceptions=True)
     await pg_event_bus.disconnect()
@@ -166,12 +188,20 @@ def create_app() -> FastAPI:
     app.include_router(cognitive_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
+    app.include_router(persona_router, prefix="/api/v1")
     app.include_router(image_studio_router, prefix="/api/v1")
+    app.include_router(creative_workspace_router, prefix="/api/v1")
+    app.include_router(media_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(jarvis_router, prefix="/api/v1")
     app.include_router(web_intelligence_router, prefix="/api/v1")
+    app.include_router(browser_automation_router, prefix="/api/v1")
     app.include_router(projects_router, prefix="/api/v1")
+    app.include_router(jobs_router, prefix="/api/v1")
+    app.include_router(contacts_router, prefix="/api/v1")
+    app.include_router(communications_router, prefix="/api/v1")
+    app.include_router(prime_router, prefix="/api/v1")
     return app
 
 
