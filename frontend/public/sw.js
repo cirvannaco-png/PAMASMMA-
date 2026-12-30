@@ -10,7 +10,7 @@ async function cacheOfflineRoute(cache, route) {
   // Only cache public application shells and their content-hashed assets.
   // Never cache authenticated HTML, API responses, or private user data.
   const html = await response.text();
-  const assets = [...html.matchAll(/(?:src|href)="([^"]*\\/_next\\/static\\/[^"]+)"/g)]
+  const assets = [...html.matchAll(/(?:src|href)="([^"]*\/_next\/static\/[^"]+)"/g)]
     .map((match) => new URL(match[1], self.location.origin).href)
     .filter((url) => new URL(url).origin === self.location.origin);
   await Promise.all(assets.map(async (url) => {
