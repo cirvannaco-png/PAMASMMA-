@@ -42,7 +42,7 @@ OpenMontage is an agent-first production toolkit, not a hosted generation API or
 ## Cloudflare and Render
 - No GPU inference or video rendering runs on Render Free.
 - Keep Cloudflare Workers as the edge/control-plane layer and existing private R2 buckets as the durable asset target.
-- This first adapter returns validated provider output URLs. Large-video R2 ingestion must use a bounded streaming transfer outside the Render Free API process; do not buffer large videos in API memory.
+- Generated video outputs are copied to the existing private R2 bucket through a bounded 64 MiB streaming transfer when R2 is configured. Larger outputs remain at the provider URL; do not increase the cap or introduce unbounded buffering on Render Free.
 - Do not enable existing queue consumers until a trusted executor and staging end-to-end verification exist.
 - Keep staging and production secrets, queues and R2 credentials isolated.
 
