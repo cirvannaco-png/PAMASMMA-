@@ -31,12 +31,18 @@ export default function VideoGenerationPanel() {
   const [busy, setBusy] = useState(false);
 
   const estimate = useMemo(() => model === "fal-ai/veo3.1/fast"
-    ? 1.2
+    ? (audio ? 1.2 : 0.8)
     : (rates[resolution + ":" + String(audio)] ?? 0.045) * duration, [model, resolution, audio, duration]);
 
   useEffect(() => {
     setCeiling(estimate.toFixed(4));
   }, [estimate]);
+
+  useEffect(() => {
+    if (model === "fal-ai/veo3.1/fast" && aspect !== "16:9" && aspect !== "9:16") {
+      setAspect("16:9");
+    }
+  }, [model, aspect]);
 
   const refresh = useCallback(async () => {
     try {
@@ -115,7 +121,7 @@ export default function VideoGenerationPanel() {
         </label>
         <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Aspect ratio
           <select value={aspect} onChange={(e) => setAspect(e.target.value as typeof aspect)} style={fieldStyle}>
-            {["16:9","9:16","1:1","4:3","3:4","21:9","2:3","3:2"].map((value) => <option key={value}>{value}</option>)}
+            {(model === "fal-ai/veo3.1/fast" ? ["16:9", "9:16"] : ["16:9","9:16","1:1","4:3","3:4","21:9","2:3","3:2"]).map((value) => <option key={value}>{value}</option>)}
           </select>
         </label>
         {model === "fal-ai/pixverse/v6/text-to-video" && <>
@@ -136,9 +142,9 @@ export default function VideoGenerationPanel() {
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={1800} rows={4} placeholder="Describe the scene, subject, movement, camera language, lighting, mood and visual style…" style={{ ...fieldStyle, resize: "vertical", lineHeight: 1.6 }} />
       </label>
 
-      {model === "fal-ai/pixverse/v6/text-to-video" && <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#AAA5C1", fontSize: 12, marginTop: 12 }}>
-        <input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} /> Generate native audio (additional cost)
-      </label>}
+      <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#AAA5C1", fontSize: 12, marginTop: 12 }}>
+        <input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} /> Generate audio (additional cost)
+      </label>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, marginTop: 14 }}>
         <div style={{ border: "1px solid #302A43", borderRadius: 9, padding: 12 }}>
