@@ -30,7 +30,7 @@ def test_veo_estimate_uses_conservative_eight_second_ceiling():
         max_cost_usd=Decimal("1.2000"),
         confirmed=True,
     )
-    assert _estimate(payload) == Decimal("1.2000")
+    assert _estimate(payload) == Decimal("0.8000")
 
 
 def test_model_payloads_do_not_leak_foreign_model_fields():
@@ -49,8 +49,9 @@ def test_model_payloads_do_not_leak_foreign_model_fields():
         confirmed=True,
     )
     assert _provider_input(pixverse)["duration"] == 8
-    assert "resolution" not in _provider_input(veo)
-    assert set(_provider_input(veo)) == {"prompt"}
+    assert _provider_input(veo)["duration"] == "8s"
+    assert _provider_input(veo)["resolution"] == "720p"
+    assert _provider_input(veo)["aspect_ratio"] == "16:9"
 
 
 def test_provider_output_url_is_allowlisted():
@@ -60,3 +61,14 @@ def test_provider_output_url_is_allowlisted():
     assert _safe_output_url("http://v3b.fal.media/video.mp4") is None
     assert _safe_output_url("https://attacker.example/video.mp4") is None
     assert _safe_output_url("file:///etc/passwd") is None
+
+
+def test_veo_audio_estimate_includes_audio_rate():
+    payload = VideoJobCreate(
+        model_id=MODEL_VEO_FAST,
+        prompt="A cinematic close-up of a jazz musician performing on stage",
+        generate_audio=True,
+        max_cost_usd=Decimal("1.2000"),
+        confirmed=True,
+    )
+    assert _estimate(payload) == Decimal("1.2000")
