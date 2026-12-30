@@ -29,6 +29,10 @@ export default function VideoGenerationPanel() {
   const [configured, setConfigured] = useState(false);
   const [jobs, setJobs] = useState<VideoGenerationJob[]>([]);
   const [busy, setBusy] = useState(false);
+  const [editSourceId, setEditSourceId] = useState("");
+  const [editPrompt, setEditPrompt] = useState("");
+  const [editConfirmed, setEditConfirmed] = useState(false);
+  const [editBusy, setEditBusy] = useState(false);
   const refreshing = useRef(false);
 
   const estimate = useMemo(() => model === "fal-ai/veo3.1/fast"
@@ -172,6 +176,33 @@ export default function VideoGenerationPanel() {
       <button disabled={busy || !configured || !confirmed || prompt.trim().length < 10 || Number(ceiling) < estimate} onClick={() => void submit()} style={{ marginTop: 14, width: "100%", border: 0, borderRadius: 9, padding: "12px 16px", background: busy ? "#39334A" : "#B99A58", color: "#15111A", fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: !configured || !confirmed ? .55 : 1 }}>
         {busy ? "Submitting…" : "Approve & generate video"}
       </button>
+
+      <div style={{ borderTop: "1px solid #302A43", marginTop: 20, paddingTop: 18 }}>
+        <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 1.5, fontWeight: 800 }}>AI VIDEO EDITING · WAN 2.7</div>
+        <p style={{ color: "#8D89A6", fontSize: 12, lineHeight: 1.6, marginTop: 6 }}>Select a completed PAMASMMA video and describe a transformation. The source remains unchanged; the edited result is saved as a new job and can be attached to the same project or campaign.</p>
+        <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11, marginTop: 12 }}>Source video
+          <select value={editSourceId} onChange={(event) => { setEditSourceId(event.target.value); setEditConfirmed(false); }} style={fieldStyle}>
+            <option value="">Choose an eligible completed video</option>
+            {editableJobs.map((job) => <option key={job.id} value={job.id}>{job.model_id.includes("wan/v2.7") ? "Wan 2.7 edit" : job.model_id.includes("pixverse") ? "PixVerse V6" : "Veo 3.1 Fast"} · {job.duration_seconds}s · {new Date(job.created_at).toLocaleString()}</option>)}
+          </select>
+        </label>
+        {editableJobs.length === 0 ? <p style={{ color: "#817B99", fontSize: 11, marginTop: 7 }}>No eligible completed videos yet. Wan 2.7 accepts 2–10 second source clips.</p> : null}
+        <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11, marginTop: 12 }}>Editing instruction
+          <textarea value={editPrompt} onChange={(event) => setEditPrompt(event.target.value)} maxLength={1800} rows={3} placeholder="e.g. Change the environment to a rainy neon-lit Nairobi street while preserving the subject and camera movement…" style={{ ...fieldStyle, resize: "vertical", lineHeight: 1.6 }} />
+        </label>
+        <div style={{ border: "1px solid #302A43", borderRadius: 9, padding: 12, marginTop: 12 }}>
+          <div style={{ color: "#817B99", fontSize: 10, letterSpacing: 1 }}>ESTIMATED EDIT COST</div>
+          <div style={{ color: "#F1E8D2", fontSize: 20, fontWeight: 700, marginTop: 4 }}>USD {editEstimate}</div>
+          <div style={{ color: "#817B99", fontSize: 10, marginTop: 3 }}>Wan 2.7: USD 0.10 per output second at 720p. Estimate uses the source duration; actual provider billing may vary.</div>
+        </div>
+        <label style={{ display: "flex", gap: 9, alignItems: "start", color: "#AAA5C1", fontSize: 11, lineHeight: 1.5, marginTop: 12 }}>
+          <input type="checkbox" checked={editConfirmed} onChange={(event) => setEditConfirmed(event.target.checked)} style={{ marginTop: 2 }} />
+          I approve this video edit and its estimated provider charge. The original video will not be overwritten.
+        </label>
+        <button disabled={!configured || !selectedEditSource || editPrompt.trim().length < 3 || !editConfirmed || editBusy} onClick={() => void submitEdit()} style={{ marginTop: 12, width: "100%", border: 0, borderRadius: 9, padding: "11px 16px", background: "#8E7BC5", color: "#100D18", fontWeight: 800, cursor: editBusy ? "wait" : "pointer", opacity: !configured || !selectedEditSource || !editConfirmed ? .5 : 1 }}>
+          {editBusy ? "Submitting edit…" : "Approve & edit selected video"}
+        </button>
+      </div>
 
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 14, fontSize: 11 }}>
         <a href="/integrations" style={{ color: "#B7A7F1" }}>Connect Open Generative AI / MuAPI ↗</a>
