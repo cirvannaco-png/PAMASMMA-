@@ -789,6 +789,33 @@ export const imageStudio = {
 };
 
 
+export const creativeWorkspace = {
+  links: (filters: { project_id?: string; social_account_id?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.project_id) params.set("project_id", filters.project_id);
+    if (filters.social_account_id) params.set("social_account_id", filters.social_account_id);
+    const query = params.toString();
+    return apiFetch<{ links: Array<Record<string, unknown>>; count: number }>(
+      "/creative-workspace/links" + (query ? "?" + query : ""),
+    );
+  },
+  createLink: (body: {
+    source_type: "image" | "video";
+    source_id: string;
+    project_id?: string;
+    social_account_id?: string;
+    campaign_name?: string;
+    role?: "concept" | "draft" | "approved" | "scheduled" | "published" | "archive";
+    brief?: string;
+  }) => apiFetch<{ link_id: string; reused: boolean }>("/creative-workspace/links", {
+    method: "POST", body: JSON.stringify(body),
+  }),
+  deleteLink: (id: string) => apiFetch<{ status: string; link_id: string }>(
+    "/creative-workspace/links/" + encodeURIComponent(id), { method: "DELETE" },
+  ),
+};
+
+
 export interface WebSearchResult {
   title: string;
   url: string;
