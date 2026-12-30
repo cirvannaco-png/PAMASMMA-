@@ -33,21 +33,23 @@ async def register_asset(
         text("""
             INSERT INTO pamasmma_asset_memory
                 (id,user_id,source_type,source_id,filename,media_type,size_bytes,
-                 content_hash,storage_key,storage_state,prompt,metadata,created_at,updated_at)
+                 content_hash,storage_key,content,storage_state,prompt,metadata,created_at,updated_at)
             VALUES (:id,:uid,:kind,:source_id,:filename,:media_type,:size,
-                    :hash,:storage_key,:storage_state,:prompt,CAST(:metadata AS jsonb),NOW(),NOW())
+                    :hash,:storage_key,:content,:storage_state,:prompt,
+                    CAST(:metadata AS jsonb),NOW(),NOW())
             ON CONFLICT (user_id,source_type,source_id) DO UPDATE SET
                 filename=EXCLUDED.filename,media_type=EXCLUDED.media_type,
                 size_bytes=EXCLUDED.size_bytes,content_hash=EXCLUDED.content_hash,
-                storage_key=EXCLUDED.storage_key,storage_state=EXCLUDED.storage_state,
-                prompt=EXCLUDED.prompt,metadata=EXCLUDED.metadata,updated_at=NOW()
+                storage_key=EXCLUDED.storage_key,content=EXCLUDED.content,
+                storage_state=EXCLUDED.storage_state,prompt=EXCLUDED.prompt,
+                metadata=EXCLUDED.metadata,updated_at=NOW()
         """),
         {
             "id": uuid.uuid4(), "uid": user_id, "kind": source_type,
             "source_id": source_id, "filename": filename[:255],
             "media_type": media_type[:127], "size": size_bytes,
             "hash": content_hash, "storage_key": storage_key,
-            "storage_state": storage_state, "prompt": prompt,
-            "metadata": json.dumps(metadata or {}),
+            "content": content_data, "storage_state": storage_state,
+            "prompt": prompt, "metadata": json.dumps(metadata or {}),
         },
     )
