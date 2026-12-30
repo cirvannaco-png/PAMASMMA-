@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
+from app.storage.r2 import R2ObjectStorage
 
 router = APIRouter(prefix="/media", tags=["Media Generation"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -37,6 +38,46 @@ def _key() -> str:
     if not value:
         raise HTTPException(503, "fal.ai is not configured. Add FAL_API_KEY to the API service secrets.")
     return value
+
+async def _store_output_in_r2(user_id: str, job_id: uuid.UUID, url: str) -> str | None:
+    storage = R2ObjectStorage(settings)
+    if not storage.enabled:
+        return None
+    data = bytearray()
+    content_type = "video/mp4"
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90), follow_redirects=False, trust_env=False) as client:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            received_type = response.headers.get("content-type", "video/mp4").split(";", 1)[0].lower()
+            if received_type not in {"video/mp4", "video/webm"}:
+                raise ValueError("provider_output_not_supported_video_type")
+            content_type = received_type
+            async for chunk in response.aiter_bytes():
+                data.extend(chunk)
+                if len(data) > 64 * 1024 * 1024:
+                    raise ValueError("provider_output_exceeds_r2_ingest_limit")
+    if not data:
+        raise ValueError("provider_output_empty")
+    extension = "webm" if content_type == "video/webm" else "mp4"
+    stored = await storage.upload(
+        user_id=user_id, object_id=job_id, filename=f"generated.{extension}",
+        data=bytes(data), content_type=content_type,
+    )
+    return stored.key
+
+
+async def _present_job(item: dict) -> dict:
+    object_key = item.pop("output_object_key", None)
+    if object_key:
+        try:
+            item["output_url"] = await R2ObjectStorage(settings).presign_download(
+                key=object_key, expires_seconds=300
+            )
+        except Exception:
+            log.exception("Could not sign generated R2 asset URL")
+            item["output_url"] = None
+    return item
+
 
 def _db():
     if not settings.is_persistent or AsyncSessionLocal is None:
@@ -100,7 +141,7 @@ async def create_job(payload: VideoJobCreate,current_user: CurrentUser) -> dict:
     async with _db() as db:
         if payload.idempotency_key:
             prior=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
-                created_at,updated_at,completed_at,output_url,error_code FROM pamasmma_media_generation_jobs
+                created_at,updated_at,completed_at,output_url,output_object_key,error_code FROM pamasmma_media_generation_jobs
                 WHERE user_id=:uid AND idempotency_key=:idem"""),{"uid":uid,"idem":payload.idempotency_key})
             row=prior.mappings().first()
             if row: return {"job":_serialize(row),"reused":True}
@@ -140,7 +181,7 @@ async def list_jobs(current_user: CurrentUser,limit:int=Query(default=20,ge=1,le
         result=await db.execute(text("""SELECT id,status,provider_request_id,model_id,estimated_cost_usd,approved_max_cost_usd,
             created_at,updated_at,completed_at,output_url,error_code FROM pamasmma_media_generation_jobs
             WHERE user_id=:uid ORDER BY created_at DESC LIMIT :limit"""),{"uid":str(current_user["user_id"]),"limit":limit})
-        return {"jobs":[_serialize(row) for row in result.mappings().all()]}
+        return {"jobs":[await _present_job(_serialize(row)) for row in result.mappings().all()]}
 
 @router.get("/jobs/{job_id}")
 async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
@@ -166,6 +207,12 @@ async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
                 video=data.get("video") if isinstance(data,dict) else None
                 output=_safe_url(video.get("url") if isinstance(video,dict) else None)
                 if not output: raise ValueError("unsafe_or_missing_video_url")
+                try:
+                    object_key = await _store_output_in_r2(uid, job_id, output)
+                    if object_key:
+                        output = None
+                except Exception as storage_exc:
+                    log.warning("R2 media persistence failed; retaining provider URL", extra={"job_id": str(job_id), "error_type": type(storage_exc).__name__})
     except Exception as exc:
         log.warning("fal status refresh failed",extra={"job_id":str(job_id),"error_type":type(exc).__name__})
         raise HTTPException(502,"Could not refresh video status; retry shortly.") from exc
@@ -173,11 +220,11 @@ async def get_job(job_id:uuid.UUID,current_user:CurrentUser)->dict:
     normalized=status_map.get(provider_status)
     if not normalized: raise HTTPException(502,"Provider returned an unknown status.")
     async with _db() as db:
-        updated=await db.execute(text("""UPDATE pamasmma_media_generation_jobs SET status=:status,output_url=:url,
+        updated=await db.execute(text("""UPDATE pamasmma_media_generation_jobs SET status=:status,output_url=:url,output_object_key=:object_key,
             error_code=CASE WHEN :status='failed' THEN 'provider_generation_failed' ELSE NULL END,
             updated_at=NOW(),completed_at=CASE WHEN :status IN ('completed','failed') THEN NOW() ELSE completed_at END
             WHERE id=:id AND user_id=:uid RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
             approved_max_cost_usd,created_at,updated_at,completed_at,output_url,error_code"""),
-            {"status":normalized,"url":output,"id":job_id,"uid":uid})
+            {"status":normalized,"url":output,"object_key":object_key,"id":job_id,"uid":uid})
         updated_row=updated.mappings().first(); await db.commit()
-    return {"job":_serialize(updated_row) if updated_row else job}
+    return {"job":await _present_job(_serialize(updated_row)) if updated_row else job}
