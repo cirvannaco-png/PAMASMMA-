@@ -152,7 +152,7 @@ export function CreativeWorkspacePanel() {
           </select>
         </label>
         <label className="grid gap-1 text-xs text-zinc-400">Workflow stage
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="rounded-lg border border-zinc-700 bg-[#080810] p-3 text-sm text-zinc-100">
+          <select value={role} onChange={(e) => setRole(e.target.value as typeof role)} className="rounded-lg border border-zinc-700 bg-[#080810] p-3 text-sm text-zinc-100">
             {["concept","draft","approved","scheduled","published","archive"].map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
