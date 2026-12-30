@@ -19,6 +19,7 @@ async def register_asset(
     size_bytes: int | None = None,
     content_hash: str | None = None,
     storage_key: str | None = None,
+    content_data: bytes | None = None,
     storage_state: str = "metadata_only",
     prompt: str = "",
     metadata: dict[str, Any] | None = None,
