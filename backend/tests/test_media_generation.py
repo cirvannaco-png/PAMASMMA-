@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import uuid4
 
 from app.media.router import (
     PIXVERSE,
@@ -9,6 +10,7 @@ from app.media.router import (
     _estimate,
     _provider_input,
     _safe_output_url,
+    _serialize,
 )
 
 
@@ -96,9 +98,6 @@ def test_wan_video_edit_rejects_missing_confirmation():
 
 
 def test_video_job_serialization_exposes_duration_without_raw_input_payload():
-    from uuid import uuid4
-    from app.media.router import _serialize
-
     row = {
         "id": uuid4(),
         "status": "completed",
