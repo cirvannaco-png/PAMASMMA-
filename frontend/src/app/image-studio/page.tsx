@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { imageStudio } from "@/lib/api";
+import { CreativeWorkspacePanel } from "@/components/creative/CreativeWorkspacePanel";
 import { useAuth } from "@/hooks/useAuth";
 
 type Row = Record<string, unknown>;
@@ -132,6 +133,8 @@ export default function ImageStudioPage() {
           </div>
           <button onClick={() => router.push("/dashboard")} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:border-[#b99a58]">Back to dashboard</button>
         </header>
+
+        <CreativeWorkspacePanel />
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border border-zinc-800 bg-[#101115] p-5">
