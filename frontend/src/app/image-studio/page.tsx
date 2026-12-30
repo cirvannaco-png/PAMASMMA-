@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { imageStudio } from "@/lib/api";
 import { CreativeWorkspacePanel } from "@/components/creative/CreativeWorkspacePanel";
+import VideoGenerationPanel from "@/app/media/VideoGenerationPanel";
 import { useAuth } from "@/hooks/useAuth";
 
 type Row = Record<string, unknown>;
@@ -135,6 +136,7 @@ export default function ImageStudioPage() {
         </header>
 
         <CreativeWorkspacePanel />
+        <VideoGenerationPanel />
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border border-zinc-800 bg-[#101115] p-5">
