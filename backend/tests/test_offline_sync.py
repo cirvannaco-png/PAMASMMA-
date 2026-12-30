@@ -39,7 +39,7 @@ def test_offline_task_status_payload_rejects_unknown_status():
         OfflineTaskStatusPayload(
             project_id=uuid.uuid4(),
             status="blocked",
-            base_updated_at=datetime.now(timezone.utc),
+            base_updated_at=datetime.now(UTC),
         )
 
 
