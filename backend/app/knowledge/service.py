@@ -13,14 +13,14 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from app.config import get_settings
 from app.asset_memory.service import register_asset, retrieve_asset_memories
-from app.storage.r2 import R2ObjectStorage
+from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.embeddings.service import embed_text
 from app.intelligence.contracts import MemoryItem, MemoryType
 from app.knowledge.extractors import ExtractedSegment, extract_document
 from app.runtime import memory_store
+from app.storage.r2 import R2ObjectStorage
 
 settings = get_settings()
 log = logging.getLogger(__name__)
@@ -164,7 +164,7 @@ async def ingest_file(
             storage_state = "r2"
         except Exception:
             log.exception("Knowledge source R2 persistence failed", extra={"source_id": source_id})
-            raise RuntimeError("Knowledge file could not be durably stored; ingestion was stopped.")
+            raise RuntimeError("Knowledge file could not be durably stored; ingestion was stopped.") from exc
     source_metadata = {
         "content_type": detected_content_type,
         "hash_algorithm": "sha256",
