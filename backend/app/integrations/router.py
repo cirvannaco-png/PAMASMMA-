@@ -45,7 +45,6 @@ from app.integrations.mcp import (
     receive_oauth_callback,
     registry_search,
 )
-from app.integrations.mcp_provider_adapters import is_google_workspace_mcp_endpoint
 from app.integrations.mcp_capabilities import (
     discover_prompts,
     discover_resources,
@@ -56,6 +55,7 @@ from app.integrations.mcp_catalog import (
     get_mcp_connection_profile,
     recommended_mcp_connections,
 )
+from app.integrations.mcp_provider_adapters import is_google_workspace_mcp_endpoint
 from app.integrations.store import (
     delete_mcp_connector,
     get_mcp_connector,
