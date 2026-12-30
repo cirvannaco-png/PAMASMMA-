@@ -7,6 +7,9 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app.database import AsyncSessionLocal
+from app.intelligence.contracts import MemoryItem, MemoryType
+
 
 async def register_asset(
     session,
@@ -53,3 +56,70 @@ async def register_asset(
             "prompt": prompt, "metadata": json.dumps(metadata or {}),
         },
     )
+
+
+async def retrieve_asset_memories(
+    query: str,
+    user_id: str,
+    limit: int = 5,
+) -> list[MemoryItem]:
+    """Return matching owner-scoped asset descriptions as AI memory evidence."""
+    if not query.strip() or AsyncSessionLocal is None:
+        return []
+    terms = [term for term in query.strip().split() if len(term) > 2][:8]
+    if not terms:
+        return []
+    clauses = " OR ".join(
+        f"(filename ILIKE :term_{index} OR prompt ILIKE :term_{index} OR metadata::text ILIKE :term_{index})"
+        for index, _ in enumerate(terms)
+    )
+    params = {"uid": user_id, "limit": max(1, min(limit, 20))}
+    params.update({f"term_{index}": f"%{term}%" for index, term in enumerate(terms)})
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            text(f"""
+                SELECT source_type,source_id,filename,media_type,prompt,
+                       storage_state,metadata,created_at
+                FROM pamasmma_asset_memory
+                WHERE user_id=:uid AND ({clauses})
+                ORDER BY created_at DESC LIMIT :limit
+            """),
+            params,
+        )
+        rows = result.mappings().all()
+    memories = []
+    for row in rows:
+        metadata = row["metadata"] or {}
+        if isinstance(metadata, str):
+            try:
+                metadata = json.loads(metadata)
+            except ValueError:
+                metadata = {}
+        summary = (
+            f"Saved {row['source_type']} asset: {row['filename']} "
+            f"({row['media_type']}); storage={row['storage_state']}."
+        )
+        if row["prompt"]:
+            summary += f" Prompt/context: {row['prompt'][:1200]}"
+        memories.append(
+            MemoryItem(
+                content=summary,
+                memory_type=MemoryType.SEMANTIC,
+                similarity=0.65,
+                recency=0.6,
+                importance=0.65,
+                reliability=0.9,
+                outcome_relevance=0.5,
+                contextual_fit=0.6,
+                score=0.65,
+                created_at=row["created_at"],
+                metadata={
+                    "source": "asset_memory",
+                    "asset_type": row["source_type"],
+                    "asset_id": str(row["source_id"]),
+                    "filename": row["filename"],
+                    "storage_state": row["storage_state"],
+                },
+            )
+        )
+    return memories
