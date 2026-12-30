@@ -104,6 +104,8 @@ def _safe_output_url(value: object) -> str | None:
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or not host:
         return None
+    if parsed.port not in (None, 443) or parsed.username or parsed.password:
+        return None
     if host not in OUTPUT_HOSTS:
         return None
     return value
