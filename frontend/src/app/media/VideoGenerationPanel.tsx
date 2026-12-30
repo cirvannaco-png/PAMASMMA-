@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
-import { VideoGenerationJob, videoStudio } from "@/lib/api";
+import { videoStudio, type VideoGenerationJob } from "@/lib/api";
 
 type ModelId = "fal-ai/pixverse/v6/text-to-video" | "fal-ai/veo3.1/fast";
 
@@ -38,7 +38,7 @@ export default function VideoGenerationPanel() {
     setCeiling(estimate.toFixed(4));
   }, [estimate]);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const [providers, data] = await Promise.all([videoStudio.providers(), videoStudio.listJobs()]);
       const fal = providers.providers.find((item) => item.id === "fal") as { configured?: boolean } | undefined;
@@ -47,13 +47,13 @@ export default function VideoGenerationPanel() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load video generation status.");
     }
-  };
+  }, []);
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => { void refresh(); }, 7000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [refresh]);
 
   const submit = async () => {
     if (!configured) {
@@ -185,7 +185,7 @@ export default function VideoGenerationPanel() {
   );
 }
 
-const fieldStyle: React.CSSProperties = {
+const fieldStyle: CSSProperties = {
   width: "100%", boxSizing: "border-box", border: "1px solid #39334D",
   borderRadius: 8, padding: "10px 11px", background: "#060610",
   color: "#E8E3F4", fontSize: 12, outline: "none",
