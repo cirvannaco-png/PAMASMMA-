@@ -24,7 +24,7 @@ export default function VideoGenerationPanel() {
   const [resolution, setResolution] = useState<"360p" | "540p" | "720p" | "1080p">("720p");
   const [aspect, setAspect] = useState<"16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9" | "2:3" | "3:2">("16:9");
   const [audio, setAudio] = useState(false);
-  const [ceiling, setCeiling] = useState("0.3000");
+  const [ceilingOverride, setCeilingOverride] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [jobs, setJobs] = useState<VideoGenerationJob[]>([]);
@@ -34,16 +34,7 @@ export default function VideoGenerationPanel() {
   const estimate = useMemo(() => model === "fal-ai/veo3.1/fast"
     ? (audio ? 1.2 : 0.8)
     : (rates[resolution + ":" + String(audio)] ?? 0.045) * duration, [model, resolution, audio, duration]);
-
-  useEffect(() => {
-    setCeiling(estimate.toFixed(4));
-  }, [estimate]);
-
-  useEffect(() => {
-    if (model === "fal-ai/veo3.1/fast" && aspect !== "16:9" && aspect !== "9:16") {
-      setAspect("16:9");
-    }
-  }, [model, aspect]);
+  const ceiling = ceilingOverride ?? estimate.toFixed(4);
 
   const refresh = useCallback(async () => {
     if (refreshing.current) return;
@@ -70,9 +61,12 @@ export default function VideoGenerationPanel() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const initial = window.setTimeout(() => { void refresh(); }, 0);
     const timer = window.setInterval(() => { void refresh(); }, 7000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
   }, [refresh]);
 
   const submit = async () => {
@@ -95,7 +89,7 @@ export default function VideoGenerationPanel() {
         prompt,
         duration_seconds: model === "fal-ai/veo3.1/fast" ? 8 : duration,
         resolution,
-        aspect_ratio: aspect,
+        aspect_ratio: model === "fal-ai/veo3.1/fast" && aspect !== "16:9" && aspect !== "9:16" ? "16:9" : aspect,
         generate_audio: audio,
         max_cost_usd: ceiling,
         confirmed: true,
@@ -134,7 +128,7 @@ export default function VideoGenerationPanel() {
           </select>
         </label>
         <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Aspect ratio
-          <select value={aspect} onChange={(e) => setAspect(e.target.value as typeof aspect)} style={fieldStyle}>
+          <select value={model === "fal-ai/veo3.1/fast" && aspect !== "16:9" && aspect !== "9:16" ? "16:9" : aspect} onChange={(e) => setAspect(e.target.value as typeof aspect)} style={fieldStyle}>
             {(model === "fal-ai/veo3.1/fast" ? ["16:9", "9:16"] : ["16:9","9:16","1:1","4:3","3:4","21:9","2:3","3:2"]).map((value) => <option key={value}>{value}</option>)}
           </select>
         </label>
@@ -167,13 +161,13 @@ export default function VideoGenerationPanel() {
           <div style={{ color: "#817B99", fontSize: 10, marginTop: 3 }}>Estimate only. Provider pricing can change; this is not a provider-enforced billing cap.</div>
         </div>
         <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Maximum approved spend (USD)
-          <input type="number" min={estimate} step="0.0001" value={ceiling} onChange={(e) => setCeiling(e.target.value)} style={fieldStyle} />
+          <input type="number" min={estimate} step="0.0001" value={ceiling} onChange={(e) => setCeilingOverride(e.target.value)} style={fieldStyle} />
         </label>
       </div>
 
       <label style={{ display: "flex", gap: 9, alignItems: "start", color: "#AAA5C1", fontSize: 11, lineHeight: 1.5, marginTop: 14 }}>
         <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} style={{ marginTop: 2 }} />
-        I approve this estimated spend and the resulting provider charge. This is a PAMASMMA approval ceiling, not a hard provider-side billing cap; actual charges follow the provider's current pricing.
+        I approve this estimated spend and the resulting provider charge. This is a PAMASMMA approval ceiling, not a hard provider-side billing cap; actual charges follow the provider&apos;s current pricing.
       </label>
       <button disabled={busy || !configured || !confirmed || prompt.trim().length < 10 || Number(ceiling) < estimate} onClick={() => void submit()} style={{ marginTop: 14, width: "100%", border: 0, borderRadius: 9, padding: "12px 16px", background: busy ? "#39334A" : "#B99A58", color: "#15111A", fontWeight: 800, cursor: busy ? "wait" : "pointer", opacity: !configured || !confirmed ? .55 : 1 }}>
         {busy ? "Submitting…" : "Approve & generate video"}
