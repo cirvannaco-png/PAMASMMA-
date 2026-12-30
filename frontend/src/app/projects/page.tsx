@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { backgroundJobs, prime, projects, type PrimeBackgroundJob, type PrimeProject, type PrimeProjectRecord, type PrimeTask } from "@/lib/api";
-import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations, writeEncryptedSnapshot } from "@/lib/offline-vault";
+import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations, readEncryptedSnapshot, writeEncryptedSnapshot } from "@/lib/offline-vault";
 
 const statusLabel: Record<PrimeProject["status"], string> = { active: "Active", paused: "Paused", completed: "Completed", archived: "Archived" };
 
@@ -52,6 +52,20 @@ export default function ProjectsPage() {
       setTasks(result.tasks);
       if (userId) void writeEncryptedSnapshot(userId, { projects: items, selected_project_id: id, tasks: result.tasks });
     } catch (error) {
+      if (!navigator.onLine && userId) {
+        try {
+          const snapshot = await readEncryptedSnapshot<{ selected_project_id?: string; tasks?: PrimeTask[]; records?: PrimeProjectRecord[] }>(userId);
+          if (snapshot?.selected_project_id === id) {
+            setTasks(snapshot.tasks ?? []);
+            setRecords(snapshot.records ?? []);
+            toast("Opened the last encrypted project snapshot.");
+            return;
+          }
+        } catch {
+          toast.error("Could not decrypt the cached project snapshot.");
+          return;
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Unable to open project.");
     }
   }, [items, userId]);
@@ -81,7 +95,26 @@ export default function ProjectsPage() {
         if (userId) void writeEncryptedSnapshot(userId, { projects: result.projects });
       }
     })
-      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load projects."))
+      .catch(async (error) => {
+        if (!alive) return;
+        if (userId) {
+          try {
+            const snapshot = await readEncryptedSnapshot<{ projects?: PrimeProject[]; selected_project_id?: string; tasks?: PrimeTask[]; records?: PrimeProjectRecord[] }>(userId);
+            if (snapshot?.projects) {
+              setItems(snapshot.projects);
+              if (snapshot.selected_project_id) setSelected(snapshot.selected_project_id);
+              if (snapshot.tasks) setTasks(snapshot.tasks);
+              if (snapshot.records) setRecords(snapshot.records);
+              toast("Showing your encrypted offline workspace snapshot.");
+              return;
+            }
+          } catch {
+            toast.error("Your encrypted offline workspace could not be opened on this device.");
+            return;
+          }
+        }
+        toast.error(error instanceof Error ? error.message : "Could not load projects.");
+      })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [isAuthenticated, userId]);
@@ -139,6 +172,13 @@ export default function ProjectsPage() {
     readEncryptedMutations(userId).then((items) => { if (active) setOfflineCount(items.length); })
       .catch(() => undefined);
     return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const resumeSync = () => { void syncOfflineQueue(); };
+    window.addEventListener("online", resumeSync);
+    return () => window.removeEventListener("online", resumeSync);
   }, [userId]);
 
   async function saveProjectRecord(event: FormEvent) {
