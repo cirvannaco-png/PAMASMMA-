@@ -117,6 +117,16 @@ def _provider_input(payload: VideoJobCreate) -> dict:
     }
 
 
+def _wan_edit_input(prompt: str, video_url: str, duration_seconds: int) -> dict:
+    return {
+        "prompt": prompt,
+        "video_url": video_url,
+        "resolution": "720p",
+        "duration": duration_seconds,
+        "enable_safety_checker": True,
+    }
+
+
 def _safe_output_url(value: object) -> str | None:
     if not isinstance(value, str):
         return None
@@ -444,7 +454,7 @@ async def edit_video_job(
             source_url = _safe_output_url(source_url)
         if not source_url:
             raise HTTPException(409, "The source video has no safe, accessible media URL.")
-        provider_input = {"prompt": payload.prompt, "video_url": source_url}
+        provider_input = _wan_edit_input(payload.prompt, source_url, duration_seconds)
         await db.execute(
             text("""INSERT INTO pamasmma_media_generation_jobs
                     (id,user_id,provider,model_id,prompt,status,input_payload,

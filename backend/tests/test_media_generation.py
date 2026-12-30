@@ -11,6 +11,7 @@ from app.media.router import (
     _provider_input,
     _safe_output_url,
     _serialize,
+    _wan_edit_input,
 )
 
 
@@ -111,3 +112,14 @@ def test_video_job_serialization_exposes_duration_without_raw_input_payload():
     serialized = _serialize(row)
     assert serialized["duration_seconds"] == 5
     assert "input_payload" not in serialized
+
+
+def test_wan_edit_input_pins_resolution_and_duration_to_approved_cost():
+    payload = _wan_edit_input(
+        "Apply a film-grain look while preserving the subject",
+        "https://v3b.fal.media/files/result.mp4",
+        8,
+    )
+    assert payload["resolution"] == "720p"
+    assert payload["duration"] == 8
+    assert payload["enable_safety_checker"] is True
