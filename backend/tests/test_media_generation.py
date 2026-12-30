@@ -54,9 +54,9 @@ def test_model_payloads_do_not_leak_foreign_model_fields():
 
 
 def test_provider_output_url_is_allowlisted():
-    assert _safe_url("https://v3b.fal.media/files/result.mp4")
-    assert _safe_url("https://storage.googleapis.com/example/video.mp4")
-    assert _safe_url("https://attacker.fal.media/video.mp4")
-    assert _safe_url("http://v3b.fal.media/video.mp4") is None
-    assert _safe_url("https://attacker.example/video.mp4") is None
-    assert _safe_url("file:///etc/passwd") is None
+    assert _safe_output_url("https://v3b.fal.media/files/result.mp4")
+    assert _safe_output_url("https://storage.googleapis.com/example/video.mp4")
+    assert _safe_output_url("https://attacker.fal.media/video.mp4")
+    assert _safe_output_url("http://v3b.fal.media/video.mp4") is None
+    assert _safe_output_url("https://attacker.example/video.mp4") is None
+    assert _safe_output_url("file:///etc/passwd") is None
