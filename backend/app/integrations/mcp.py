@@ -648,7 +648,12 @@ async def _client(
         has_tokens = await mcp_oauth_is_authorized(user_id, str(connector["id"]))
         # Google Workspace explicitly permits unauthenticated tools/list. Do not
         # start OAuth just to probe discovery; OAuth is required for tools/call.
-        if has_tokens or oauth_flow_id or not is_google_workspace_mcp_endpoint(str(connector["endpoint"])):
+        use_oauth = (
+            has_tokens
+            or oauth_flow_id is not None
+            or not is_google_workspace_mcp_endpoint(str(connector["endpoint"]))
+        )
+        if use_oauth:
             auth = _oauth_client(connector, user_id, oauth_flow_id)
     elif auth_mode == "bearer" and connector.get("bearer_token_enc"):
         headers["Authorization"] = (
