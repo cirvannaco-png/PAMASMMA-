@@ -41,9 +41,11 @@ from app.integrations.mcp import (
     disconnect_oauth,
     discover_tools,
     get_oauth_flow_status,
+    mcp_oauth_is_authorized,
     receive_oauth_callback,
     registry_search,
 )
+from app.integrations.mcp_provider_adapters import is_google_workspace_mcp_endpoint
 from app.integrations.mcp_capabilities import (
     discover_prompts,
     discover_resources,
@@ -56,6 +58,7 @@ from app.integrations.mcp_catalog import (
 )
 from app.integrations.store import (
     delete_mcp_connector,
+    get_mcp_connector,
     google_access_token,
     list_integrations,
     list_mcp_connectors,
@@ -449,11 +452,22 @@ async def mcp_health_check(
     current_user: CurrentUser,
 ) -> dict:
     try:
-        tools = await discover_tools(current_user["user_id"], connector_id)
+        user_id = current_user["user_id"]
+        connector = await get_mcp_connector(user_id, connector_id)
+        if not connector:
+            raise ValueError("MCP connector not found or disabled.")
+        tools = await discover_tools(user_id, connector_id)
+        google_workspace = is_google_workspace_mcp_endpoint(str(connector["endpoint"]))
+        authorization_required = (
+            google_workspace
+            and connector.get("auth_mode") == "oauth"
+            and not await mcp_oauth_is_authorized(user_id, connector_id)
+        )
         return {
             "status": "healthy",
             "connector_id": connector_id,
             "tool_count": len(tools),
+            "authorization_required": authorization_required,
         }
     except PermissionError:
         return {
