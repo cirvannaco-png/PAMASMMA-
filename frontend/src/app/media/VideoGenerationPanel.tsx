@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
 import { videoStudio, type VideoGenerationJob } from "@/lib/api";
 
@@ -29,6 +29,7 @@ export default function VideoGenerationPanel() {
   const [configured, setConfigured] = useState(false);
   const [jobs, setJobs] = useState<VideoGenerationJob[]>([]);
   const [busy, setBusy] = useState(false);
+  const refreshing = useRef(false);
 
   const estimate = useMemo(() => model === "fal-ai/veo3.1/fast"
     ? (audio ? 1.2 : 0.8)
@@ -45,6 +46,8 @@ export default function VideoGenerationPanel() {
   }, [model, aspect]);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     try {
       const [providers, data] = await Promise.all([videoStudio.providers(), videoStudio.listJobs()]);
       const fal = providers.providers.find((item) => item.id === "fal") as { configured?: boolean } | undefined;
@@ -61,6 +64,8 @@ export default function VideoGenerationPanel() {
       setJobs(refreshedJobs);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load video generation status.");
+    } finally {
+      refreshing.current = false;
     }
   }, []);
 
