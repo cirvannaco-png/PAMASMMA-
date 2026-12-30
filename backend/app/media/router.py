@@ -15,8 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app.auth.dependencies import get_current_user
 from app.asset_memory.service import register_asset
+from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.storage.r2 import R2ObjectStorage
