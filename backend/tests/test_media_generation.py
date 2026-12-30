@@ -3,6 +3,8 @@ from decimal import Decimal
 from app.media.router import (
     PIXVERSE,
     VEO_FAST,
+    WAN_EDIT,
+    VideoEditCreate,
     VideoJobCreate,
     _estimate,
     _provider_input,
@@ -72,3 +74,41 @@ def test_veo_audio_estimate_includes_audio_rate():
         confirmed=True,
     )
     assert _estimate(payload) == Decimal("1.2000")
+
+
+def test_wan_video_edit_requires_explicit_confirmation_and_cost_ceiling():
+    payload = VideoEditCreate(
+        prompt="Replace the background with a rainy neon-lit city",
+        max_cost_usd=Decimal("0.8000"),
+        confirmed=True,
+    )
+    assert payload.confirmed is True
+    assert payload.max_cost_usd == Decimal("0.8000")
+    assert WAN_EDIT == "fal-ai/wan/v2.7/edit-video"
+
+
+def test_wan_video_edit_rejects_missing_confirmation():
+    payload = VideoEditCreate(
+        prompt="Apply a cinematic watercolor style",
+        max_cost_usd=Decimal("0.8000"),
+    )
+    assert payload.confirmed is False
+
+
+def test_video_job_serialization_exposes_duration_without_raw_input_payload():
+    from uuid import uuid4
+    from app.media.router import _serialize
+
+    row = {
+        "id": uuid4(),
+        "status": "completed",
+        "estimated_cost_usd": Decimal("0.5000"),
+        "approved_max_cost_usd": Decimal("0.5000"),
+        "created_at": None,
+        "updated_at": None,
+        "completed_at": None,
+        "input_payload": {"duration": 5},
+    }
+    serialized = _serialize(row)
+    assert serialized["duration_seconds"] == 5
+    assert "input_payload" not in serialized
