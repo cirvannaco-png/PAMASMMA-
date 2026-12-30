@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -17,7 +17,7 @@ def test_offline_task_status_mutation_accepts_project_task_updates():
         payload={
             "project_id": str(uuid.uuid4()),
             "status": "in_progress",
-            "base_updated_at": datetime.now(timezone.utc).isoformat(),
+            "base_updated_at": datetime.now(UTC).isoformat(),
         },
     )
 
