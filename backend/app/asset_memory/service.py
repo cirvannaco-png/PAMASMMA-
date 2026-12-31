@@ -1,11 +1,15 @@
 """Shared persistence index for files and generated media."""
 from __future__ import annotations
+
 import json
 import uuid
 from typing import Any
+
 from sqlalchemy import text
+
 from app.database import AsyncSessionLocal
 from app.intelligence.contracts import MemoryItem, MemoryType
+
 
 async def register_asset(session, *, user_id: str, source_type: str, source_id: uuid.UUID, filename: str, media_type: str, size_bytes: int | None = None, content_hash: str | None = None, storage_key: str | None = None, content_data: bytes | None = None, storage_state: str = "metadata_only", prompt: str = "", metadata: dict[str, Any] | None = None) -> None:
     """Idempotently index an owner-verified source asset in durable memory."""
@@ -28,13 +32,16 @@ async def register_asset(session, *, user_id: str, source_type: str, source_id: 
                 storage_state=EXCLUDED.storage_state,prompt=EXCLUDED.prompt,
                 metadata=EXCLUDED.metadata,updated_at=NOW()
         """),
-        {"id": uuid.uuid4(), "uid": user_id, "kind": source_type,
-         "source_id": source_id, "filename": filename[:255],
-         "media_type": media_type[:127], "size": size_bytes,
-         "hash": content_hash, "storage_key": storage_key,
-         "content": content_data, "storage_state": storage_state,
-         "prompt": prompt, "metadata": json.dumps(metadata or {})},
+        {
+            "id": uuid.uuid4(), "uid": user_id, "kind": source_type,
+            "source_id": source_id, "filename": filename[:255],
+            "media_type": media_type[:127], "size": size_bytes,
+            "hash": content_hash, "storage_key": storage_key,
+            "content": content_data, "storage_state": storage_state,
+            "prompt": prompt, "metadata": json.dumps(metadata or {}),
+        },
     )
+
 
 async def retrieve_asset_memories(query: str, user_id: str, limit: int = 5) -> list[MemoryItem]:
     """Return matching owner-scoped assets, including recent-asset requests."""
