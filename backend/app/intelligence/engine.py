@@ -81,7 +81,11 @@ class CognitiveEngine:
 
         # FORM HYPOTHESES -> PLAN -> DELIBERATE
         plan = self.planner.build(context)
-        if disabled_layers and "specialists" in disabled_layers:
+        if (
+            (disabled_layers and "specialists" in disabled_layers)
+            or not self._should_run_specialists(context.complexity)
+        ):
+            # Keep the trace honest: skipped specialists are not reported as routed.
             plan.assignments = []
         context.hypotheses = self.hypothesis_engine.generate(
             context,
