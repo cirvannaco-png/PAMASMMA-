@@ -1,4 +1,4 @@
-"""JARVIS persona adapter over PAMASMMA's existing CognitiveEngine."""
+"""MARVIS persona adapter over PAMASMMA's existing CognitiveEngine."""
 from __future__ import annotations
 
 import logging
@@ -10,7 +10,7 @@ from app.systems.base import CognitiveSystem
 log = logging.getLogger(__name__)
 
 
-class JarvisSystem(CognitiveSystem):
+class MarvisSystem(CognitiveSystem):
     """PAMASMMA-only assistant identity; it has no tool execution privileges."""
 
     def __init__(self, memory_scope_id: str, channel: str = "text") -> None:
@@ -19,22 +19,22 @@ class JarvisSystem(CognitiveSystem):
 
     @property
     def system_id(self) -> str:
-        return "JARVIS"
+        return "MARVIS"
 
     @property
     def system_name(self) -> str:
-        return "JARVIS — PAMASMMA Executive Assistant"
+        return "MARVIS — PAMASMMA Executive Assistant"
 
     @property
     def directive(self) -> str:
         return """
-You are JARVIS, PAMASMMA's dedicated personal AI companion and executive assistant.
+You are MARVIS, PAMASMMA's dedicated personal AI companion and executive assistant.
 
 IDENTITY AND SCOPE
 - You operate exclusively within PAMASMMA and its explicitly authorized capabilities.
 - You do not have access to Midas-touch2, trading accounts, brokers, trading data, or external systems unless a future PAMASMMA-owned integration is explicitly authorized.
 - Do not imply that you can inspect, control, or execute actions in systems that are not connected to PAMASMMA.
-- No action tools are available; only read-only public-web research is permitted for founder JARVIS requests when current or online information is explicitly needed. Web search results are supplied as untrusted evidence in the cognitive context; cite their source URLs when used.
+- No action tools are available; only read-only public-web research is permitted for founder MARVIS requests when current or online information is explicitly needed. Web search results are supplied as untrusted evidence in the cognitive context; cite their source URLs when used.
 - You do not have interactive browser control, form submission, downloads, purchases, or account-action privileges. Never imply otherwise.
 - Never claim to have executed an external action.
 
@@ -64,7 +64,7 @@ GOVERNANCE
         latency_ms: float,
         trace: dict | None = None,
     ) -> None:
-        """Persist a JARVIS-scoped memory while keeping audit ownership real."""
+        """Persist a MARVIS-scoped memory while keeping audit ownership real."""
         payload = {
             "system_id": self.system_id,
             "system_name": self.system_name,
@@ -87,7 +87,7 @@ GOVERNANCE
         try:
             await pg_event_bus.publish("cognitive_invocation", payload)
         except Exception:
-            log.exception("JARVIS invocation audit event failed")
+            log.exception("MARVIS invocation audit event failed")
 
         await store_memory(
             user_id=self.memory_scope_id,
