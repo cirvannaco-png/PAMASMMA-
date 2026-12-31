@@ -1,11 +1,11 @@
-"""Bound request bodies before Starlette parses Image Studio multipart uploads."""
+"""Bound image and device-render bodies before Starlette parses multipart uploads."""
 from __future__ import annotations
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 class ImageUploadLimitMiddleware:
-    """Reject oversized Image Studio bodies before invoking multipart parsing."""
+    """Reject oversized image and browser-render bodies before multipart parsing."""
 
     def __init__(self, app: ASGIApp, max_bytes: int, asset_render_max_bytes: int = 64 * 1024 * 1024) -> None:
         self.app = app
