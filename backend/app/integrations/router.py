@@ -1,6 +1,7 @@
 """HTTP boundary for Google Workspace and governed MCP connectors."""
 import base64
 import secrets
+from time import perf_counter
 from typing import Annotated
 from urllib.parse import quote
 
@@ -67,8 +68,10 @@ from app.integrations.store import (
     save_google_account,
     save_mcp_connector,
     save_mcp_oauth_client_info,
+    save_mcp_health_check,
     save_oauth_state,
     set_mcp_connector_enabled,
+    update_mcp_connector,
 )
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
@@ -446,13 +449,56 @@ async def mcp_oauth_disconnect(
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
 
+@router.put("/mcp/{connector_id}")
+async def mcp_update(
+    connector_id: str,
+    body: McpConnectorCreate,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        client_info = None
+        if body.oauth_client_id:
+            client_info = OAuthClientInformationFull.model_validate(
+                {
+                    "client_id": body.oauth_client_id,
+                    "client_secret": body.oauth_client_secret,
+                    "issuer": body.oauth_issuer,
+                    "client_name": body.name,
+                    "application_type": "web",
+                    "redirect_uris": [settings.mcp_oauth_redirect_uri],
+                    "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
+                    "grant_types": ["authorization_code", "refresh_token"],
+                    "response_types": ["code"],
+                    "scope": body.oauth_scopes,
+                }
+            ).model_dump(mode="json")
+        updated = await update_mcp_connector(
+            current_user["user_id"],
+            connector_id,
+            name=body.name,
+            endpoint=str(body.endpoint),
+            auth_mode=body.auth_mode,
+            bearer_token=body.bearer_token,
+            custom_headers=body.custom_headers,
+            oauth_scopes=body.oauth_scopes,
+            oauth_client_info=client_info,
+            enabled=body.enabled,
+        )
+        if not updated:
+            raise HTTPException(404, "MCP connector not found.")
+        return updated
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/mcp/{connector_id}/health-check")
 async def mcp_health_check(
     connector_id: str,
     current_user: CurrentUser,
 ) -> dict:
+    user_id = current_user["user_id"]
+    started = perf_counter()
     try:
-        user_id = current_user["user_id"]
         connector = await get_mcp_connector(user_id, connector_id)
         if not connector:
             raise ValueError("MCP connector not found or disabled.")
@@ -463,13 +509,27 @@ async def mcp_health_check(
             and connector.get("auth_mode") == "oauth"
             and not await mcp_oauth_is_authorized(user_id, connector_id)
         )
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="authorization_required" if authorization_required else "healthy",
+            latency_ms=int((perf_counter() - started) * 1000),
+            transport="streamable_http",
+            tool_count=len(tools),
+        )
         return {
-            "status": "healthy",
+            "status": "authorization_required" if authorization_required else "healthy",
             "connector_id": connector_id,
             "tool_count": len(tools),
             "authorization_required": authorization_required,
         }
     except PermissionError:
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="authorization_required",
+            latency_ms=int((perf_counter() - started) * 1000),
+        )
         return {
             "status": "authorization_required",
             "connector_id": connector_id,
@@ -480,6 +540,15 @@ async def mcp_health_check(
         # Every remote failure is a connector health result, not an API outage.
         # Never expose provider response bodies or credentials to the browser.
         category, message, http_status = _mcp_failure_details(exc)
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="unhealthy",
+            latency_ms=int((perf_counter() - started) * 1000),
+            error_category=category,
+            error_message=message,
+            transport="streamable_http",
+        )
         return {
             "status": "unhealthy",
             "connector_id": connector_id,
