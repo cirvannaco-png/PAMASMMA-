@@ -133,7 +133,7 @@ Required:
 `DATABASE_URL=<isolated PAMASMMA PostgreSQL>`
 `REDIS_URL=<isolated PAMASMMA Key Value / Redis-compatible instance>`
 
-The current schema head is migration `032`.
+The current schema head is migration `033`.
 
 Run:
 
