@@ -764,6 +764,14 @@ export const assetMemory = {
       "/asset-memory" + (query ? "?" + query : ""),
     );
   },
+  uploadDeviceRender: (file: File, prompt = "OpenMontage browser render") => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<{ asset: { id: string; filename: string; media_type: string; size_bytes: number; storage_state: string } }>(
+      "/asset-memory/upload-render?prompt=" + encodeURIComponent(prompt),
+      { method: "POST", body: form },
+    );
+  },
   content: async (sourceType: "image" | "video" | "knowledge", sourceId: string): Promise<Blob> => {
     const url = API_BASE + "/asset-memory/" + sourceType + "/" + encodeURIComponent(sourceId) + "/content";
     const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
