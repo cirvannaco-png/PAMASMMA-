@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 import httpx
 
 from app.config import get_settings
+from app.intelligence.providers.http_client import get_provider_http_client
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ class GeminiProvider:
             else thinking_budget
         )
         self.thinking_level = settings.gemini_thinking_level
-        self._client = client
+        self._client = client or get_provider_http_client()
 
     def _payload(self, system_prompt: str, messages: list[dict], max_tokens: int) -> dict:
         contents = []
@@ -77,11 +78,17 @@ class GeminiProvider:
         url: str,
         headers: dict[str, str],
         payload: dict,
+        timeout: float | None = None,
     ) -> httpx.Response:
         transient_statuses = {429, 500, 502, 503, 504}
         for attempt in range(3):
             try:
-                response = await client.post(url, headers=headers, json=payload)
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=timeout,
+                )
                 response.raise_for_status()
                 return response
             except httpx.HTTPStatusError as exc:
@@ -107,13 +114,14 @@ class GeminiProvider:
         )
         headers = {"x-goog-api-key": self.api_key}
         payload = self._payload(system_prompt, messages, max_tokens)
-        if self._client is not None:
-            response = await self._post_with_retry(self._client, url, headers, payload)
-            data = response.json()
-        else:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await self._post_with_retry(client, url, headers, payload)
-                data = response.json()
+        response = await self._post_with_retry(
+            self._client,
+            url,
+            headers,
+            payload,
+            timeout=self.timeout,
+        )
+        data = response.json()
 
         usage = data.get("usageMetadata")
         if isinstance(usage, dict):
