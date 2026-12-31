@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     media_gateway_url: str | None = None
     media_gateway_token: SecretStr | None = None
     media_executor_token: SecretStr | None = None
+    json2video_api_key: SecretStr | None = None
+    shotstack_api_key: SecretStr | None = None
+    shotstack_environment: str = Field(default="stage", pattern="^(stage|v1)$")
+    creatomate_api_key: SecretStr | None = None
 
     # Optional external public-web search provider; never exposed to clients.
     tavily_api_key: SecretStr | None = None

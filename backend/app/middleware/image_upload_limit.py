@@ -1,22 +1,27 @@
-"""Bound request bodies before Starlette parses Image Studio multipart uploads."""
+"""Bound image and device-render bodies before Starlette parses multipart uploads."""
 from __future__ import annotations
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 class ImageUploadLimitMiddleware:
-    """Reject oversized Image Studio bodies before invoking multipart parsing."""
+    """Reject oversized image and browser-render bodies before multipart parsing."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, asset_render_max_bytes: int = 64 * 1024 * 1024) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.asset_render_max_bytes = asset_render_max_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope.get("method") != "POST"
-            or not str(scope.get("path", "")).endswith("/image-studio/assets")
-        ):
+        if scope["type"] != "http" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path", ""))
+        if path.endswith("/image-studio/assets"):
+            max_bytes = self.max_bytes
+        elif path.endswith("/asset-memory/upload-render"):
+            max_bytes = self.asset_render_max_bytes
+        else:
             await self.app(scope, receive, send)
             return
 
@@ -24,7 +29,7 @@ class ImageUploadLimitMiddleware:
         content_length = headers.get(b"content-length")
         if content_length:
             try:
-                if int(content_length) > self.max_bytes:
+                if int(content_length) > max_bytes:
                     await self._reject(send)
                     return
             except ValueError:
@@ -44,7 +49,7 @@ class ImageUploadLimitMiddleware:
             if message["type"] != "http.request":
                 continue
             received += len(message.get("body", b""))
-            if received > self.max_bytes:
+            if received > max_bytes:
                 await self._reject(send)
                 return
             messages.append(message)
@@ -65,7 +70,7 @@ class ImageUploadLimitMiddleware:
 
     @staticmethod
     async def _reject(send: Send) -> None:
-        body = b"Image upload request exceeds the allowed request-body size."
+        body = b"Upload request exceeds the allowed request-body size."
         await send({
             "type": "http.response.start",
             "status": 413,

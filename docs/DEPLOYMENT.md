@@ -128,7 +128,7 @@ schema.
 Migration `002_auth_hardening` creates the stable `user_key` identity column,
 backfills it from the existing username, and adds uniqueness.
 
-The live Render service start command runs `alembic upgrade head` before Uvicorn starts. QStash owns recurring production delivery; do not enable an in-process scheduler on API replicas.
+The live Render service start command runs `alembic upgrade head` before Uvicorn starts. QStash owns recurring production delivery; do not enable an in-process scheduler on API replicas. The existing production J8 heartbeat also performs WhatsApp inbox recovery and bounded FAL/composition reconciliation; do not add separate minute-level schedules on the free QStash plan.
 
 ## 4. Security
 

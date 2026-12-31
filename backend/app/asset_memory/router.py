@@ -1,13 +1,15 @@
 """Owner-scoped searchable index of uploaded and generated assets."""
 from __future__ import annotations
 
+import hashlib
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import text
 
+from app.asset_memory.service import register_asset
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
@@ -75,6 +77,51 @@ async def list_assets(
         row.pop("storage_key", None)
     return {"assets": rows, "count": count, "limit": limit, "offset": offset}
 
+
+
+MAX_DEVICE_RENDER_BYTES = 64 * 1024 * 1024
+
+
+@router.post("/upload-render", status_code=201)
+async def upload_device_render(
+    current_user: CurrentUser,
+    file: UploadFile = File(...),
+    prompt: str = Query(default="OpenMontage browser render", max_length=1800),
+) -> dict:
+    """Archive a device-rendered WebM/MP4 into the owner's private R2 asset library."""
+    media_type = (file.content_type or "").split(";", 1)[0].lower()
+    if media_type not in {"video/webm", "video/mp4"}:
+        raise HTTPException(415, "Only WebM and MP4 device renders are accepted.")
+    data = await file.read(MAX_DEVICE_RENDER_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "The rendered video is empty.")
+    if len(data) > MAX_DEVICE_RENDER_BYTES:
+        raise HTTPException(413, "The rendered video exceeds the 64 MiB archive limit.")
+    storage = R2ObjectStorage(settings)
+    if not storage.enabled:
+        raise HTTPException(503, "Private R2 storage is required to archive this render.")
+    user_id = str(current_user["user_id"])
+    asset_id = uuid.uuid4()
+    extension = "webm" if media_type == "video/webm" else "mp4"
+    filename = (file.filename or f"openmontage-render.{extension}")[:255]
+    try:
+        stored = await storage.upload(
+            user_id=user_id, object_id=asset_id, filename=filename,
+            data=data, content_type=media_type,
+        )
+        async with _db() as session:
+            await register_asset(
+                session, user_id=user_id, source_type="video", source_id=asset_id,
+                filename=filename, media_type=media_type, size_bytes=len(data),
+                content_hash=hashlib.sha256(data).hexdigest(), storage_key=stored.key,
+                storage_state="r2", prompt=prompt,
+                metadata={"origin": "openmontage_browser", "runtime": "device_local"},
+            )
+            await session.commit()
+    except Exception as exc:
+        raise HTTPException(503, "The rendered video could not be archived.") from exc
+    return {"asset": {"id": str(asset_id), "filename": filename, "media_type": media_type,
+                       "size_bytes": len(data), "storage_state": "r2"}}
 
 @router.get("/{source_type}/{source_id}/content")
 async def get_asset_content(

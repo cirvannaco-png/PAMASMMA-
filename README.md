@@ -414,7 +414,7 @@ Video-generation and video-edit jobs can be dispatched through the dedicated Clo
 
 Staging has an attached single-concurrency queue consumer, bounded retries and a dead-letter queue. A synthetic missing-job message successfully traversed the queue-to-Render executor path and drained to zero backlog without starting a billable media job. Production queue consumption remains disabled until the production R2 bucket credentials are configured and verified.
 
-OpenMontage remains a local/companion-runtime option; it is not executed inside Cloudflare Workers. Open Generative AI/MuAPI is a separate governed provider/MCP path and may require paid provider credits.
+Media Studio now exposes server-side adapters for JSON2Video, Shotstack and Creatomate when their optional API keys are configured. Composition jobs use the same owner-scoped PostgreSQL ledger, scheduled reconciliation and private R2 archive as native video jobs. The lightweight OpenMontage-compatible browser renderer composes text/storyboard scenes on the user's device and uploads WebM to private Asset Memory; it is not the full upstream OpenMontage toolkit and does not require a paid render server. The full upstream pipeline still requires a compatible Linux/Node/FFmpeg execution host. Open Generative AI/MuAPI remains a separate governed provider/MCP path and may require paid provider credits.
 
 ## Hybrid offline workspace
 
@@ -424,7 +424,7 @@ PAMASMMA keeps an encrypted browser-side offline vault for project records and t
 
 The WhatsApp Cloud API webhook verifies Meta's HMAC signature against the raw request body, persists inbound events to PostgreSQL, and processes them through a dedicated customer-facing persona. Unknown senders are guests by default; they receive no founder memory, MCP access, or action tools. Founder/internal identity is possible only through explicit server-side allowlisting. Outbound free-form replies respect Meta's 24-hour customer-service window.
 
-The durable WhatsApp inbox uses scheduler job J9 through signed QStash delivery. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
+The durable WhatsApp inbox uses the existing signed QStash J8 heartbeat as a recovery path; the same heartbeat now runs bounded FAL and hosted-composition status reconciliation, avoiding additional recurring schedules on the free QStash account. J9, J10 and J11 remain individually addressable scheduler jobs for controlled/manual triggering. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
 
 ## MCP Connection Catalog
 

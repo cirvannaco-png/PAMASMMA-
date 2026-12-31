@@ -3,7 +3,10 @@ import hashlib
 import hmac
 
 import pytest
+from fastapi import HTTPException
+from pydantic import SecretStr
 
+from app.social.whatsapp import webhook
 from app.social.whatsapp.security import (
     extract_inbound_messages,
     parse_webhook_json,
@@ -75,3 +78,38 @@ def test_parse_webhook_json_rejects_oversized_payload() -> None:
 
     with pytest.raises(ValueError, match="1 MiB"):
         parse_webhook_json(b" " * (MAX_WEBHOOK_BYTES + 1))
+
+
+@pytest.mark.asyncio
+async def test_meta_get_verification_returns_challenge_only_for_configured_token(monkeypatch) -> None:
+    monkeypatch.setattr(
+        webhook,
+        "get_settings",
+        lambda: type("Settings", (), {
+            "social_whatsapp_webhook_verify_token": SecretStr("verify-token")
+        })(),
+    )
+    response = await webhook.verify_whatsapp_webhook(
+        mode="subscribe",
+        verify_token="verify-token",
+        challenge="meta-challenge",
+    )
+    assert response.body == b"meta-challenge"
+
+
+@pytest.mark.asyncio
+async def test_meta_get_verification_rejects_wrong_token(monkeypatch) -> None:
+    monkeypatch.setattr(
+        webhook,
+        "get_settings",
+        lambda: type("Settings", (), {
+            "social_whatsapp_webhook_verify_token": SecretStr("verify-token")
+        })(),
+    )
+    with pytest.raises(HTTPException) as error:
+        await webhook.verify_whatsapp_webhook(
+            mode="subscribe",
+            verify_token="wrong-token",
+            challenge="meta-challenge",
+        )
+    assert error.value.status_code == 403

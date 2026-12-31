@@ -1,4 +1,5 @@
 """Signed QStash entrypoint using PostgreSQL for durable delivery claims."""
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -19,6 +20,8 @@ from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
     job_market_signal_digest,
+    job_media_composition_reconcile,
+    job_media_status_reconcile,
     job_memory_purge,
     job_narrative_coherence_check,
     job_session_cleanup,
@@ -30,6 +33,21 @@ from app.scheduler.jobs import (
 log = logging.getLogger(__name__)
 settings = get_settings()
 redis_client = None  # Compatibility sentinel; delivery claims now use PostgreSQL.
+async def job_qstash_maintenance() -> None:
+    """Use the existing J8 heartbeat for bounded background recovery work."""
+    jobs = (
+        job_social_engagement_sync,
+        job_whatsapp_inbox,
+        job_media_status_reconcile,
+        job_media_composition_reconcile,
+    )
+    results = await asyncio.gather(*(job() for job in jobs), return_exceptions=True)
+    failures = [result for result in results if isinstance(result, BaseException)]
+    if failures:
+        log.error("QStash maintenance heartbeat had %s failed sub-jobs", len(failures))
+        raise RuntimeError("One or more scheduled maintenance jobs failed.") from failures[0]
+
+
 router = APIRouter(prefix="/internal/qstash/scheduler", tags=["Internal Scheduler"])
 Job = Callable[[], Awaitable[None]]
 _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
@@ -38,8 +56,10 @@ _ALLOWED_JOBS: dict[str, tuple[int, Job]] = {
     "J4": (714204, job_market_signal_digest), "J5": (714205, job_narrative_coherence_check),
     "J6": (714206, job_health_report),
     "J7": (714207, job_social_due_posts),
-    "J8": (714208, job_social_engagement_sync),
+    "J8": (714208, job_qstash_maintenance),
     "J9": (714209, job_whatsapp_inbox),
+    "J10": (714210, job_media_status_reconcile),
+    "J11": (714211, job_media_composition_reconcile),
 }
 _DELIVERY_LEASE_SECONDS = 900
 _DELIVERY_RETENTION_SECONDS = 604800
