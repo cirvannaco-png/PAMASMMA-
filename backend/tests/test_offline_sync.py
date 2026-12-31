@@ -66,3 +66,25 @@ def test_offline_mutation_rejects_unsupported_entity_type():
             base_version=0,
             payload={},
         )
+
+
+def test_offline_contact_mutations_are_create_only() -> None:
+    with pytest.raises(ValidationError):
+        OfflineMutation(
+            idempotency_key="offline-contact-delete-0001",
+            entity_type="contact",
+            entity_id=uuid.uuid4(),
+            operation="delete",
+            base_version=1,
+            payload={},
+        )
+
+    with pytest.raises(ValidationError):
+        OfflineMutation(
+            idempotency_key="offline-contact-update-0001",
+            entity_type="contact",
+            entity_id=uuid.uuid4(),
+            operation="update",
+            base_version=1,
+            payload={"display_name": "Not allowed"},
+        )
