@@ -25,6 +25,23 @@ from app.intelligence.router import SpecialistRouter
 from app.systems.s1_executive import s1_executive_system
 
 
+def test_routine_turns_skip_specialist_and_second_model_round_trip():
+    assert not CognitiveEngine._should_run_specialists(TaskComplexity.ROUTINE)
+    assert CognitiveEngine._should_run_specialists(TaskComplexity.MODERATE)
+    assert not CognitiveEngine._should_run_revision(
+        "cloudflare-ai", TaskComplexity.ROUTINE, True
+    )
+    assert CognitiveEngine._should_run_revision(
+        "cloudflare-ai", TaskComplexity.MODERATE, True
+    )
+    assert CognitiveEngine._should_run_revision(
+        "gemini", TaskComplexity.ROUTINE, True
+    )
+    assert not CognitiveEngine._should_run_revision(
+        "gemini", TaskComplexity.STRATEGIC, False
+    )
+
+
 def test_context_assembly_extracts_intent_constraints_and_entities():
     context = ContextAssembler.assemble(
         [
