@@ -18,7 +18,7 @@ This capability belongs to the PAMASMMA repository, under the existing Social Gr
 
 ## Current branch scope
 
-This first increment adds the webhook verification boundary, signature validation, message normalization, and a durable inbox table. It does not yet send AI replies or resolve WhatsApp numbers to PAMASMMA users. Those behaviors must be implemented in the next increment, after explicit identity enrollment and tenant authorization are designed and tested.
+The current implementation adds the verified webhook boundary, idempotent PostgreSQL inbox, explicit sender classification, isolated customer persona, durable reply generation, and guarded outbound delivery. Unknown senders are guests by default; founder and internal identities require explicit allowlisting. Customer conversations receive no MCP or action tools.
 
 ## Data lifecycle
 
@@ -38,9 +38,9 @@ No secret belongs in frontend environment variables, source control, webhook res
 
 ## Migration and deployment
 
-- Alembic revision: `018`, following repository head `017`.
+- Alembic revisions: `031` and `032`, following repository head `030`.
 - Apply migration in staging before enabling the webhook subscription.
-- Do not deploy this branch to production until identity enrollment, inbox processing, outbound response handling, replay/idempotency tests, and staging verification are complete.
+- Deploy the code only after the migration and CI gates pass. Keep the webhook inactive until Meta app secret, verify token, phone-number ID, and access token are configured in the backend secret store. Verify the webhook challenge and signed inbound delivery in staging before enabling the production subscription.
 
 
 ## Customer access model and processing
@@ -49,4 +49,4 @@ WhatsApp customers are **conversation-only guests**. Their identity is an opaque
 
 Customer messages use the existing CognitiveEngine with a dedicated `WHATSAPP_CUSTOMER` persona and a per-customer memory namespace. The persona has no action tools, MCP access, founder memories, or business-system permissions. It must not invent prices, stock, policies, order status, refunds, or delivery commitments. Only approved customer-facing knowledge may be added to this persona in a later, separately governed increment.
 
-After the webhook commits the inbox, a FastAPI background task attempts immediate processing so customer replies do not wait for a polling interval. The durable J9 job is the recovery sweep for missed or interrupted background work. It uses PostgreSQL row locks and leases, retries generation failures with backoff, persists the reply before sending, and does not automatically replay an outbound send with an ambiguous result. Free-form replies are restricted to Meta's 24-hour customer-service window; outside it, an approved message template is required. Configure `SOCIAL_WHATSAPP_ACCESS_TOKEN`, `SOCIAL_WHATSAPP_PHONE_NUMBER_ID`, `SOCIAL_WHATSAPP_APP_SECRET`, and `SOCIAL_WHATSAPP_WEBHOOK_VERIFY_TOKEN`. J9 should be scheduled through the existing signed QStash scheduler every five minutes as a low-cost recovery sweep; the webhook background task handles normal low-latency delivery. This avoids an always-on Render worker and keeps scheduled message volume within the existing free-tier footprint.
+After the webhook commits the inbox, a FastAPI background task attempts immediate processing so customer replies do not wait for a polling interval. The durable J9 job is the recovery sweep for missed or interrupted background work. It uses PostgreSQL row locks and leases, retries generation failures with backoff, persists the reply before sending, and does not automatically replay an outbound send with an ambiguous result. Free-form replies are restricted to Meta's 24-hour customer-service window; outside it, an approved message template is required. Configure `SOCIAL_WHATSAPP_ACCESS_TOKEN`, `SOCIAL_WHATSAPP_PHONE_NUMBER_ID`, `SOCIAL_WHATSAPP_APP_SECRET`, and `SOCIAL_WHATSAPP_WEBHOOK_VERIFY_TOKEN`. J9 should be scheduled through the existing signed QStash scheduler every five minutes as a low-cost recovery sweep; the webhook background task handles normal low-latency delivery. Do not create or resume the J9 schedule until Meta credentials are configured and staging webhook delivery is accepted. This avoids an always-on Render worker and keeps scheduled message volume within the existing free-tier footprint.
