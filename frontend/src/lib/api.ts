@@ -612,10 +612,10 @@ export const integrations = {
       "/integrations/mcp/catalog/" + encodeURIComponent(connectionId),
     ),
   gmailMessages: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/messages${q ? `?q=${encodeURIComponent(q)}` : ""}`),
-  gmailSend: (accountId: string, body: { to: string[]; subject: string; body: string; cc?: string[]; bcc?: string[] }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/send`, { method: "POST", body: JSON.stringify(body) }),
+  gmailSend: (accountId: string, body: { to: string[]; subject: string; body: string; cc?: string[]; bcc?: string[]; confirm_send: true }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/gmail/send`, { method: "POST", body: JSON.stringify(body) }),
   driveFiles: (accountId: string, q?: string) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/files${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   driveUpload: (accountId: string, body: { name: string; mime_type: string; content_base64: string; parent_id?: string }) => apiFetch<Record<string, unknown>>(`/integrations/google/${encodeURIComponent(accountId)}/drive/upload`, { method: "POST", body: JSON.stringify(body) }),
-  mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "none" | "bearer" | "oauth"; bearer_token?: string; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
+  mcpAdd: (body: { name: string; endpoint: string; auth_mode?: "none" | "bearer" | "oauth" | "custom_headers"; bearer_token?: string; custom_headers?: Record<string, string>; oauth_client_id?: string; oauth_client_secret?: string; oauth_issuer?: string; oauth_token_endpoint_auth_method?: "none" | "client_secret_post" | "client_secret_basic"; oauth_scopes?: string; enabled?: boolean }) => apiFetch<Record<string, unknown>>("/integrations/mcp", { method: "POST", body: JSON.stringify(body) }),
   mcpSetEnabled: (connectorId: string, enabled: boolean) => apiFetch<{ connector_id: string; enabled: boolean }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/enabled?enabled=${enabled}`, { method: "PATCH" }),
   mcpOAuthConfig: () => apiFetch<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[]; dynamic_registration_supported_by_client: boolean; client_metadata_supported_by_client: boolean }>("/integrations/mcp/oauth/config"),
   mcpOAuthStart: (connectorId: string) => apiFetch<{ status: string; authorization_url?: string; flow_id?: string; message?: string; category?: string; callback_url?: string; client_metadata_url?: string | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/start`, { method: "POST" }),
@@ -623,8 +623,8 @@ export const integrations = {
     apiFetch<{ status: string; stage?: string; connector_id: string; category?: string; error_type?: string; message?: string; callback_url?: string; client_metadata_url?: string | null; registration_methods?: string[] }>(
       `/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/status?flow_id=${encodeURIComponent(flowId)}`,
     ),
-  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
-  mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; error_type?: string; error_category?: string; error_message?: string; http_status?: number | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
+  mcpOAuthDisconnect: (connectorId: string) => apiFetch<{ status: string; connector_id: string; remote_revocation?: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/oauth/disconnect`, { method: "POST" }),
+  mcpHealthCheck: (connectorId: string) => apiFetch<{ status: string; connector_id: string; tool_count?: number; authorization_required?: boolean; error_type?: string; error_category?: string; error_message?: string; http_status?: number | null }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/health-check`, { method: "POST" }),
   mcpRemove: (connectorId: string) => apiFetch<{ status: string; connector_id: string }>(`/integrations/mcp/${encodeURIComponent(connectorId)}`, { method: "DELETE" }),
   mcpAudit: (limit = 50, connectorId?: string) => {
     const params = new URLSearchParams({ limit: String(limit) });
@@ -632,6 +632,10 @@ export const integrations = {
     return apiFetch<{ entries: Array<Record<string, unknown>>; count: number }>(`/integrations/mcp/audit?${params.toString()}`);
   },
   mcpTools: (connectorId: string) => apiFetch<{ tools: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/tools`),
+  mcpResources: (connectorId: string) => apiFetch<{ resources: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources`),
+  mcpReadResource: (connectorId: string, uri: string) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/resources/read`, { method: "POST", body: JSON.stringify({ uri }) }),
+  mcpPrompts: (connectorId: string) => apiFetch<{ prompts: Array<Record<string, unknown>> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts`),
+  mcpGetPrompt: (connectorId: string, name: string, arguments_: Record<string, string>) => apiFetch<{ result: Record<string, unknown> }>(`/integrations/mcp/${encodeURIComponent(connectorId)}/prompts/get`, { method: "POST", body: JSON.stringify({ name, arguments: arguments_ }) }),
 };
 
 
@@ -748,6 +752,32 @@ export const jarvis = {
 };
 
 
+export const assetMemory = {
+  list: (filters: { query?: string; source_type?: "image" | "video" | "knowledge"; limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.query) params.set("query", filters.query);
+    if (filters.source_type) params.set("source_type", filters.source_type);
+    if (filters.limit) params.set("limit", String(filters.limit));
+    if (filters.offset) params.set("offset", String(filters.offset));
+    const query = params.toString();
+    return apiFetch<{ assets: Array<Record<string, unknown>>; count: number; limit: number; offset: number }>(
+      "/asset-memory" + (query ? "?" + query : ""),
+    );
+  },
+  content: async (sourceType: "image" | "video" | "knowledge", sourceId: string): Promise<Blob> => {
+    const url = API_BASE + "/asset-memory/" + sourceType + "/" + encodeURIComponent(sourceId) + "/content";
+    const request = (token: string | null) => fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    await waitForApiReady();
+    let response = await request(_accessToken);
+    if (response.status === 401 && _refreshToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) response = await request(refreshed.access_token);
+    }
+    if (!response.ok) throw new Error("This asset is not available as a retained file.");
+    return response.blob();
+  },
+};
+
 export const imageStudio = {
   assets: () => apiFetch<{ assets: Array<Record<string, unknown>>; count: number }>("/image-studio/assets"),
   uploadAsset: (file: File, prompt = "") => {
@@ -785,6 +815,33 @@ export const imageStudio = {
 };
 
 
+export const creativeWorkspace = {
+  links: (filters: { project_id?: string; social_account_id?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.project_id) params.set("project_id", filters.project_id);
+    if (filters.social_account_id) params.set("social_account_id", filters.social_account_id);
+    const query = params.toString();
+    return apiFetch<{ links: Array<Record<string, unknown>>; count: number }>(
+      "/creative-workspace/links" + (query ? "?" + query : ""),
+    );
+  },
+  createLink: (body: {
+    source_type: "image" | "video";
+    source_id: string;
+    project_id?: string;
+    social_account_id?: string;
+    campaign_name?: string;
+    role?: "concept" | "draft" | "approved" | "scheduled" | "published" | "archive";
+    brief?: string;
+  }) => apiFetch<{ link_id: string; reused: boolean }>("/creative-workspace/links", {
+    method: "POST", body: JSON.stringify(body),
+  }),
+  deleteLink: (id: string) => apiFetch<{ status: string; link_id: string }>(
+    "/creative-workspace/links/" + encodeURIComponent(id), { method: "DELETE" },
+  ),
+};
+
+
 export interface WebSearchResult {
   title: string;
   url: string;
@@ -811,6 +868,27 @@ export const webIntelligence = {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
+};
+
+
+export const browserAutomation = {
+  run: (body: {
+    url: string;
+    allowed_domains?: string[];
+    steps?: Array<
+      | { type: "click_link"; selector: string }
+      | { type: "extract"; selector?: string }
+      | { type: "wait"; ms: number }
+      | { type: "scroll" }
+    >;
+  }) => apiFetch<{
+    url: string;
+    title: string;
+    status: number | null;
+    text: string;
+    extracted: Array<{ selector: string; text: string }>;
+    links: Array<{ text: string; href: string }>;
+  }>("/browser/run", { method: "POST", body: JSON.stringify(body) }, true, 60_000),
 };
 
 
@@ -855,6 +933,52 @@ export const projects = {
     apiFetch<{ status: string; task_id: string }>(`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
 };
 
+export interface PrimeBackgroundJob {
+  id: string;
+  kind: "project_snapshot" | "workflow_plan";
+  objective: string;
+  status: "queued" | "running" | "waiting_approval" | "retrying" | "completed" | "failed" | "cancelled";
+  priority: number;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown> | null;
+  error_code: string | null;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  updated_at?: string;
+  completed_at?: string | null;
+}
+
+export const backgroundJobs = {
+  nativeTools: () => apiFetch<{ tools: Array<{ name: string; action_class: string; description: string }> }>("/jobs/native-tools"),
+  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string; scheduled_at?: string }) =>
+    apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
+  list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
+  get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
+  cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
+  metrics: () => apiFetch<{ counts: Record<string, number>; leases: { active: number; expired: number }; observed_at: string }>("/jobs/metrics"),
+  createWorkflow: (body: { objective: string; steps: Array<{ key: string; agent: string; description: string; depends_on?: string[]; action_class: "read" | "internal_write" | "external_write" | "destructive" | "financial"; connector_id?: string; tool_name: string; arguments?: Record<string, unknown> }>; scheduled_at?: string }) =>
+    apiFetch<{ job: PrimeBackgroundJob; approval_required_before_external_execution: boolean; approval?: PrimeExecutionApproval | null }>("/jobs/workflows", { method: "POST", body: JSON.stringify(body) }),
+};
+
+export interface PrimeExecutionApproval {
+  id: string;
+  job_id: string;
+  action_type: string;
+  action_summary: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export const executionApprovals = {
+  pending: () => apiFetch<{ approvals: PrimeExecutionApproval[] }>("/jobs/approvals/pending"),
+  resolve: (id: string, decision: "approve" | "reject") =>
+    apiFetch<{ approval_id: string; status: string; job_id: string; execution_enabled: boolean; notice?: string }>(
+      "/jobs/approvals/" + encodeURIComponent(id) + "/resolve",
+      { method: "POST", body: JSON.stringify({ decision }) },
+    ),
+};
+
 export interface PrimeContact {
   id: string;
   display_name: string;
@@ -877,6 +1001,9 @@ export interface PrimeConversation {
   last_message_at: string | null;
   contact_id: string | null;
   contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  sender_email: string | null;
   last_message: string | null;
   last_direction: "inbound" | "outbound" | null;
   delivery_status: string | null;
@@ -889,6 +1016,7 @@ export interface PrimeCommunicationMessage {
   body: string;
   attachments: unknown[];
   delivery_status: string;
+  metadata: Record<string, unknown>;
   sent_at: string | null;
   created_at: string;
 }
@@ -923,63 +1051,143 @@ export const communications = {
       "/communications/" + encodeURIComponent(conversationId) + "/drafts",
       { method: "POST", body: JSON.stringify({ body, message_type }) },
     ),
+  send: (conversationId: string, body: { body: string; subject?: string; confirm_send: true; idempotency_key: string }) =>
+    apiFetch<{ message: PrimeCommunicationMessage; status: "sent"; duplicate: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/send",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  reconcile: (conversationId: string, messageId: string) =>
+    apiFetch<{ message_id: string; status: string; reconciled: boolean }>(
+      "/communications/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(messageId) + "/reconcile",
+      { method: "POST", body: JSON.stringify({ confirm_not_delivered: true }) },
+    ),
 };
 
-export interface PrimeBackgroundJob {
+
+
+export interface PersonaBrandProfile {
+  name: string;
+  industry: string;
+  audience: string;
+  voice: string;
+  values: string[];
+  platforms: string[];
+}
+
+export interface PersonaProfile {
+  preferred_name: string;
+  identity_archetype: "self_described" | "builder" | "creator" | "strategist" | "connector" | "explorer" | "operator" | "learner";
+  introduction: string;
+  interests: string[];
+  values: string[];
+  goals: string[];
+  working_style: "structured" | "collaborative" | "independent" | "exploratory";
+  communication_style: "direct" | "warm" | "analytical" | "expressive" | "balanced";
+  response_detail: "concise" | "balanced" | "deep";
+  humour: "none" | "subtle" | "playful";
+  boundaries: string[];
+  brands: PersonaBrandProfile[];
+}
+
+export const persona = {
+  get: () => apiFetch<{ profile: PersonaProfile }>("/persona"),
+  save: (profile: PersonaProfile) => apiFetch<{ status: string; profile: PersonaProfile; persistence: string }>("/persona", {
+    method: "PUT", body: JSON.stringify(profile),
+  }),
+  remove: () => apiFetch<{ status: string }>("/persona", { method: "DELETE" }),
+};
+
+
+export interface PrimeProjectRecord {
   id: string;
-  kind: "project_snapshot" | "workflow_plan";
-  objective: string;
-  status: "queued" | "running" | "waiting_approval" | "retrying" | "completed" | "failed" | "cancelled";
-  priority: number;
+  project_id: string;
+  user_id: string;
+  kind: "goal" | "milestone" | "budget" | "decision" | "risk" | "dependency";
+  title: string;
+  description: string;
+  status: string;
+  amount: string | null;
+  currency: string | null;
+  target_date: string | null;
+  depends_on_id: string | null;
+  metadata: Record<string, unknown>;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrimeOfflineMutation {
+  idempotency_key: string;
+  entity_type: "project_record" | "project_task" | "contact";
+  entity_id: string;
+  operation: "create" | "update" | "delete";
+  base_version: number;
   payload: Record<string, unknown>;
-  result: Record<string, unknown> | null;
-  error_code: string | null;
-  attempts: number;
-  max_attempts: number;
-  created_at: string;
-  updated_at?: string;
-  completed_at?: string | null;
 }
 
-export const backgroundJobs = {
-  enqueue: (body: { kind: "project_snapshot"; objective: string; payload?: Record<string, unknown>; priority?: number; idempotency_key?: string }) =>
-    apiFetch<{ job: PrimeBackgroundJob }>("/jobs", { method: "POST", body: JSON.stringify(body) }),
-  list: () => apiFetch<{ jobs: PrimeBackgroundJob[] }>("/jobs"),
-  get: (id: string) => apiFetch<{ job: PrimeBackgroundJob }>("/jobs/" + encodeURIComponent(id)),
-  cancel: (id: string) => apiFetch<{ status: string; job_id: string }>("/jobs/" + encodeURIComponent(id) + "/cancel", { method: "POST" }),
-};
-
-export interface PrimeSyncOperationResult {
-  operation_id?: string;
-  status: "applied" | "conflict" | "rejected" | "queued";
-  duplicate?: boolean;
-  result?: Record<string, unknown> | null;
-  conflict?: Record<string, unknown> | null;
-}
-
-export const offlineSync = {
-  apply: (body: { operation_id: string; kind: "contact_create" | "project_task_status"; payload: Record<string, unknown> }) =>
-    apiFetch<PrimeSyncOperationResult>("/sync/operations", { method: "POST", body: JSON.stringify(body) }),
-  list: (operation_status?: "queued" | "conflict" | "rejected") =>
-    apiFetch<{ operations: Array<Record<string, unknown>> }>(
-      "/sync/operations" + (operation_status ? "?operation_status=" + operation_status : ""),
+export const prime = {
+  projectRecords: (projectId: string, kind?: PrimeProjectRecord["kind"]) =>
+    apiFetch<{ records: PrimeProjectRecord[]; count: number }>(
+      `/prime/projects/${encodeURIComponent(projectId)}/records${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`,
+    ),
+  createProjectRecord: (projectId: string, body: Omit<PrimeProjectRecord, "id" | "project_id" | "user_id" | "version" | "created_at" | "updated_at">) =>
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records`, {
+      method: "POST", body: JSON.stringify(body),
+    }),
+  updateProjectRecord: (projectId: string, recordId: string, body: { expected_version: number } & Partial<PrimeProjectRecord>) =>
+    apiFetch<{ record: PrimeProjectRecord }>(`/prime/projects/${encodeURIComponent(projectId)}/records/${encodeURIComponent(recordId)}`, {
+      method: "PATCH", body: JSON.stringify(body),
+    }),
+  syncOffline: (mutations: PrimeOfflineMutation[]) =>
+    apiFetch<{ results: Array<{ idempotency_key: string; status: string; result: unknown }>; applied: number; conflicts: number }>(
+      "/prime/offline/sync", { method: "POST", body: JSON.stringify({ mutations }) },
+    ),
+  syncGmail: (accountId: string) =>
+    apiFetch<{ provider: string; fetched: number; inserted: number }>(
+      `/prime/inbox/sync/gmail/${encodeURIComponent(accountId)}`, { method: "POST" },
     ),
 };
 
-export interface PrimeExecutionApproval {
+
+export interface VideoGenerationJob {
   id: string;
-  job_id: string;
-  action_type: string;
-  action_summary: string;
-  expires_at: string;
+  status: "submitting" | "queued" | "in_progress" | "completed" | "failed";
+  provider_request_id: string | null;
+  model_id: string;
+  estimated_cost_usd: string;
+  approved_max_cost_usd: string;
   created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  output_url: string | null;
+  error_code: string | null;
+  duration_seconds: number | null;
 }
 
-export const executionApprovals = {
-  pending: () => apiFetch<{ approvals: PrimeExecutionApproval[] }>("/jobs/approvals/pending"),
-  resolve: (id: string, decision: "approve" | "reject") =>
-    apiFetch<{ approval_id: string; status: string; job_id: string; execution_enabled: boolean; notice?: string }>(
-      "/jobs/approvals/" + encodeURIComponent(id) + "/resolve",
-      { method: "POST", body: JSON.stringify({ decision }) },
-    ),
+export const videoStudio = {
+  providers: () => apiFetch<{ providers: Array<Record<string, unknown>> }>("/media/providers"),
+  createJob: (body: {
+    model_id: "fal-ai/pixverse/v6/text-to-video" | "fal-ai/veo3.1/fast";
+    prompt: string;
+    duration_seconds: number;
+    resolution: "360p" | "540p" | "720p" | "1080p";
+    aspect_ratio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9" | "2:3" | "3:2";
+    generate_audio: boolean;
+    max_cost_usd: string;
+    confirmed: true;
+    idempotency_key: string;
+  }) => apiFetch<{ job: VideoGenerationJob; reused: boolean }>("/media/jobs", {
+    method: "POST", body: JSON.stringify(body),
+  }),
+  editJob: (sourceJobId: string, body: {
+    prompt: string;
+    max_cost_usd: string;
+    confirmed: true;
+    idempotency_key: string;
+  }) => apiFetch<{ job: VideoGenerationJob; reused: boolean }>(
+    "/media/jobs/" + encodeURIComponent(sourceJobId) + "/edit",
+    { method: "POST", body: JSON.stringify(body) },
+  ),
+  listJobs: () => apiFetch<{ jobs: VideoGenerationJob[] }>("/media/jobs"),
+  getJob: (id: string) => apiFetch<{ job: VideoGenerationJob }>("/media/jobs/" + encodeURIComponent(id)),
 };
