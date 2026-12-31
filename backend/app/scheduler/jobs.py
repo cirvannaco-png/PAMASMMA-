@@ -71,6 +71,12 @@ async def job_whatsapp_inbox() -> None:
     log.info("[J9] WhatsApp inbox messages processed — %s", count)
 
 
+async def job_media_status_reconcile() -> None:
+    from app.media.router import reconcile_pending_media_jobs
+    result = await reconcile_pending_media_jobs(limit=10)
+    log.info("[J10] Media status reconciliation complete — %s", result)
+
+
 async def job_health_report() -> None:
     from app.database import engine
     from app.postgres_state import ping
@@ -105,3 +111,4 @@ def configure_scheduler() -> None:
     scheduler.add_job(job_social_due_posts, IntervalTrigger(minutes=1), id="J7_social_due_posts", replace_existing=True, max_instances=1)
     scheduler.add_job(job_social_engagement_sync, IntervalTrigger(minutes=10), id="J8_social_engagement_sync", replace_existing=True, max_instances=1)
     scheduler.add_job(job_whatsapp_inbox, IntervalTrigger(minutes=1), id="J9_whatsapp_inbox", replace_existing=True, max_instances=1)
+    scheduler.add_job(job_media_status_reconcile, IntervalTrigger(minutes=1), id="J10_media_status_reconcile", replace_existing=True, max_instances=1)
