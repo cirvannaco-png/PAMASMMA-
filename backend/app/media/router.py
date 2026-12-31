@@ -1011,3 +1011,53 @@ async def get_job(
     if not updated_row:
         return {"job": job}
     return {"job": await _present_job(_serialize(updated_row))}
+
+
+async def reconcile_pending_media_jobs(limit: int = 10) -> dict:
+    """Refresh a bounded batch of submitted provider jobs without a user page poll.
+
+    A short PostgreSQL lease prevents duplicate workers from importing the same
+    result concurrently. Stale leases are reclaimed automatically after a crash.
+    """
+    if not 1 <= limit <= 50:
+        raise ValueError("media_reconcile_limit_out_of_range")
+    async with _db() as db:
+        claimed = await db.execute(
+            text(
+                """WITH candidates AS (
+                       SELECT id FROM pamasmma_media_generation_jobs
+                       WHERE status IN ('queued','in_progress')
+                         AND provider_request_id IS NOT NULL
+                         AND updated_at < NOW() - INTERVAL '60 seconds'
+                       ORDER BY updated_at ASC
+                       FOR UPDATE SKIP LOCKED
+                       LIMIT :limit
+                   )
+                   UPDATE pamasmma_media_generation_jobs AS jobs
+                   SET updated_at=NOW()
+                   FROM candidates
+                   WHERE jobs.id=candidates.id
+                   RETURNING jobs.id,jobs.user_id"""
+            ),
+            {"limit": limit},
+        )
+        candidates = [dict(row) for row in claimed.mappings().all()]
+        await db.commit()
+
+    checked = completed = failed = 0
+    for candidate in candidates:
+        checked += 1
+        try:
+            result = await get_job(
+                uuid.UUID(str(candidate["id"])),
+                {"user_id": str(candidate["user_id"])},
+            )
+            state = result.get("job", {}).get("status")
+            completed += state == "completed"
+            failed += state == "failed"
+        except Exception as exc:
+            log.warning(
+                "scheduled media status reconciliation failed",
+                extra={"job_id": str(candidate["id"]), "error_type": type(exc).__name__},
+            )
+    return {"checked": checked, "completed": completed, "failed": failed}
