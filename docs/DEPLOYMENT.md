@@ -1,4 +1,4 @@
-# PAMASMMA v4.2 — Deployment Guide
+# PAMASMMA v4.3.0 — Deployment Guide
 
 PAMASMMA is deployed as two independently deployable services:
 
@@ -45,10 +45,10 @@ Use this mode for real production data.
 
 Required infrastructure:
 
-- PAMASMMA-specific PostgreSQL database with pgvector support
-- PAMASMMA-specific durable Redis-compatible Key Value store
-- Isolated from other repositories and applications
-- API environment: `PERSISTENCE_MODE=postgres`
+- Isolated PostgreSQL database with pgvector support, supplied through `DATABASE_URL`.
+- Private Cloudflare R2 buckets with environment-specific S3 credentials for durable assets.
+- Signed QStash callbacks for recurring delivery; no always-on Render worker is required.
+- Keep all API services on the existing Render Free plan and avoid paid resource provisioning.
 
 Required API variables:
 
@@ -59,9 +59,11 @@ SECRET_KEY=<generated secret, at least 32 characters>
 PERSISTENCE_MODE=postgres
 DATABASE_URL=<PAMASMMA PostgreSQL connection string>
 REDIS_URL=<PAMASMMA Redis-compatible connection string>
-MODEL_PROVIDER=kernel
+MODEL_PROVIDER=gemini
 EMBEDDING_PROVIDER=local
-SCHEDULER_ENABLED=true
+SCHEDULER_ENABLED=false
+QSTASH_SCHEDULER_ENABLED=true
+QSTASH_SCHEDULER_BASE_URL=<production API origin>
 WEBAUTHN_RP_ID=<production web domain>
 WEBAUTHN_RP_NAME=PAMASMMA
 WEBAUTHN_ORIGIN=https://<production web domain>
@@ -73,14 +75,16 @@ required when the kernel and local embeddings are selected.
 
 ### Ephemeral validation
 
-Use this mode for demonstrations, CI, and staging:
+Use this mode for local demonstrations and CI only. The live staging API uses durable PostgreSQL, so it can validate migrations and persistence:
 
 ```text
 APP_ENV=staging
-PERSISTENCE_MODE=memory
-MODEL_PROVIDER=kernel
+PERSISTENCE_MODE=postgres
+MODEL_PROVIDER=gemini
 EMBEDDING_PROVIDER=local
 SCHEDULER_ENABLED=false
+QSTASH_SCHEDULER_ENABLED=true
+QSTASH_SCHEDULER_BASE_URL=<staging API origin>
 ```
 
 The application uses bounded in-process state and deliberately does not claim
@@ -92,10 +96,11 @@ The repository root contains `render.yaml`.
 
 It defines:
 
-- `pamasmma-api`
-- `pamasmma-web`
+- `pamasmma-api-free` (production API)
+- `pamasmma-web-free` (production frontend)
+- `pamasmma-api-staging-free` (separately managed staging API)
 
-The API is a Python 3.11.9 deployment. Render admits production traffic only when `/health/ready` reports the Postgres and Valkey dependencies as available.
+The API is a Python 3.11.9 deployment. The API exposes `/health` and `/health/ready`. The staging API currently uses `/health` as its Render health check; the production API and frontend currently have no Render platform health-check path configured.
 The frontend uses Next.js standalone output.
 
 The production web command uses the standalone server directly:
@@ -123,8 +128,7 @@ schema.
 Migration `002_auth_hardening` creates the stable `user_key` identity column,
 backfills it from the existing username, and adds uniqueness.
 
-The production Blueprint uses a pre-deploy Alembic migration command. The API is pinned
-to one instance while the scheduler remains embedded in the API process.
+The live Render service start command runs `alembic upgrade head` before Uvicorn starts. QStash owns recurring production delivery; do not enable an in-process scheduler on API replicas.
 
 ## 4. Security
 
