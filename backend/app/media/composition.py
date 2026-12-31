@@ -43,15 +43,16 @@ class CompositionCreate(BaseModel):
             raise ValueError("approved_max_cost_below_estimate")
         if self.provider == "json2video" and not isinstance(self.payload.get("scenes"), list):
             raise ValueError("json2video_requires_scenes_array")
-        if self.provider == "shotstack" and (
-            not isinstance(self.payload.get("timeline"), dict)
-            or not isinstance(self.payload.get("output"), dict)
-        ):
-            raise ValueError("shotstack_requires_timeline_and_output")
-        if self.provider == "creatomate" and not (
-            self.payload.get("template_id") or self.payload.get("source")
-        ):
-            raise ValueError("creatomate_requires_template_id_or_source")
+        if self.provider == "shotstack":
+            if not isinstance(self.payload.get("timeline"), dict) or not isinstance(self.payload.get("output"), dict):
+                raise ValueError("shotstack_requires_timeline_and_output")
+            if self.payload["output"].get("format") not in {"mp4", "webm"}:
+                raise ValueError("shotstack_output_must_be_mp4_or_webm")
+        if self.provider == "creatomate":
+            if not (self.payload.get("template_id") or self.payload.get("source")):
+                raise ValueError("creatomate_requires_template_id_or_source")
+            if self.payload.get("output_format") not in {"mp4", "webm"}:
+                raise ValueError("creatomate_output_must_be_mp4_or_webm")
         return self
 
 
