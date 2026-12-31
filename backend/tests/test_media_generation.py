@@ -6,8 +6,10 @@ from app.media.router import (
     VEO_FAST,
     WAN_EDIT,
     VideoEditCreate,
+    MediaExecutorEnvelope,
     VideoJobCreate,
     _estimate,
+    _media_owner_ref,
     _provider_input,
     _safe_output_url,
     _serialize,
@@ -123,3 +125,22 @@ def test_wan_edit_input_pins_resolution_and_duration_to_approved_cost():
     assert payload["resolution"] == "720p"
     assert payload["duration"] == 8
     assert payload["enable_safety_checker"] is True
+
+
+def test_media_gateway_owner_reference_is_opaque_and_stable():
+    owner_ref = _media_owner_ref("founder-user-id")
+    assert owner_ref == _media_owner_ref("founder-user-id")
+    assert len(owner_ref) == 64
+    assert owner_ref != "founder-user-id"
+
+
+def test_media_executor_envelope_requires_job_bound_payload_reference():
+    job_id = uuid4()
+    envelope = MediaExecutorEnvelope(
+        job_id=job_id,
+        kind="video",
+        owner_ref="a" * 64,
+        payload_ref=str(job_id),
+    )
+    assert envelope.job_id == job_id
+    assert envelope.kind == "video"
