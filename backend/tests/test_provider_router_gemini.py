@@ -18,6 +18,8 @@ def test_cloudflare_routine_and_moderate_fast_paths_default_enabled():
     )
     assert settings.cloudflare_ai_routine_enabled is True
     assert settings.cloudflare_ai_moderate_enabled is True
+    assert settings.cloudflare_ai_max_output_tokens == 1536
+    assert settings.cloudflare_ai_timeout_seconds == 25
 
 
 def test_configured_gemini_is_selected(monkeypatch):
@@ -109,6 +111,37 @@ async def test_successful_gemini_generation_emits_safe_provider_telemetry(monkey
     assert "Cognitive provider generation succeeded" in caplog.text
     assert "private test prompt" not in caplog.text
     assert "A real provider response" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_generation_uses_bounded_output_budget(monkeypatch):
+    class CaptureProvider:
+        def __init__(self):
+            self.max_tokens = None
+
+        async def generate(self, _prompt, _messages, max_tokens):
+            self.max_tokens = max_tokens
+            return "Fast response."
+
+    provider = CaptureProvider()
+    monkeypatch.setattr(
+        module,
+        "get_settings",
+        lambda: SimpleNamespace(
+            model_provider="gemini",
+            cloudflare_ai_max_output_tokens=768,
+        ),
+    )
+    selection = ProviderSelection("cloudflare-ai", provider)
+    selected, response = await ProviderRouter().generate(
+        selection,
+        "System",
+        [{"role": "user", "content": "What is 2 + 2?"}],
+        2048,
+    )
+    assert selected.name == "cloudflare-ai"
+    assert response == "Fast response."
+    assert provider.max_tokens == 768
 
 
 @pytest.mark.parametrize(
