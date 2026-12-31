@@ -286,7 +286,7 @@ export default function ContactsPage() {
               <h1 className="text-2xl font-semibold">Contacts & communications</h1>
             </div>
           </div>
-          <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)]">← Command centre</Link>
+          <Link href="/pamasmma" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)]">← Command centre</Link>
         </header>
 
         <p className="mb-6 max-w-3xl text-sm leading-6 text-[var(--pm-muted)]">
