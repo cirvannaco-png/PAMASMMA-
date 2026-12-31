@@ -63,7 +63,7 @@ class VideoJobCreate(BaseModel):
 
 class MediaExecutorEnvelope(BaseModel):
     job_id: uuid.UUID
-    kind: Literal["video"]
+    kind: Literal["video", "edit"]
     owner_ref: str = Field(min_length=32, max_length=128)
     payload_ref: str = Field(min_length=1, max_length=128)
 
@@ -529,6 +529,10 @@ async def execute_gateway_media_job(
             return {"status": "already_submitted"}
         if row["status"] not in {"queued", "submitting"}:
             return {"status": "not_queued"}
+        if payload.kind == "edit" and str(row["model_id"]) != WAN_EDIT:
+            raise HTTPException(422, "Media job kind does not match its model.")
+        if payload.kind == "video" and str(row["model_id"]) == WAN_EDIT:
+            raise HTTPException(422, "Media job kind does not match its model.")
 
         if row["status"] == "submitting":
             updated_at = row["updated_at"]
@@ -559,6 +563,41 @@ async def execute_gateway_media_job(
 
     if isinstance(provider_input, str):
         provider_input = json.loads(provider_input)
+    if payload.kind == "edit":
+        try:
+            source_job_id = uuid.UUID(str(provider_input["source_job_id"]))
+            source_duration = int(provider_input["source_duration_seconds"])
+            edit_prompt = str(provider_input["edit_prompt"])
+            if not 2 <= source_duration <= 10 or not edit_prompt:
+                raise ValueError("invalid_edit_source")
+            async with _db() as db:
+                source_result = await db.execute(
+                    text(
+                        """SELECT output_url,output_object_key
+                           FROM pamasmma_media_generation_jobs
+                           WHERE id=:id AND user_id=:uid AND status='completed'"""
+                    ),
+                    {"id": source_job_id, "uid": user_id},
+                )
+                source = source_result.mappings().first()
+            if not source:
+                raise ValueError("source_video_not_found")
+            if source["output_object_key"]:
+                source_url = await R2ObjectStorage(settings).presign_download(
+                    key=source["output_object_key"], expires_seconds=900
+                )
+            else:
+                source_url = _safe_output_url(source["output_url"])
+            if not source_url:
+                raise ValueError("source_video_url_unavailable")
+            provider_input = _wan_edit_input(edit_prompt, source_url, source_duration)
+        except Exception as exc:
+            await _mark_media_submission_failed(payload.job_id, user_id, "source_video_unavailable")
+            log.warning(
+                "queued video edit source could not be resolved",
+                extra={"job_id": str(payload.job_id), "error_type": type(exc).__name__},
+            )
+            return {"status": "rejected"}
     api_key = _fal_key()
     try:
         async with httpx.AsyncClient(
@@ -704,6 +743,61 @@ async def edit_video_job(
             },
         )
         await db.commit()
+
+    if settings.media_gateway_url and settings.media_gateway_token and settings.media_executor_token:
+        try:
+            async with httpx.AsyncClient(
+                timeout=12,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                gateway_response = await client.post(
+                    settings.media_gateway_url,
+                    headers={
+                        "Authorization": f"Bearer {settings.media_gateway_token.get_secret_value()}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "job_id": str(new_job_id),
+                        "kind": "edit",
+                        "owner_ref": _media_owner_ref(user_id),
+                        "payload_ref": str(new_job_id),
+                    },
+                )
+            if gateway_response.status_code == 202:
+                async with _db() as db:
+                    queued = await db.execute(
+                        text(
+                            """UPDATE pamasmma_media_generation_jobs
+                               SET status='queued',updated_at=NOW()
+                               WHERE id=:id AND user_id=:uid
+                               RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                                         approved_max_cost_usd,created_at,updated_at,completed_at,
+                                         output_url,output_object_key,error_code"""
+                        ),
+                        {"id": new_job_id, "uid": user_id},
+                    )
+                    queued_row = queued.mappings().first()
+                    await db.commit()
+                if not queued_row:
+                    raise HTTPException(500, "Queued video edit ledger update failed.")
+                return {"job": await _present_job(_serialize(queued_row)), "reused": False}
+            if gateway_response.status_code not in {401, 404, 422, 503}:
+                await _mark_media_submission_failed(new_job_id, user_id, "gateway_submission_ambiguous")
+                raise HTTPException(502, "Media gateway submission could not be confirmed.")
+            log.warning(
+                "media gateway unavailable for video edit; using direct provider fallback",
+                extra={"job_id": str(new_job_id), "status_code": gateway_response.status_code},
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            await _mark_media_submission_failed(new_job_id, user_id, "gateway_submission_ambiguous")
+            log.warning(
+                "media gateway video edit submission outcome is ambiguous",
+                extra={"job_id": str(new_job_id), "error_type": type(exc).__name__},
+            )
+            raise HTTPException(502, "Media gateway submission could not be confirmed.") from exc
 
     try:
         async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
