@@ -34,6 +34,18 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      - key: CLOUDFLARE_AI_FALLBACK_ENABLED
+        value: "true"
+      - key: CLOUDFLARE_AI_ROUTINE_ENABLED
+        value: "true"
+      - key: CLOUDFLARE_AI_MODERATE_ENABLED
+        value: "true"
+      - key: CLOUDFLARE_AI_MODEL
+        value: "@cf/zai-org/glm-4.7-flash"
+      - key: BROWSER_WORKER_URL
+        value: https://pamasmma-browser.cirvanna-co.workers.dev
+      - key: BROWSER_WORKER_TOKEN
+        sync: false
       - key: EMBEDDING_PROVIDER
         value: local
       - key: SCHEDULER_ENABLED
