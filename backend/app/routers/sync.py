@@ -114,7 +114,9 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
             SET status='applied',result=CAST(:result AS jsonb),updated_at=now()
             WHERE id=:id AND user_id=:user_id
         """), {"id": created, "user_id": user["user_id"], "result": json.dumps(result, default=str)})
-        return {"operation_id": str(body.operation_id), "status": "applied", "result": result}
+        await session.commit()
+        await session.commit()
+    return {"operation_id": str(body.operation_id), "status": "applied", "result": result}
 
     task = (await session.execute(text("""
         SELECT id,project_id,title,status,priority,updated_at
@@ -129,6 +131,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
             SET status='conflict',conflict_data=CAST(:conflict AS jsonb),updated_at=now()
             WHERE id=:id AND user_id=:user_id
         """), {"id": created, "user_id": user["user_id"], "conflict": json.dumps(conflict, default=str)})
+        await session.commit()
         return {"operation_id": str(body.operation_id), "status": "conflict", "conflict": conflict}
 
     updated = (await session.execute(text("""
