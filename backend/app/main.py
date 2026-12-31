@@ -41,7 +41,6 @@ from app.routers.health import router as health_router
 from app.routers.jobs import router as jobs_router
 from app.routers.prime import router as prime_router
 from app.routers.projects import router as projects_router
-from app.routers.sync import router as sync_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
 from app.web_intelligence.router import router as web_intelligence_router
@@ -205,7 +204,6 @@ def create_app() -> FastAPI:
     app.include_router(contacts_router, prefix="/api/v1")
     app.include_router(communications_router, prefix="/api/v1")
     app.include_router(prime_router, prefix="/api/v1")
-    app.include_router(sync_router, prefix="/api/v1")
     return app
 
 
