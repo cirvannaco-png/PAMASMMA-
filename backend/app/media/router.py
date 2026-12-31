@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -58,6 +61,13 @@ class VideoJobCreate(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=160)
 
 
+class MediaExecutorEnvelope(BaseModel):
+    job_id: uuid.UUID
+    kind: Literal["video", "edit"]
+    owner_ref: str = Field(min_length=32, max_length=128)
+    payload_ref: str = Field(min_length=1, max_length=128)
+
+
 def _fal_key() -> str:
     value = (os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or os.getenv("FAL_AI_KEY") or "").strip()
     if not value:
@@ -66,6 +76,33 @@ def _fal_key() -> str:
             "fal.ai is not configured. Add FAL_API_KEY to the API service secrets.",
         )
     return value
+
+
+def _media_owner_ref(user_id: str) -> str:
+    """Opaque queue owner reference; never place a user identifier in Cloudflare Queue."""
+    return hmac.new(
+        str(settings.secret_key or "").encode("utf-8"),
+        user_id.encode("utf-8"),
+        sha256,
+    ).hexdigest()
+
+
+async def _mark_media_submission_failed(
+    job_id: uuid.UUID,
+    user_id: str,
+    error_code: str,
+) -> None:
+    async with _db() as db:
+        await db.execute(
+            text(
+                """UPDATE pamasmma_media_generation_jobs
+                   SET status='failed',error_code=:error_code,
+                       completed_at=NOW(),updated_at=NOW()
+                   WHERE id=:id AND user_id=:uid"""
+            ),
+            {"id": job_id, "uid": user_id, "error_code": error_code},
+        )
+        await db.commit()
 
 
 def _db():
@@ -231,47 +268,25 @@ def _serialize(row) -> dict:
 
 @router.get("/providers")
 async def providers(current_user: CurrentUser) -> dict:
-    """Return provider readiness and model metadata without exposing secrets."""
-    return {
-        "providers": [
-            {
-                "id": "fal",
-                "name": "fal.ai",
-                "mode": "hosted_api",
-                "configured": bool((os.getenv("FAL_API_KEY") or os.getenv("FAL_KEY") or os.getenv("FAL_AI_KEY") or "").strip()),
-                "models": [
-                    {
-                        "id": PIXVERSE,
-                        "name": "PixVerse V6",
-                        "category": "social_and_cinematic",
-                    },
-                    {
-                        "id": VEO_FAST,
-                        "name": "Veo 3.1 Fast",
-                        "category": "cinematic",
-                    },
-                    {
-                        "id": WAN_EDIT,
-                        "name": "Wan 2.7 Video Edit",
-                        "category": "video_to_video_editing",
-                        "max_input_seconds": 10,
-                        "max_cost_per_output_second_usd": "0.10",
-                    },
-                ],
-            },
-            {
-                "id": "open-generative-ai",
-                "name": "Open Generative AI via MuAPI",
-                "mode": "governed_mcp",
-                "connection_path": "/integrations",
-                "note": (
-                    "Use the existing owner-authorized MCP connector; paid "
-                    "calls remain individually approval-gated."
-                ),
-            },
-        ]
-    }
+    """Return provider readiness and capability metadata without secrets."""
+    from app.media.adapters import provider_catalog
 
+    catalog = provider_catalog()
+    for item in catalog:
+        if item["id"] == "fal":
+            item["models"] = [
+                {"id": PIXVERSE, "name": "PixVerse V6", "category": "social_and_cinematic"},
+                {"id": VEO_FAST, "name": "Veo 3.1 Fast", "category": "cinematic"},
+                {"id": WAN_EDIT, "name": "Wan 2.7 Video Edit", "category": "video_to_video_editing",
+                 "max_input_seconds": 10, "max_cost_per_output_second_usd": "0.10"},
+            ]
+    catalog.append({
+        "id": "open-generative-ai", "name": "Open Generative AI via MuAPI",
+        "mode": "governed_mcp", "connection_path": "/integrations",
+        "configured": None,
+        "note": "Uses the existing owner-authorized MCP connector; paid calls remain approval-gated.",
+    })
+    return {"providers": catalog}
 
 @router.post("/jobs", status_code=202)
 async def create_job(
@@ -345,6 +360,62 @@ async def create_job(
         )
         await db.commit()
 
+    if settings.media_gateway_url and settings.media_gateway_token and settings.media_executor_token:
+        try:
+            async with httpx.AsyncClient(
+                timeout=12,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                gateway_response = await client.post(
+                    settings.media_gateway_url,
+                    headers={
+                        "Authorization": f"Bearer {settings.media_gateway_token.get_secret_value()}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "job_id": str(job_id),
+                        "kind": "video",
+                        "owner_ref": _media_owner_ref(user_id),
+                        "payload_ref": str(job_id),
+                    },
+                )
+            if gateway_response.status_code == 202:
+                async with _db() as db:
+                    queued = await db.execute(
+                        text(
+                            """UPDATE pamasmma_media_generation_jobs
+                               SET status='queued',updated_at=NOW()
+                               WHERE id=:id AND user_id=:uid
+                               RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                                         approved_max_cost_usd,created_at,updated_at,completed_at,
+                                         output_url,output_object_key,error_code"""
+                        ),
+                        {"id": job_id, "uid": user_id},
+                    )
+                    queued_row = queued.mappings().first()
+                    await db.commit()
+                if not queued_row:
+                    raise HTTPException(500, "Queued media job ledger update failed.")
+                return {"job": await _present_job(_serialize(queued_row)), "reused": False}
+            # Known pre-enqueue configuration/auth failures are safe to fall back to direct Fal.
+            if gateway_response.status_code not in {401, 404, 422, 503}:
+                await _mark_media_submission_failed(job_id, user_id, "gateway_submission_ambiguous")
+                raise HTTPException(502, "Media gateway submission could not be confirmed.")
+            log.warning(
+                "media gateway unavailable; using direct provider fallback",
+                extra={"job_id": str(job_id), "status_code": gateway_response.status_code},
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            await _mark_media_submission_failed(job_id, user_id, "gateway_submission_ambiguous")
+            log.warning(
+                "media gateway submission outcome is ambiguous",
+                extra={"job_id": str(job_id), "error_type": type(exc).__name__},
+            )
+            raise HTTPException(502, "Media gateway submission could not be confirmed.") from exc
+
     try:
         async with httpx.AsyncClient(
             timeout=30,
@@ -399,6 +470,167 @@ async def create_job(
     if not row:
         raise HTTPException(500, "Submitted job ledger update failed.")
     return {"job": await _present_job(_serialize(row)), "reused": False}
+
+
+@router.post("/internal/execute")
+async def execute_gateway_media_job(
+    payload: MediaExecutorEnvelope,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> dict:
+    """Submit an already-approved, owner-scoped video job from the Cloudflare queue."""
+    configured = settings.media_executor_token
+    if configured is None or not configured.get_secret_value():
+        raise HTTPException(503, "Media executor is not configured.")
+    expected = f"Bearer {configured.get_secret_value()}"
+    if not authorization or not hmac.compare_digest(authorization, expected):
+        raise HTTPException(401, "Invalid media executor credential.")
+    if payload.payload_ref != str(payload.job_id):
+        raise HTTPException(422, "Invalid media job reference.")
+
+    async with _db() as db:
+        result = await db.execute(
+            text(
+                """SELECT id,user_id,status,provider_request_id,model_id,input_payload,updated_at
+                   FROM pamasmma_media_generation_jobs
+                   WHERE id=:id
+                   FOR UPDATE"""
+            ),
+            {"id": payload.job_id},
+        )
+        row = result.mappings().first()
+        if not row:
+            return {"status": "missing"}
+        user_id = str(row["user_id"])
+        if not hmac.compare_digest(payload.owner_ref, _media_owner_ref(user_id)):
+            raise HTTPException(404, "Media job not found.")
+        if row["provider_request_id"]:
+            return {"status": "already_submitted"}
+        if row["status"] not in {"queued", "submitting"}:
+            return {"status": "not_queued"}
+        if payload.kind == "edit" and str(row["model_id"]) != WAN_EDIT:
+            raise HTTPException(422, "Media job kind does not match its model.")
+        if payload.kind == "video" and str(row["model_id"]) == WAN_EDIT:
+            raise HTTPException(422, "Media job kind does not match its model.")
+
+        if row["status"] == "submitting":
+            updated_at = row["updated_at"]
+            if updated_at and updated_at > datetime.now(UTC) - timedelta(minutes=2):
+                raise HTTPException(503, "Media job submission is already in progress.")
+            await db.execute(
+                text(
+                    """UPDATE pamasmma_media_generation_jobs
+                       SET status='failed',error_code='provider_submission_ambiguous',
+                           completed_at=NOW(),updated_at=NOW()
+                       WHERE id=:id"""
+                ),
+                {"id": payload.job_id},
+            )
+            await db.commit()
+            return {"status": "ambiguous"}
+        await db.execute(
+            text(
+                """UPDATE pamasmma_media_generation_jobs
+                   SET status='submitting',updated_at=NOW()
+                   WHERE id=:id"""
+            ),
+            {"id": payload.job_id},
+        )
+        model_id = str(row["model_id"])
+        provider_input = row["input_payload"]
+        await db.commit()
+
+    if isinstance(provider_input, str):
+        provider_input = json.loads(provider_input)
+    if payload.kind == "edit":
+        try:
+            source_job_id = uuid.UUID(str(provider_input["source_job_id"]))
+            source_duration = int(provider_input["source_duration_seconds"])
+            edit_prompt = str(provider_input["edit_prompt"])
+            if not 2 <= source_duration <= 10 or not edit_prompt:
+                raise ValueError("invalid_edit_source")
+            async with _db() as db:
+                source_result = await db.execute(
+                    text(
+                        """SELECT output_url,output_object_key
+                           FROM pamasmma_media_generation_jobs
+                           WHERE id=:id AND user_id=:uid AND status='completed'"""
+                    ),
+                    {"id": source_job_id, "uid": user_id},
+                )
+                source = source_result.mappings().first()
+            if not source:
+                raise ValueError("source_video_not_found")
+            if source["output_object_key"]:
+                source_url = await R2ObjectStorage(settings).presign_download(
+                    key=source["output_object_key"], expires_seconds=900
+                )
+            else:
+                source_url = _safe_output_url(source["output_url"])
+            if not source_url:
+                raise ValueError("source_video_url_unavailable")
+            provider_input = _wan_edit_input(edit_prompt, source_url, source_duration)
+        except Exception as exc:
+            await _mark_media_submission_failed(payload.job_id, user_id, "source_video_unavailable")
+            log.warning(
+                "queued video edit source could not be resolved",
+                extra={"job_id": str(payload.job_id), "error_type": type(exc).__name__},
+            )
+            return {"status": "rejected"}
+    api_key = _fal_key()
+    try:
+        async with httpx.AsyncClient(
+            timeout=30,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = await client.post(
+                f"{FAL_QUEUE}/{quote(model_id, safe='/')}",
+                headers={
+                    "Authorization": f"Key {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=provider_input,
+            )
+            response.raise_for_status()
+            request_id = response.json().get("request_id")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429 or exc.response.status_code >= 500:
+            async with _db() as db:
+                await db.execute(
+                    text(
+                        """UPDATE pamasmma_media_generation_jobs
+                           SET status='queued',updated_at=NOW()
+                           WHERE id=:id"""
+                    ),
+                    {"id": payload.job_id},
+                )
+                await db.commit()
+            raise HTTPException(503, "Video provider is temporarily unavailable.") from exc
+        await _mark_media_submission_failed(payload.job_id, user_id, "provider_submission_rejected")
+        return {"status": "rejected"}
+    except Exception as exc:
+        await _mark_media_submission_failed(payload.job_id, user_id, "provider_submission_ambiguous")
+        log.warning(
+            "media executor provider submission outcome is ambiguous",
+            extra={"job_id": str(payload.job_id), "error_type": type(exc).__name__},
+        )
+        return {"status": "ambiguous"}
+
+    if not isinstance(request_id, str) or not request_id:
+        await _mark_media_submission_failed(payload.job_id, user_id, "provider_submission_ambiguous")
+        return {"status": "ambiguous"}
+
+    async with _db() as db:
+        await db.execute(
+            text(
+                """UPDATE pamasmma_media_generation_jobs
+                   SET status='queued',provider_request_id=:rid,updated_at=NOW()
+                   WHERE id=:id AND user_id=:uid"""
+            ),
+            {"rid": request_id, "id": payload.job_id, "uid": user_id},
+        )
+        await db.commit()
+    return {"status": "submitted", "job_id": str(payload.job_id)}
 
 
 @router.post("/jobs/{source_job_id}/edit", status_code=202)
@@ -489,6 +721,61 @@ async def edit_video_job(
             },
         )
         await db.commit()
+
+    if settings.media_gateway_url and settings.media_gateway_token and settings.media_executor_token:
+        try:
+            async with httpx.AsyncClient(
+                timeout=12,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                gateway_response = await client.post(
+                    settings.media_gateway_url,
+                    headers={
+                        "Authorization": f"Bearer {settings.media_gateway_token.get_secret_value()}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "job_id": str(new_job_id),
+                        "kind": "edit",
+                        "owner_ref": _media_owner_ref(user_id),
+                        "payload_ref": str(new_job_id),
+                    },
+                )
+            if gateway_response.status_code == 202:
+                async with _db() as db:
+                    queued = await db.execute(
+                        text(
+                            """UPDATE pamasmma_media_generation_jobs
+                               SET status='queued',updated_at=NOW()
+                               WHERE id=:id AND user_id=:uid
+                               RETURNING id,status,provider_request_id,model_id,estimated_cost_usd,
+                                         approved_max_cost_usd,created_at,updated_at,completed_at,
+                                         output_url,output_object_key,error_code"""
+                        ),
+                        {"id": new_job_id, "uid": user_id},
+                    )
+                    queued_row = queued.mappings().first()
+                    await db.commit()
+                if not queued_row:
+                    raise HTTPException(500, "Queued video edit ledger update failed.")
+                return {"job": await _present_job(_serialize(queued_row)), "reused": False}
+            if gateway_response.status_code not in {401, 404, 422, 503}:
+                await _mark_media_submission_failed(new_job_id, user_id, "gateway_submission_ambiguous")
+                raise HTTPException(502, "Media gateway submission could not be confirmed.")
+            log.warning(
+                "media gateway unavailable for video edit; using direct provider fallback",
+                extra={"job_id": str(new_job_id), "status_code": gateway_response.status_code},
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            await _mark_media_submission_failed(new_job_id, user_id, "gateway_submission_ambiguous")
+            log.warning(
+                "media gateway video edit submission outcome is ambiguous",
+                extra={"job_id": str(new_job_id), "error_type": type(exc).__name__},
+            )
+            raise HTTPException(502, "Media gateway submission could not be confirmed.") from exc
 
     try:
         async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
