@@ -7,7 +7,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 
 import { marvis } from "@/lib/api";
-import type { JarvisConversation, JarvisMessage } from "@/lib/api";
+import type { MarvisConversation, MarvisMessage } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { UnifiedCreativeActions } from "@/components/creative/UnifiedCreativeActions";
 
@@ -39,10 +39,10 @@ async function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 15000): 
 export default function PamasmmaPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring, logout } = useAuth();
-  const [conversations, setConversations] = useState<JarvisConversation[]>([]);
+  const [conversations, setConversations] = useState<MarvisConversation[]>([]);
   const [conversationSearch, setConversationSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<JarvisMessage[]>([]);
+  const [messages, setMessages] = useState<MarvisMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -396,7 +396,7 @@ export default function PamasmmaPage() {
       }
 
       const optimisticId = `local-${Date.now()}`;
-      const optimistic: JarvisMessage = {
+      const optimistic: MarvisMessage = {
         id: optimisticId,
         sequence: messages.length + 1,
         role: "user",
