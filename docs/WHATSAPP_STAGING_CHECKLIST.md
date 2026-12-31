@@ -20,7 +20,7 @@ Do not put any of these values in frontend environment variables, Git, logs, iss
 
 ## Meta webhook
 
-- Callback URL: `https://pamasmma-api-staging-free.onrender.com/api/v1/social/whatsapp/webhook`
+- Callback URL: `https://pamasmma-api-staging-free.onrender.com/api/v1/webhooks/whatsapp`
 - Subscribe to the `messages` field.
 - Complete the GET verification challenge.
 - Send an inbound test message from a non-allowlisted phone number.
