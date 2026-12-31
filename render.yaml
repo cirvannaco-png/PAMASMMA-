@@ -60,6 +60,20 @@ services:
         value: "true"
       - key: MCP_ALLOWED_HOSTS
         sync: false
+      - key: SOCIAL_WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: SOCIAL_WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: SOCIAL_WHATSAPP_FOUNDER_WA_ID
+        sync: false
+      - key: SOCIAL_WHATSAPP_AUTHORIZED_USERS
+        sync: false
+      - key: SOCIAL_WHATSAPP_CUSTOMER_CONTEXT
+        sync: false
+      - key: SOCIAL_WHATSAPP_APP_SECRET
+        sync: false
+      - key: SOCIAL_WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
       - key: MCP_OAUTH_REDIRECT_URI
         value: https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback
       - key: MCP_OAUTH_CLIENT_METADATA_URL

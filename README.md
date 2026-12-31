@@ -290,7 +290,7 @@ The current migration chain is linear:
 030_unified_asset_memory
 ```
 
-The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that remains pending until trusted provider usage data is captured. Migrations 015–027 extend durable runtime state, schema access hardening, Image Studio, projects, Prime execution, contacts/unified communications, persona profiles, offline intelligence, and MCP authentication/scopes. Migration 028 adds the owner-scoped asynchronous media job ledger; 029 links creative assets to projects and social workspaces; 030 adds the unified owner-scoped registry for uploaded and generated image, video and knowledge assets.
+The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that remains pending until trusted provider usage data is captured. Migrations 015–027 extend durable runtime state, schema access hardening, Image Studio, projects, Prime execution, contacts/unified communications, persona profiles, offline intelligence, and MCP authentication/scopes. Migration 028 adds the owner-scoped asynchronous media job ledger; 029 links creative assets to projects and social workspaces; 030 adds the unified owner-scoped registry for uploaded and generated image, video and knowledge assets. Migrations 031–032 add the idempotent WhatsApp inbox, processing leases, retry state and guarded outbound delivery.
 
 ## Environment variables
 
@@ -351,7 +351,7 @@ v4.3 cognitive architecture includes:
 
 JARVIS is PAMASMMA's dedicated assistant experience and reuses the existing CognitiveEngine rather than creating a competing reasoning stack. Main includes authenticated, PostgreSQL-backed conversations, a JARVIS-specific memory namespace, turn concurrency protection, an Android-responsive workspace, and GPT-Live WebRTC voice with client delegation to PAMASMMA's CognitiveEngine. Voice requires the existing `OPENAI_API_KEY` backend secret, HTTPS, and explicit microphone permission; raw audio storage is disabled and PAMASMMA persists the transcript and assistant response. Migration 014 registers provider sessions server-side, enforces durable delegation idempotency (including transcript-hash conflict detection and cached replay), atomically commits completed voice responses with their idempotency records, and records a usage-ledger row per session. Provider usage/cost capture is not yet complete: rows remain `awaiting_provider` until a trusted provider-side usage source is integrated. Physical Android QA and independent review remain release gates. Multimodal uploads, governed tool execution, approvals, and proactive autonomy remain staged follow-on capabilities; do not infer unrestricted autonomy from the assistant workspace. The JARVIS runtime has no Midas-touch2 integration.
 
-The application code, durable migration path, scheduled-delivery resilience, and CI gates are production-hardened. Final launch still depends on external infrastructure provisioning and platform-side credentials/approvals: isolated durable PostgreSQL + Redis-compatible storage, real OAuth app credentials, redirect URIs, verified domains where required, platform scopes/app review, and ad-account permissions. Those controls cannot be bypassed by application code.
+The application code, durable migration path, scheduled-delivery resilience, and CI gates have strong implementation coverage, but production acceptance remains evidence-driven. Outstanding external gates include verified production R2 credentials, exact MCP host-allowlist parity between staging and production, provider OAuth credentials/scopes and approvals, and Meta WhatsApp webhook credentials before customer messaging is activated. Keep the existing Render Free footprint; do not provision paid infrastructure to close these gates.
 
 
 ## Knowledge Training
@@ -399,6 +399,16 @@ On 2026-12-30, merge commit `a1d108cd2e9a1225a218e0b027a71b29c6bc89c8` (PR #200)
 These checks verify deployment/build and API/auth health; they do **not** prove a paid image or video generation has been executed against live provider billing. End-to-end paid generation still requires explicit spend authorization and a controlled low-cost staging test. Production frontend deployment is not implied by the staging Worker deployment.
 
 See [docs/IMAGE_STUDIO.md](docs/IMAGE_STUDIO.md), [docs/API_FIRST_VIDEO_GENERATION.md](docs/API_FIRST_VIDEO_GENERATION.md), and [docs/media-generation-provider-integration.md](docs/media-generation-provider-integration.md) for detailed contracts, limits and provider boundaries.
+
+## Hybrid offline workspace
+
+PAMASMMA keeps an encrypted browser-side offline vault for project records and task changes. Mutations are queued with idempotency keys, synchronised when connectivity returns, and checked against server versions so concurrent edits become explicit conflicts rather than silent overwrites. The contacts workspace also supports encrypted offline contact creation. Private conversations, authentication responses, and general API payloads are not cached by the service worker.
+
+## WhatsApp customer assistant
+
+The WhatsApp Cloud API webhook verifies Meta's HMAC signature against the raw request body, persists inbound events to PostgreSQL, and processes them through a dedicated customer-facing persona. Unknown senders are guests by default; they receive no founder memory, MCP access, or action tools. Founder/internal identity is possible only through explicit server-side allowlisting. Outbound free-form replies respect Meta's 24-hour customer-service window.
+
+The durable WhatsApp inbox uses scheduler job J9 through signed QStash delivery. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
 
 ## MCP Connection Catalog
 
