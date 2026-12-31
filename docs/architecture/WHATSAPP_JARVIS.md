@@ -38,7 +38,7 @@ No secret belongs in frontend environment variables, source control, webhook res
 
 ## Migration and deployment
 
-- Alembic revisions: `031` and `032`, following repository head `030`.
+- Alembic revisions: `032` and `033`, following repository head `031` (MCP health telemetry).
 - Apply migration in staging before enabling the webhook subscription.
 - Deploy the code only after the migration and CI gates pass. Keep the webhook inactive until Meta app secret, verify token, phone-number ID, and access token are configured in the backend secret store. Verify the webhook challenge and signed inbound delivery in staging before enabling the production subscription.
 
