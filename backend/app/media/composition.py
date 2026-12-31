@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import uuid
@@ -151,15 +152,16 @@ async def create_composition(payload: CompositionCreate, current_user: CurrentUs
         raise HTTPException(503, f"{payload.provider} is not configured on this API environment.")
     job_id = uuid.uuid4()
     async with _db() as db:
+        idempotency_ref = "composition:" + hashlib.sha256(payload.idempotency_key.encode("utf-8")).hexdigest()
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-                         {"key": user_id + ":composition:" + payload.idempotency_key})
+                         {"key": user_id + ":" + idempotency_ref})
         prior = await db.execute(
             text("""SELECT id,status,provider_request_id,provider,model_id,estimated_cost_usd,
                            approved_max_cost_usd,created_at,updated_at,completed_at,
                            output_url,output_object_key,error_code
                     FROM pamasmma_media_generation_jobs
                     WHERE user_id=:uid AND idempotency_key=:idem"""),
-            {"uid": user_id, "idem": "composition:" + payload.idempotency_key},
+            {"uid": user_id, "idem": idempotency_ref},
         )
         existing = prior.mappings().first()
         if existing:
@@ -174,7 +176,7 @@ async def create_composition(payload: CompositionCreate, current_user: CurrentUs
             {"id": job_id, "uid": user_id, "provider": payload.provider,
              "prompt": str(payload.payload.get("prompt") or "Composition render")[:1800],
              "input": json.dumps(payload.payload), "estimate": payload.estimated_cost_usd,
-             "ceiling": payload.max_cost_usd, "idem": "composition:" + payload.idempotency_key},
+             "ceiling": payload.max_cost_usd, "idem": idempotency_ref},
         )
         await db.commit()
     try:
