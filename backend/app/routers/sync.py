@@ -144,6 +144,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
         SET status='applied',result=CAST(:result AS jsonb),updated_at=now()
         WHERE id=:id AND user_id=:user_id
     """), {"id": created, "user_id": user["user_id"], "result": json.dumps(result, default=str)})
+    await session.commit()
     return {"operation_id": str(body.operation_id), "status": "applied", "result": result}
 
 
