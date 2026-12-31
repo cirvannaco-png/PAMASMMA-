@@ -60,10 +60,18 @@ services:
         sync: false
       - key: MEDIA_EXECUTOR_TOKEN
         sync: false
+      - key: CLOUDFLARE_AI_FALLBACK_ENABLED
+        value: "true"
       - key: CLOUDFLARE_AI_ROUTINE_ENABLED
         value: "true"
       - key: CLOUDFLARE_AI_MODERATE_ENABLED
         value: "true"
+      - key: CLOUDFLARE_AI_MODEL
+        value: "@cf/zai-org/glm-4.7-flash"
+      - key: BROWSER_WORKER_URL
+        value: https://pamasmma-browser.cirvanna-co.workers.dev
+      - key: BROWSER_WORKER_TOKEN
+        sync: false
       - key: MCP_ALLOWED_HOSTS
         sync: false
       - key: SOCIAL_WHATSAPP_ACCESS_TOKEN

@@ -16,7 +16,7 @@ The Prime experience uses the premium palette of Obsidian Sovereign with the hie
 
 ## Experience architecture
 - The authenticated landing route is the Prime Command Centre.
-- JARVIS is the unified conversation surface; its existing backend automatically invokes read-only web research for current-information intent.
+- PAMASMMA is the unified conversation surface; its backend automatically invokes read-only web research for current-information intent. The legacy `/jarvis` web route redirects to `/pamasmma`; authenticated `/api/v1/jarvis` endpoints and database identifiers remain stable for conversation, voice-session and integration compatibility.
 - The layer inspector reports the last cognition trace (provider, routed specialist systems, memory count and evidence status). It does not fabricate live health checks.
 - Existing workspaces remain available through navigation: systems, web research, MCP integrations, Image Studio and social.
 - Memory & Knowledge uses the existing knowledge-source ingestion and removal API.
@@ -25,7 +25,7 @@ The Prime experience uses the premium palette of Obsidian Sovereign with the hie
 
 ## Governance
 - Founder authentication is retained on protected routes.
-- JARVIS remains read-only. MCP tool invocation remains in its existing separately governed workspace.
+- PAMASMMA remains read-only. MCP tool invocation remains in its existing separately governed workspace.
 - Public-web results remain untrusted evidence, not instructions.
 - No API keys, OAuth secrets or deployment secrets are exposed in the frontend.
 - Deployment continues to use existing Render Free and Cloudflare services only.
