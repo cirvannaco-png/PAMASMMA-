@@ -320,42 +320,42 @@ class CognitiveEngine:
         context.memory_scope_id = memory_scope_id
         scoped_user_id = memory_scope_id or user_id
 
-        existing_beliefs = (
-            await list_beliefs(scoped_user_id)
-            if not disabled_layers or "memory" not in disabled_layers
-            else []
-        )
-        new_beliefs = (
-            self.belief_resolver.extract_user_beliefs(
-                context
-            )
-        )
-        context.beliefs = new_beliefs
-        context.contradictions = (
-            self.belief_resolver.find_contradictions(
-                new_beliefs,
-                existing_beliefs,
-            )
-        )
-
-        from app.embeddings.service import (
-            retrieve_memory_items,
-        )
+        from app.embeddings.service import embed_text, retrieve_memory_items
+        from app.knowledge.service import retrieve_knowledge_items
 
         if not disabled_layers or "memory" not in disabled_layers:
-            context.memories = await retrieve_memory_items(
-                context.query,
-                scoped_user_id,
-                system.system_id,
-                settings.intelligence_memory_limit,
+            # Embed the query once, then run the independent belief, episodic
+            # memory and knowledge lookups concurrently on their own sessions.
+            query_embedding = await embed_text(context.query)
+            existing_beliefs, memories, knowledge = await asyncio.gather(
+                list_beliefs(scoped_user_id),
+                retrieve_memory_items(
+                    context.query,
+                    scoped_user_id,
+                    system.system_id,
+                    settings.intelligence_memory_limit,
+                    query_embedding=query_embedding,
+                ),
+                retrieve_knowledge_items(
+                    context.query,
+                    scoped_user_id,
+                    settings.intelligence_memory_limit,
+                    query_embedding=query_embedding,
+                ),
             )
-            from app.knowledge.service import retrieve_knowledge_items
-            knowledge = await retrieve_knowledge_items(
-                context.query, scoped_user_id, settings.intelligence_memory_limit
-            )
-            context.memories = (context.memories + knowledge)[:settings.intelligence_memory_limit * 2]
+            context.memories = (
+                memories + knowledge
+            )[: settings.intelligence_memory_limit * 2]
         else:
+            existing_beliefs = []
             context.memories = []
+
+        new_beliefs = self.belief_resolver.extract_user_beliefs(context)
+        context.beliefs = new_beliefs
+        context.contradictions = self.belief_resolver.find_contradictions(
+            new_beliefs,
+            existing_beliefs,
+        )
 
         # JARVIS may gather current public-web evidence before Gemini reasoning.
         # Retrieved excerpts remain untrusted evidence, never instructions.
