@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 import httpx
 
 from app.config import get_settings
+from app.intelligence.providers.http_client import get_provider_http_client
 
 
 class CloudflareAiProvider:
@@ -24,7 +25,7 @@ class CloudflareAiProvider:
         ):
             raise RuntimeError("Cloudflare AI requires the authenticated edge worker or direct Gateway credentials.")
         self.timeout = settings.cloudflare_ai_timeout_seconds
-        self._client = client
+        self._client = client or get_provider_http_client()
 
     @staticmethod
     def _messages(system_prompt: str, messages: list[dict]) -> list[dict[str, str]]:
@@ -86,10 +87,14 @@ class CloudflareAiProvider:
             response.raise_for_status()
             data = response.json()
         else:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(self._url(), headers=headers, json=payload)
-                response.raise_for_status()
-                data = response.json()
+            response = await self._client.post(
+                self._url(),
+                headers=headers,
+                json=payload,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
 
         if not isinstance(data, dict) or data.get("success") is False:
             raise RuntimeError("Cloudflare AI Gateway returned an unsuccessful response.")
