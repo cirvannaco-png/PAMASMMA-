@@ -84,6 +84,10 @@ X uses a server-held PKCE verifier per OAuth transaction.
 ### Telegram / WhatsApp
 `SOCIAL_TELEGRAM_BOT_TOKEN`
 `SOCIAL_WHATSAPP_ACCESS_TOKEN`
+`SOCIAL_WHATSAPP_PHONE_NUMBER_ID`
+`SOCIAL_WHATSAPP_APP_SECRET`
+`SOCIAL_WHATSAPP_WEBHOOK_VERIFY_TOKEN`
+`SOCIAL_WHATSAPP_CUSTOMER_CONTEXT` (approved business facts only)
 
 Use additional provider-specific identifiers through the account metadata / platform options boundary rather than hard-coding a single account.
 
@@ -129,7 +133,7 @@ Required:
 `DATABASE_URL=<isolated PAMASMMA PostgreSQL>`
 `REDIS_URL=<isolated PAMASMMA Key Value / Redis-compatible instance>`
 
-The current schema head is migration `009`.
+The current schema head is migration `033`.
 
 Run:
 
@@ -157,6 +161,7 @@ For the current QStash Free schedule, the intended production cadence is:
 | J6 health report | Every 6 hours | UTC |
 | J7 due social posts | Every 5 minutes | UTC |
 | J8 social engagement sync | Every 30 minutes | UTC |
+| J9 WhatsApp inbox recovery | Every 5 minutes (only after Meta credentials are configured) | UTC |
 
 This cadence is intentionally bounded to remain below the QStash Free allowance under normal operation. Retries consume additional messages; monitor delivery failures and daily usage. Staging schedules remain paused until staging scheduler credentials and isolation are deliberately enabled.
 

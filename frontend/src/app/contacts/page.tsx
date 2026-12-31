@@ -15,12 +15,13 @@ import {
   type PrimeConversation,
   type PrimeCommunicationMessage,
 } from "@/lib/api";
+import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations, readEncryptedSnapshot, writeEncryptedSnapshot } from "@/lib/offline-vault";
 
 type View = "contacts" | "inbox";
 
 export default function ContactsPage() {
   const router = useRouter();
-  const { isAuthenticated, isRestoring } = useAuth();
+  const { isAuthenticated, isRestoring, userId } = useAuth();
   const [view, setView] = useState<View>("contacts");
   const [items, setItems] = useState<PrimeContact[]>([]);
   const [threads, setThreads] = useState<PrimeConversation[]>([]);
@@ -34,6 +35,8 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isOnline, setIsOnline] = useState(true);
+  const [syncingOffline, setSyncingOffline] = useState(false);
   const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name: string }>>([]);
   const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
   const [outboundBody, setOutboundBody] = useState("");
@@ -43,9 +46,35 @@ export default function ContactsPage() {
   const [sendRequestId, setSendRequestId] = useState("");
 
   const loadContacts = useCallback(async () => {
-    const result = await contacts.list(query.trim() || undefined);
-    setItems(result.contacts);
-  }, [query]);
+    if (userId && !navigator.onLine) {
+      const [snapshot, queued] = await Promise.all([
+        readEncryptedSnapshot<{ contacts?: PrimeContact[] }>(userId),
+        readEncryptedMutations(userId),
+      ]);
+      const pending = queued
+        .filter((item) => item.entity_type === "contact" && item.operation === "create")
+        .map((item): PrimeContact => ({
+          id: item.entity_id,
+          display_name: String(item.payload.display_name ?? "Pending contact"),
+          email: typeof item.payload.email === "string" ? item.payload.email : null,
+          phone: typeof item.payload.phone === "string" ? item.payload.phone : null,
+          organization: typeof item.payload.organization === "string" ? item.payload.organization : null,
+          notes: typeof item.payload.notes === "string" ? item.payload.notes : "",
+          tags: Array.isArray(item.payload.tags) ? item.payload.tags.map(String) : [],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }));
+      const cached = snapshot?.contacts ?? [];
+      const merged = [...cached, ...pending.filter((item) => !cached.some((cachedItem) => cachedItem.id === item.id))];
+      const needle = query.trim().toLowerCase();
+      setItems(needle ? merged.filter((item) => [item.display_name, item.email, item.phone, item.organization].some((value) => value?.toLowerCase().includes(needle))) : merged);
+      return;
+    }
+    const result = await contacts.list();
+    if (userId) await writeEncryptedSnapshot(userId, { contacts: result.contacts });
+    const needle = query.trim().toLowerCase();
+    setItems(needle ? result.contacts.filter((item) => [item.display_name, item.email, item.phone, item.organization].some((value) => value?.toLowerCase().includes(needle))) : result.contacts);
+  }, [query, userId]);
 
   const loadInbox = useCallback(async () => {
     const [result, connected] = await Promise.all([communications.inbox(), integrations.list()]);
@@ -70,29 +99,102 @@ export default function ContactsPage() {
   }, [isAuthenticated, isRestoring, router]);
 
   useEffect(() => {
+    const updateOnline = () => setIsOnline(navigator.onLine);
+    updateOnline();
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, []);
+
+  const syncContactsOffline = useCallback(async () => {
+    if (!userId || !navigator.onLine || syncingOffline) return;
+    setSyncingOffline(true);
+    try {
+      const queued = await readEncryptedMutations(userId);
+      const contactMutations = queued.filter((item) => item.entity_type === "contact");
+      if (!contactMutations.length) return;
+      const result = await prime.syncOffline(contactMutations);
+      const applied = result.results.filter((item) => item.status === "applied").map((item) => item.idempotency_key);
+      await acknowledgeEncryptedMutations(userId, applied);
+      if (result.conflicts) toast.error(`${result.conflicts} offline contact change(s) need review.`);
+      const remaining = (await readEncryptedMutations(userId)).filter((item) => item.entity_type === "contact");
+      if (remaining.length && !result.conflicts) toast.error("Some offline contact changes were rejected and remain queued.");
+      await loadContacts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Offline contact synchronisation failed.");
+    } finally {
+      setSyncingOffline(false);
+    }
+  }, [userId, syncingOffline, loadContacts]);
+
+  useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
     queueMicrotask(() => {
-      Promise.all([loadContacts(), loadInbox()])
+      Promise.all([loadContacts(), isOnline ? loadInbox() : Promise.resolve()])
         .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
         .finally(() => { if (active) setLoading(false); });
     });
     return () => { active = false; };
-  }, [isAuthenticated, loadContacts, loadInbox]);
+  }, [isAuthenticated, isOnline, loadContacts, loadInbox]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isOnline || !userId) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void syncContactsOffline();
+    });
+    return () => { active = false; };
+  }, [isAuthenticated, isOnline, userId, syncContactsOffline]);
 
   async function createContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const result = await contacts.create({
+      const payload = {
         display_name: name.trim(),
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         organization: organization.trim() || undefined,
         notes: notes.trim(),
-      });
-      setItems((current) => [...current, result.contact].sort((a, b) => a.display_name.localeCompare(b.display_name)));
+      };
+      if (!navigator.onLine) {
+        if (!userId) throw new Error("Sign in again before queuing offline contact changes.");
+        const localId = crypto.randomUUID();
+        await queueEncryptedMutation(userId, {
+          entity_type: "contact",
+          entity_id: localId,
+          operation: "create",
+          base_version: 0,
+          payload,
+        });
+        const now = new Date().toISOString();
+        const localContact: PrimeContact = {
+          id: localId,
+          display_name: payload.display_name,
+          email: payload.email ?? null,
+          phone: payload.phone ?? null,
+          organization: payload.organization ?? null,
+          notes: payload.notes,
+          tags: [],
+          created_at: now,
+          updated_at: now,
+        };
+        const next = [...items, localContact].sort((a, b) => a.display_name.localeCompare(b.display_name));
+        setItems(next);
+        await writeEncryptedSnapshot(userId, { contacts: next });
+        setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
+        toast.success("Contact encrypted on this device and queued for synchronisation.");
+        return;
+      }
+      const result = await contacts.create(payload);
+      const next = [...items, result.contact].sort((a, b) => a.display_name.localeCompare(b.display_name));
+      setItems(next);
+      if (userId) await writeEncryptedSnapshot(userId, { contacts: next });
       setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
       toast.success("Contact saved.");
     } catch (error) {
