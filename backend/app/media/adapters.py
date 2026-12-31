@@ -82,7 +82,7 @@ def provider_catalog() -> list[dict[str, Any]]:
             "configured": True,
             "capabilities": ["text_storyboard", "scene_card_composition", "webm_export", "private_asset_archive"],
             "execution": "user_device",
-            "input_format": "openmontage_manifest",
+            "input_format": "storyboard_text",
             "note": "Runs composition on the user's device; no server-side FFmpeg container is provisioned.",
         },
     ]
@@ -183,10 +183,15 @@ async def status(provider: str, provider_job_id: str) -> dict[str, Any]:
                     headers={"x-api-key": key},
                 )
                 response.raise_for_status()
-                movie = response.json().get("movie") or {}
+                body = response.json()
+                movie = body.get("movie")
+                if not isinstance(movie, dict):
+                    raise MediaProviderError("json2video_movie_not_found")
                 state = str(movie.get("status", "")).lower()
                 mapped = {"pending": "queued", "running": "in_progress", "done": "completed", "error": "failed", "timeout": "failed"}.get(state)
-                return {"status": mapped or "in_progress", "output_url": _safe_output(provider, movie.get("url")), "error": "provider_render_failed" if state in {"error", "timeout"} else None}
+                if not mapped:
+                    raise MediaProviderError("json2video_unknown_status")
+                return {"status": mapped, "output_url": _safe_output(provider, movie.get("url")), "error": "provider_render_failed" if state in {"error", "timeout"} else None}
             if provider == "shotstack":
                 base = f"https://api.shotstack.io/edit/{settings.shotstack_environment}"
                 response = await client.get(
@@ -197,6 +202,8 @@ async def status(provider: str, provider_job_id: str) -> dict[str, Any]:
                 response.raise_for_status()
                 render = (response.json().get("response") or {})
                 state = str(render.get("status", "")).lower()
+                if not state:
+                    raise MediaProviderError("shotstack_status_missing")
                 mapped = "completed" if state == "done" else "failed" if state == "failed" else "in_progress"
                 return {"status": mapped, "output_url": _safe_output(provider, render.get("url")), "error": "provider_render_failed" if state == "failed" else None}
             if provider == "creatomate":
@@ -207,6 +214,8 @@ async def status(provider: str, provider_job_id: str) -> dict[str, Any]:
                 response.raise_for_status()
                 render = response.json()
                 state = str(render.get("status", "")).lower()
+                if not state:
+                    raise MediaProviderError("creatomate_status_missing")
                 mapped = "completed" if state == "succeeded" else "failed" if state == "failed" else "in_progress"
                 return {"status": mapped, "output_url": _safe_output(provider, render.get("url")), "error": "provider_render_failed" if state == "failed" else None}
     except httpx.HTTPStatusError as exc:
