@@ -1,0 +1,14 @@
+name = "pamasmma-media-gateway"
+main = "src/index.mjs"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[vars]
+PAMASMMA_MEDIA_GATEWAY_VERSION = "1"
+
+[[queues.producers]]
+binding = "MEDIA_JOBS"
+queue = "pamasmma-staging-media-jobs"
+
+# Consumer activation is intentionally withheld until a trusted HTTPS executor
+# URL and its secret token have been configured and verified.
