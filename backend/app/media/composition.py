@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 
 from app.asset_memory.service import register_asset
@@ -36,6 +36,23 @@ class CompositionCreate(BaseModel):
     max_cost_usd: Decimal = Field(ge=Decimal("0.01"), le=Decimal("100"), max_digits=8, decimal_places=4)
     confirmed: bool = False
     idempotency_key: str = Field(min_length=12, max_length=160)
+
+    @model_validator(mode="after")
+    def validate_provider_payload_and_spend(self):
+        if self.max_cost_usd < self.estimated_cost_usd:
+            raise ValueError("approved_max_cost_below_estimate")
+        if self.provider == "json2video" and not isinstance(self.payload.get("scenes"), list):
+            raise ValueError("json2video_requires_scenes_array")
+        if self.provider == "shotstack" and (
+            not isinstance(self.payload.get("timeline"), dict)
+            or not isinstance(self.payload.get("output"), dict)
+        ):
+            raise ValueError("shotstack_requires_timeline_and_output")
+        if self.provider == "creatomate" and not (
+            self.payload.get("template_id") or self.payload.get("source")
+        ):
+            raise ValueError("creatomate_requires_template_id_or_source")
+        return self
 
 
 def _db():
