@@ -68,7 +68,8 @@ worker.
 - Keep Render services on Free; do not create paid Render workers.
 - Use Cloudflare Workers Free and the existing staging/production R2 buckets.
 - Cloudflare Containers are not assumed available on Free.
-- Queue consumers are declared in the staging/production Wrangler configs but remain unattached in the live account until the API executor, environment-specific secrets, and R2 archive path are verified in staging.
+- Staging: `pamasmma-media-gateway` has its queue consumer attached, separate ingress/executor secrets configured, and the Render staging API executor URL wired. A synthetic missing-job envelope reached the executor, returned HTTP 200, and drained the queue to zero backlog without invoking Fal or incurring generation cost.
+- Production: `pamasmma-media-gateway-production` remains producer-only with no consumer or executor secrets until production R2 credentials are configured and verified.
 - Do not activate any paid model, hosted GPU, RunPod resource or MuAPI credits
   without explicit per-job approval.
 - Keep staging and production queues, buckets, secrets and callback URLs
