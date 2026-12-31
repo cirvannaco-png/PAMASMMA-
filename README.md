@@ -288,6 +288,12 @@ The current migration chain is linear:
 029_unified_creative_workspace
   ↓
 030_unified_asset_memory
+  ↓
+031_mcp_health_snapshots
+  ↓
+032_whatsapp_inbox
+  ↓
+033_whatsapp_processing
 ```
 
 The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that remains pending until trusted provider usage data is captured. Migrations 015–027 extend durable runtime state, schema access hardening, Image Studio, projects, Prime execution, contacts/unified communications, persona profiles, offline intelligence, and MCP authentication/scopes. Migration 028 adds the owner-scoped asynchronous media job ledger; 029 links creative assets to projects and social workspaces; 030 adds the unified owner-scoped registry for uploaded and generated image, video and knowledge assets. Migration 031 adds MCP health telemetry and normalized health snapshots; migrations 032–033 add the idempotent WhatsApp inbox, processing leases, retry state and guarded outbound delivery.
@@ -304,7 +310,7 @@ Core settings include:
 | `PERSISTENCE_MODE` | `postgres` or `memory` |
 | `DATABASE_URL` | Durable PostgreSQL connection |
 | `REDIS_URL` | Durable Redis-compatible connection |
-| `MODEL_PROVIDER` | `kernel`, `anthropic`, `openai-compatible`, or `hybrid` |
+| `MODEL_PROVIDER` | `gemini`, `kernel`, `anthropic`, `openai-compatible`, or `hybrid` |
 | `MODEL_NAME` | Local/OpenAI-compatible model identifier |
 | `MODEL_MAX_TOKENS` | Maximum generation budget |
 | `MODEL_API_BASE_URL` | OpenAI-compatible provider endpoint |
@@ -319,6 +325,8 @@ Core settings include:
 | `ALLOWED_ORIGINS` | CORS allow-list |
 | `NEXT_PUBLIC_API_URL` | Frontend API base URL |
 | `MCP_ALLOWED_HOSTS` | Exact-host allowlist for outbound MCP endpoints; required for production MCP use |
+| `CLOUDFLARE_AI_ROUTINE_ENABLED` / `CLOUDFLARE_AI_MODERATE_ENABLED` | Enable Workers AI fast paths for non-sensitive routine/moderate requests; both default to `true` |
+| `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` | Signed QStash callback verification for the scheduler owner |
 | `MCP_OAUTH_REDIRECT_URI` | Public HTTPS callback for MCP OAuth authorization codes |
 | `MCP_OAUTH_FLOW_TIMEOUT_SECONDS` | Maximum time allowed for an MCP OAuth authorization flow |
 
