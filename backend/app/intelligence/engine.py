@@ -118,7 +118,7 @@ class CognitiveEngine:
                 for item in plan.assignments
                 if item.system_id != system.system_id
             ][: settings.intelligence_max_specialists]
-            if context.complexity != TaskComplexity.ROUTINE
+            if self._should_run_specialists(context.complexity)
             else []
         )
 
@@ -451,6 +451,23 @@ class CognitiveEngine:
         await self.world_model.observe(context)
         return context
 
+    @staticmethod
+    def _should_run_specialists(complexity: TaskComplexity) -> bool:
+        """Avoid parallel specialist calls for latency-sensitive routine tasks."""
+        return complexity != TaskComplexity.ROUTINE
+
+    @staticmethod
+    def _should_run_revision(
+        provider_name: str,
+        complexity: TaskComplexity,
+        revision_enabled: bool,
+    ) -> bool:
+        """Keep routine Workers AI turns to one model round-trip."""
+        return revision_enabled and not (
+            provider_name == "cloudflare-ai"
+            and complexity == TaskComplexity.ROUTINE
+        )
+
     async def _verify_and_revise(
         self,
         provider_selection,
@@ -490,12 +507,10 @@ class CognitiveEngine:
 
         if (
             verification.requires_revision
-            and settings.intelligence_revision_enabled
-            # A routine Cloudflare fast-path turn already receives deterministic
-            # critic/evidence checks; avoid a second model round-trip for it.
-            and not (
-                provider_selection.name == "cloudflare-ai"
-                and context.complexity == TaskComplexity.ROUTINE
+            and self._should_run_revision(
+                provider_selection.name,
+                context.complexity,
+                settings.intelligence_revision_enabled,
             )
         ):
             revision_prompt = (
