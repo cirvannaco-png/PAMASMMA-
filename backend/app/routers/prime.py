@@ -304,8 +304,8 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
             try:
                 if mutation.operation != "create" or mutation.base_version != 0:
                     raise ValueError("contact_only_supports_create")
-                fields = ContactCreate.model_validate(mutation.payload)
-                name = fields.display_name.strip()
+                contact_fields = ContactCreate.model_validate(mutation.payload)
+                name = contact_fields.display_name.strip()
                 if not name:
                     raise ValueError("contact_name_required")
                 row = (await db.execute(text("""
@@ -315,9 +315,9 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                     ON CONFLICT (id) DO NOTHING
                     RETURNING id,display_name,email,phone,organization,notes,tags,created_at,updated_at
                 """), {"id": mutation.entity_id, "user_id": user["user_id"], "name": name,
-                       "email": fields.email, "phone": fields.phone,
-                       "organization": fields.organization, "notes": fields.notes,
-                       "tags": json.dumps(fields.tags)})).mappings().first()
+                       "email": contact_fields.email, "phone": contact_fields.phone,
+                       "organization": contact_fields.organization, "notes": contact_fields.notes,
+                       "tags": json.dumps(contact_fields.tags)})).mappings().first()
                 if row:
                     state, output = "applied", {
                         "contact": {
