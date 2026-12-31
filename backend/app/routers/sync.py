@@ -115,8 +115,7 @@ async def apply_sync_operation(body: SyncOperationCreate, user: CurrentUser, db:
             WHERE id=:id AND user_id=:user_id
         """), {"id": created, "user_id": user["user_id"], "result": json.dumps(result, default=str)})
         await session.commit()
-        await session.commit()
-    return {"operation_id": str(body.operation_id), "status": "applied", "result": result}
+        return {"operation_id": str(body.operation_id), "status": "applied", "result": result}
 
     task = (await session.execute(text("""
         SELECT id,project_id,title,status,priority,updated_at
