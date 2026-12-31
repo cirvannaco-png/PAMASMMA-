@@ -112,6 +112,14 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("Background worker disabled: persistent PostgreSQL is required")
 
+    if settings.qstash_scheduler_enabled:
+        log.info("Recurring jobs are delivered through signed QStash callbacks")
+    elif settings.scheduler_enabled:
+        log.info("Recurring jobs are managed by the APScheduler worker process")
+    else:
+        log.warning("Recurring jobs are disabled: no scheduler owner is configured")
+
+
     yield
 
     worker_stop.set()
