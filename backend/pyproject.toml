@@ -1,7 +1,7 @@
 [project]
 name = "pamasmma"
-version = "4.2.0"
-description = "PAMASMMA v4.2 — Governed Cognitive Operating System"
+version = "4.3.0"
+description = "PAMASMMA v4.3 — Governed Cognitive Operating System"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

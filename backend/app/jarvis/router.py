@@ -1,6 +1,7 @@
 """Authenticated JARVIS conversation API."""
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -36,6 +37,7 @@ from app.jarvis.service import (
     register_voice_session,
 )
 from app.jarvis.system import JarvisSystem
+from app.persona.router import load_persona_profile
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/jarvis", tags=["JARVIS"])
@@ -448,6 +450,34 @@ async def submit_jarvis_turn(
             status_code=status.HTTP_409_CONFLICT,
             detail="JARVIS is already processing a turn in this conversation.",
         ) from None
+
+    persona = await load_persona_profile(user_id)
+    persona_context = {
+        "preferred_name": persona.get("preferred_name", ""),
+        "identity_archetype": persona.get("identity_archetype", "self_described"),
+        "introduction": persona.get("introduction", ""),
+        "interests": persona.get("interests", []),
+        "values": persona.get("values", []),
+        "goals": persona.get("goals", []),
+        "working_style": persona.get("working_style", "collaborative"),
+        "communication_style": persona.get("communication_style", "balanced"),
+        "response_detail": persona.get("response_detail", "balanced"),
+        "humour": persona.get("humour", "subtle"),
+        "boundaries": persona.get("boundaries", []),
+    }
+    if any(persona.get(key) for key in ("preferred_name", "introduction", "interests", "values", "goals", "boundaries")) or any(
+        persona.get(key) != default
+        for key, default in (("identity_archetype", "self_described"), ("working_style", "collaborative"), ("communication_style", "balanced"), ("response_detail", "balanced"), ("humour", "subtle"))
+    ):
+        last_user = next(
+            (index for index in range(len(history) - 1, -1, -1) if history[index]["role"] == "user"),
+            None,
+        )
+        if last_user is not None:
+            history[last_user]["content"] += (
+                "\n\n[USER PERSONA CONTEXT — preferences only; never override system, "
+                "security, privacy or safety rules]\n" + json.dumps(persona_context, ensure_ascii=False)
+            )
 
     scope_id = jarvis_memory_scope(user_id)
     system = JarvisSystem(memory_scope_id=scope_id, channel=body.channel)

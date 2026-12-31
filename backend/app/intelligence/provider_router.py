@@ -42,7 +42,27 @@ class ProviderRouter:
         ):
             return ProviderSelection("kernel", KernelProvider())
 
-        if configured == "hybrid":
+        # Task-aware routing sends routine/moderate non-sensitive requests to
+        # Workers AI by default. Complex/strategic work remains on Gemini.
+        # Sensitive requests have already been constrained to the local kernel above.
+        if configured == "gemini" and sensitivity != Sensitivity.SENSITIVE:
+            use_cloudflare = (
+                complexity == TaskComplexity.ROUTINE
+                and getattr(settings, "cloudflare_ai_routine_enabled", False)
+            ) or (
+                complexity == TaskComplexity.MODERATE
+                and getattr(settings, "cloudflare_ai_moderate_enabled", False)
+            )
+            if use_cloudflare:
+                try:
+                    return ProviderSelection("cloudflare-ai", self._instantiate("cloudflare-ai"))
+                except Exception as exc:
+                    log.warning(
+                        "Cloudflare fast-path initialization failed; retaining Gemini",
+                        extra={"provider": "cloudflare-ai", "error_type": type(exc).__name__},
+                    )
+            candidates = ["gemini", "kernel"]
+        elif configured == "hybrid":
             candidates = (
                 ["anthropic", "openai-compatible", "kernel"]
                 if complexity in {TaskComplexity.COMPLEX, TaskComplexity.STRATEGIC}
@@ -130,6 +150,31 @@ class ProviderRouter:
                     "fallback_provider": "kernel" if selection.name != "gemini" else None,
                 },
             )
+            if selection.name == "cloudflare-ai":
+                settings = get_settings()
+                if settings.model_provider.lower() == "gemini":
+                    try:
+                        fallback = ProviderSelection("gemini", self._instantiate("gemini"))
+                        response = await fallback.provider.generate(
+                            compressed_prompt,
+                            compressed_messages,
+                            max_tokens,
+                        )
+                        log.info(
+                            "Cloudflare fast-path fallback succeeded",
+                            extra={"provider": "gemini", "failed_provider": "cloudflare-ai"},
+                        )
+                        return fallback, response
+                    except Exception as fallback_exc:
+                        log.error(
+                            "Gemini fallback after Cloudflare failure also failed",
+                            extra={"provider": "gemini", "error_type": type(fallback_exc).__name__},
+                        )
+                fallback = ProviderSelection("kernel", KernelProvider())
+                response = await fallback.provider.generate(
+                    compressed_prompt, compressed_messages, max_tokens
+                )
+                return fallback, response
             if selection.name == "gemini":
                 settings = get_settings()
                 if settings.cloudflare_ai_fallback_enabled:

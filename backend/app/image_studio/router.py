@@ -18,6 +18,7 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
+from app.asset_memory.service import register_asset
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
 from app.database import AsyncSessionLocal
@@ -219,6 +220,13 @@ async def upload_asset(
              "size": len(data), "hash": digest, "content": stored_content,
              "object_key": object_key, "prompt": prompt, "parent": parent_asset_id},
         )
+        await register_asset(
+            session, user_id=user_id, source_type="image", source_id=asset_id,
+            filename=filename, media_type=mime, size_bytes=len(data),
+            content_hash=digest, storage_key=object_key,
+            storage_state="r2" if object_key else "database",
+            prompt=prompt, metadata={"origin": "upload"},
+        )
         await session.commit()
         row = dict(result.fetchone()._mapping)
     row["id"] = str(row["id"])
@@ -284,6 +292,13 @@ async def delete_asset(asset_id: uuid.UUID, current_user: CurrentUser) -> dict:
             {"asset_id": asset_id, "uid": user_id},
         )
         affected_kits = [dict(row._mapping) for row in kits_result.fetchall()]
+        await session.execute(
+            text("""
+                DELETE FROM pamasmma_asset_memory
+                WHERE user_id=:uid AND source_type='image' AND source_id=:id
+            """),
+            {"uid": user_id, "id": asset_id},
+        )
         result = await session.execute(
             text("DELETE FROM pamasmma_image_assets WHERE id=:id AND user_id=:uid RETURNING id"),
             {"id": asset_id, "uid": user_id},
@@ -573,6 +588,15 @@ async def _save_generated_asset(
                                  "response_text": generated.response_text})},
     )
     row = dict(result.fetchone()._mapping)
+    await register_asset(
+        session, user_id=user_id, source_type="image", source_id=asset_id,
+        filename=filename, media_type=mime, size_bytes=len(data),
+        content_hash=hashlib.sha256(data).hexdigest(), storage_key=object_key,
+        storage_state="r2" if object_key else "database",
+        prompt=prompt, metadata={"origin": "generation", "model": generated.model,
+                                 "parent_asset_id": str(parent_asset_id) if parent_asset_id else None,
+                                 "aspect_ratio": aspect_ratio},
+    )
     row["id"] = str(row["id"])
     row["parent_asset_id"] = str(row["parent_asset_id"]) if row["parent_asset_id"] else None
     return row

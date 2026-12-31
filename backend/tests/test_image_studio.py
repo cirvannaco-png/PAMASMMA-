@@ -82,6 +82,29 @@ async def test_gemini_image_provider_sends_server_key_and_extracts_image(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_gemini_image_provider_reports_safe_provider_error(monkeypatch):
+    monkeypatch.setattr(
+        "app.image_studio.gemini_provider.get_settings",
+        lambda: SimpleNamespace(
+            gemini_api_key=SecretStr("test-key"),
+            gemini_image_model="gemini-3.1-flash-lite-image",
+            gemini_image_timeout_seconds=30,
+        ),
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            json={"error": {"message": "Image generation is not enabled for this project."}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GeminiImageProvider(client)
+        with pytest.raises(RuntimeError, match="HTTP 403.*not enabled"):
+            await provider.generate("A clean product photo.")
+
+
+@pytest.mark.asyncio
 async def test_gemini_image_provider_sends_source_image_for_edit(monkeypatch):
     monkeypatch.setattr(
         "app.image_studio.gemini_provider.get_settings",

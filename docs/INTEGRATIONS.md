@@ -14,15 +14,15 @@ Endpoints:
 
 ## MCP connector fabric
 
-The public MCP authentication schema uses migration `019`, which follows Prime Projects migration `018` on the stacked base branch. Merge the base dependency before retargeting this PR to `main`.
+Migration `026` adds encrypted custom HTTP-header authentication to the existing per-user MCP connector store.
 
-PAMASMMA can register authorized MCP Streamable HTTP servers per user, discover their tools, search the official MCP Registry, and invoke selected tools. Bearer credentials are encrypted at rest and never returned by list endpoints.
+PAMASMMA can register owner-authorized remote MCP servers per user, discover their tools, search the official MCP Registry, and invoke selected tools. The gateway opens Streamable HTTP first and automatically falls back to legacy HTTP+SSE only when the initial transport negotiation is rejected. It does not retry or replay a tool invocation over a second transport.
 
 Every remote MCP tool invocation requires explicit confirmation before execution. PAMASMMA does not treat registry presence or remote tool annotations as a security approval: a registry entry is discovery metadata, and annotations are hints rather than trustworthy authorization policy. The official registry exposes an unauthenticated, read-only discovery API under /v0.1/servers.
 
-Public/no-auth connectors send no Authorization header. They are suitable only for intentionally public endpoints. Bearer/API-token connectors send the encrypted token as an Authorization: Bearer credential. Neither mode can bypass provider authentication for a private service; use OAuth or a provider-issued token when the service requires one.
+Authentication modes are public/no-auth, Bearer/API token, OAuth, and encrypted custom HTTP headers. Custom headers support provider-specific schemes such as X-API-Key and Basic authorization without exposing values in connector-list APIs. Transport-managed headers cannot be overridden. These modes cannot bypass provider authentication, application registration, account approval, scopes, or terms.
 
-The connector uses the official MCP Python SDK v2 and Streamable HTTP transport. The SDK supports modern 2026-07-28 MCP plus compatibility with earlier protocol-era servers.
+The connector uses the official MCP Python SDK v2 with Streamable HTTP and the deprecated legacy HTTP+SSE client transport for backward compatibility. A provider adapter registry holds only genuinely provider-specific constraints (currently including HubSpot's pre-registered OAuth requirements); all other public HTTPS MCP hosts remain eligible for owner-configured connections. Endpoint and OAuth request destinations are DNS-validated and pinned to public IPs, TLS verification stays on, and redirects are constrained by the SDK and gateway policy.
 
 PAMASMMA remains model-provider neutral: OpenAI-compatible, Anthropic and local providers can consume the normalized MCP capability layer.
 
@@ -34,11 +34,11 @@ The catalog is not an auto-installer. Registry presence is discovery metadata on
 
 The catalog prioritizes integrations that fit PAMASMMA's operating surface: personal assistant, executive operations, marketing, customer support, content creation, relationship management, knowledge and observability.
 
-The Awesome MCP directory search endpoint is backed by the mcpHQ JSON catalogue (`https://mcphq.org/api/servers.json`) and cached briefly by the backend. It is a discovery index, not an authorization source. PAMASMMA marks an entry directly configurable only when it advertises a remote Streamable HTTP endpoint; local stdio entries require a separately managed runtime. See the source directory at https://github.com/mcpHQ/awesome-mcp-servers.
+The Awesome MCP directory search endpoint is backed by the mcpHQ JSON catalogue (`https://mcphq.org/api/servers.json`) and cached briefly by the backend. It is a discovery index, not an authorization source. Remote HTTPS entries can use the gateway's supported HTTP transports. Local stdio servers require a separately managed, user-controlled bridge/runtime; the hosted Render service does not execute arbitrary provider commands or binaries. See https://github.com/mcpHQ/awesome-mcp-servers.
 
 Open Generative AI is represented by the `open-generative-ai` profile, which connects to the separate MuAPI hosted MCP endpoint `https://api.muapi.ai/mcp` using a user-supplied Bearer API key. Generation may consume paid credits. PAMASMMA blocks MuAPI billing top-ups and API-key create/delete tools server-side; the owner must manage account billing directly with MuAPI. See [media-generation-provider-integration.md](./media-generation-provider-integration.md).
 
-OpenMontage is not listed as a remote MCP connector because upstream is a local agent-operated video-production toolkit, not a hosted Streamable HTTP server. Media Studio links to its upstream project and documents the local hand-off procedure in [OPENMONTAGE_LOCAL_RUNTIME.md](./OPENMONTAGE_LOCAL_RUNTIME.md). Render Free is not used for durable video rendering.
+OpenMontage is not listed as a hosted remote MCP connector because upstream is a local agent-operated video-production toolkit. A stdio/local MCP can be reached through a separately managed, user-controlled bridge; PAMASMMA on Render Free does not spawn arbitrary user commands. Media Studio documents the local hand-off procedure in [OPENMONTAGE_LOCAL_RUNTIME.md](./OPENMONTAGE_LOCAL_RUNTIME.md).
 
 Google Workspace is already implemented natively for Gmail and Drive. The Google Workspace MCP profile is an optional expansion path for Calendar, Docs and Sheets. Avoid enabling duplicate permission surfaces without a deliberate reason.
 

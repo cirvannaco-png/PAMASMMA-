@@ -250,8 +250,8 @@ def test_oauth_failure_details_classifies_provider_protocol_errors(
 def test_oauth_failure_details_classifies_host_allowlist_blocks_safely():
     error = ValueError("MCP endpoint host is not in MCP_ALLOWED_HOSTS.")
     category, safe_message, status = mcp_module._oauth_failure_details(error)
-    assert category == "egress_policy_blocked"
-    assert "exact, reviewed hostname" in safe_message
+    assert category == "legacy_egress_policy_error"
+    assert "older MCP host-allowlist path" in safe_message
     assert status is None
 
 
@@ -377,6 +377,64 @@ async def test_oauth_authorization_url_rejects_private_destination(monkeypatch):
     cache_write.assert_not_awaited()
 
 
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (404, True),
+        (405, True),
+        (406, True),
+        (415, True),
+        (501, True),
+        (401, False),
+        (403, False),
+        (500, False),
+    ],
+)
+def test_legacy_sse_fallback_only_for_transport_negotiation_errors(status, expected):
+    error = RuntimeError("MCP transport request failed")
+    request = type("FakeRequest", (), {"url": "https://mcp.example.com/mcp"})()
+    error.response = type(
+        "FakeResponse",
+        (),
+        {"status_code": status, "request": request},
+    )()
+
+    assert (
+        mcp_module._is_transport_compatibility_error(
+            error, "https://mcp.example.com/mcp"
+        )
+        is expected
+    )
+
+
+def test_legacy_sse_fallback_detects_nested_method_not_allowed():
+    inner = RuntimeError("405 Method Not Allowed")
+    wrapped = RuntimeError("MCP session initialization failed")
+    wrapped.__cause__ = inner
+
+    assert mcp_module._is_transport_compatibility_error(
+        wrapped, "https://mcp.example.com/mcp"
+    )
+
+
+def test_oauth_registration_404_does_not_trigger_sse_fallback():
+    error = type("OAuthRegistrationError", (Exception,), {})(
+        "OAuth registration failed"
+    )
+    request = type(
+        "FakeRequest", (), {"url": "https://auth.example.com/register"}
+    )()
+    error.response = type(
+        "FakeResponse",
+        (),
+        {"status_code": 404, "request": request},
+    )()
+
+    assert not mcp_module._is_transport_compatibility_error(
+        error, "https://mcp.example.com/mcp"
+    )
+
 def test_oauth_registration_priority_prefers_cimd_before_legacy_dcr(monkeypatch):
     monkeypatch.setattr(
         mcp_module.settings,
@@ -399,3 +457,46 @@ def test_oauth_registration_priority_prefers_cimd_before_legacy_dcr(monkeypatch)
         "client_id_metadata_document",
         "dynamic_client_registration",
     ]
+
+
+
+def test_oauth_failure_details_classifies_wrapped_registration_errors():
+    inner = type("OAuthRegistrationError", (Exception,), {})(
+        "Registration failed: 404 endpoint unavailable"
+    )
+    wrapped = RuntimeError("MCP authorization discovery failed")
+    wrapped.__cause__ = inner
+
+    category, safe_message, status = mcp_module._oauth_failure_details(wrapped)
+
+    assert category == "registration_endpoint_unavailable"
+    assert "client ID" in safe_message
+    assert status == 404
+    assert str(inner) not in safe_message
+
+
+def test_exception_chain_is_bounded_and_deduplicated():
+    error = RuntimeError("outer")
+    cause = ValueError("inner")
+    error.__cause__ = cause
+    cause.__cause__ = error
+
+    chain = mcp_module._exception_chain(error)
+
+    assert chain == [error, cause]
+
+
+def test_oauth_client_uses_connector_requested_scopes():
+    provider = mcp_module._oauth_client(
+        {
+            "id": "connector-with-scopes",
+            "endpoint": "https://mcp.example.com/mcp",
+            "oauth_scopes": "posts:read posts:write offline_access",
+        },
+        "test-user",
+        None,
+    )
+
+    assert provider.context.client_metadata.scope == (
+        "posts:read posts:write offline_access"
+    )

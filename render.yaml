@@ -1,8 +1,7 @@
-# PAMASMMA free-tier deployment blueprint.
-# No paid Render database, Key Value, or worker resources are provisioned here.
-# Supply an external PostgreSQL URL (Neon is one supported option).
-# The API uses PostgreSQL-backed state; Redis is not required by this code path.
-# Recurring jobs are delivered by QStash to the API (no always-on worker).
+# PAMASMMA production Render Free service blueprint.
+# Keep this aligned with the live Render service contract: main branch, commit deploys.
+# No paid Render database, Key Value, worker, or media-rendering resources are provisioned.
+# Supply private external PostgreSQL, R2, and QStash credentials through Render secrets.
 
 services:
   - type: web
@@ -11,10 +10,9 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health/live
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
@@ -39,12 +37,28 @@ services:
       - key: SCHEDULER_ENABLED
         value: "false"
       - key: QSTASH_SCHEDULER_ENABLED
-        value: "false"
+        value: "true"
       - key: QSTASH_SCHEDULER_BASE_URL
         value: https://pamasmma-api-free.onrender.com
       - key: QSTASH_CURRENT_SIGNING_KEY
         sync: false
       - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        value: pamasmma-production
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: CLOUDFLARE_AI_ROUTINE_ENABLED
+        value: "true"
+      - key: CLOUDFLARE_AI_MODERATE_ENABLED
+        value: "true"
+      - key: MCP_ALLOWED_HOSTS
         sync: false
       - key: MCP_OAUTH_REDIRECT_URI
         value: https://pamasmma-api-free.onrender.com/api/v1/integrations/mcp/oauth/cimd/callback
@@ -71,7 +85,7 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     buildCommand: cd frontend && npm install && npm run build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && if [ -d public ]; then cp -R public .next/standalone/public; fi
     startCommand: cd frontend && HOSTNAME=0.0.0.0 node .next/standalone/server.js
     envVars:

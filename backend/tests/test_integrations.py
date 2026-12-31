@@ -21,6 +21,43 @@ def test_google_email_encoding():
     assert "=" not in raw[-2:]
 
 
+def test_mcp_discovery_failure_classifier_distinguishes_auth_transport_and_timeout():
+    from app.integrations.mcp import _mcp_failure_details
+
+    category, message, status = _mcp_failure_details(
+        RuntimeError("401 Unauthorized")
+    )
+    assert category == "provider_auth_rejected"
+    assert status == 401
+    assert "credentials" in message.lower()
+
+    category, message, status = _mcp_failure_details(
+        RuntimeError("405 Method Not Allowed")
+    )
+    assert category == "endpoint_or_transport_mismatch"
+    assert status == 405
+    assert "Streamable HTTP" in message
+
+    category, message, status = _mcp_failure_details(
+        TimeoutError("remote endpoint timed out")
+    )
+    assert category == "provider_timeout"
+    assert status is None
+    assert "retry" in message.lower()
+
+
+def test_mcp_discovery_failure_classifier_inspects_nested_exception_groups():
+    from app.integrations.mcp import _mcp_failure_details
+
+    error = ExceptionGroup(
+        "remote MCP task failed",
+        [RuntimeError("TLS certificate verification failed")],
+    )
+    category, message, _status = _mcp_failure_details(error)
+    assert category == "tls_handshake_failed"
+    assert "certificate" in message.lower()
+
+
 def test_mcp_tools_require_confirmation_without_read_only_annotations():
     assert requires_confirmation("send_email")
     assert requires_confirmation("delete_file")
@@ -742,3 +779,197 @@ async def test_mcp_tool_discovery_maps_remote_exception_group_to_safe_502(monkey
     assert exc.value.status_code == 502
     assert "remote MCP server failed during tool discovery" in exc.value.detail
     assert "provider response must not leak" not in exc.value.detail
+
+
+def test_mcp_custom_header_authentication_contract_accepts_provider_api_key():
+    connector = McpConnectorCreate(
+        name="Custom API header MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="custom_headers",
+        custom_headers={"X-API-Key": "provider-secret"},
+    )
+    assert connector.auth_mode == "custom_headers"
+    assert connector.custom_headers == {"X-API-Key": "provider-secret"}
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({"Host": "attacker.example"}, "managed by PAMASMMA"),
+        ({"Content-Type": "text/plain"}, "managed by PAMASMMA"),
+        ({"X-API-Key": "first", "x-api-key": "second"}, "unique"),
+        ({"X-API-Key": "token\r\nAuthorization: Bearer injected"}, "control character"),
+        ({}, "at least one HTTP header"),
+    ],
+)
+def test_mcp_custom_headers_reject_transport_overrides_and_header_injection(headers, message):
+    with pytest.raises(ValueError, match=message):
+        McpConnectorCreate(
+            name="Invalid custom-header MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            custom_headers=headers,
+        )
+
+
+def test_mcp_bearer_and_oauth_accept_supplemental_provider_headers():
+    bearer = McpConnectorCreate(
+        name="Tenant-scoped Bearer MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="bearer",
+        bearer_token="provider-token",
+        custom_headers={"X-Tenant-ID": "tenant-123"},
+    )
+    oauth = McpConnectorCreate(
+        name="Workspace OAuth MCP",
+        endpoint="https://mcp.vendor.example/mcp",
+        auth_mode="oauth",
+        oauth_client_id="client-id",
+        oauth_client_secret="client-secret",
+        oauth_issuer="https://auth.vendor.example",
+        custom_headers={"X-Workspace-ID": "workspace-456"},
+    )
+    assert bearer.custom_headers == {"X-Tenant-ID": "tenant-123"}
+    assert oauth.custom_headers == {"X-Workspace-ID": "workspace-456"}
+
+
+def test_mcp_supplemental_headers_cannot_override_bearer_authorization():
+    with pytest.raises(ValueError, match="Authorization header is managed"):
+        McpConnectorCreate(
+            name="Bearer MCP with overridden authorization",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="bearer",
+            bearer_token="provider-token",
+            custom_headers={"Authorization": "Basic attacker"},
+        )
+
+
+def test_mcp_custom_headers_cannot_be_combined_with_other_authentication():
+    with pytest.raises(ValueError, match="cannot be combined"):
+        McpConnectorCreate(
+            name="Mixed authentication MCP",
+            endpoint="https://mcp.vendor.example/mcp",
+            auth_mode="custom_headers",
+            bearer_token="do-not-combine",
+            custom_headers={"X-API-Key": "provider-secret"},
+        )
+
+
+def test_mcp_provider_adapter_keeps_vendor_requirements_out_of_generic_gateway():
+    from app.integrations.mcp_provider_adapters import get_mcp_provider_adapter
+
+    assert get_mcp_provider_adapter("https://mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://tenant.mcp.hubspot.com") is not None
+    assert get_mcp_provider_adapter("https://custom.example/mcp") is None
+
+
+@pytest.mark.asyncio
+async def test_mcp_custom_headers_are_encrypted_at_rest_and_not_returned(monkeypatch):
+    import json
+
+    import app.integrations.store as store
+
+    captured = {}
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def execute(self, _statement, params):
+            captured.update(params)
+
+        async def commit(self):
+            captured["committed"] = True
+
+    monkeypatch.setattr(store, "AsyncSessionLocal", FakeSession)
+    monkeypatch.setattr(store, "encrypt_secret", lambda value: "enc:" + value)
+
+    connector = await store.save_mcp_connector(
+        "owner-1",
+        "Vendor MCP",
+        "https://mcp.vendor.example/mcp",
+        None,
+        True,
+        "custom_headers",
+        {"X-API-Key": "provider-secret"},
+    )
+
+    assert captured["custom_headers"] == "enc:" + json.dumps({"X-API-Key": "provider-secret"})
+    assert captured["committed"] is True
+    assert "provider-secret" not in str(connector)
+    assert connector["auth_mode"] == "custom_headers"
+
+
+@pytest.mark.asyncio
+async def test_mcp_custom_headers_are_sent_without_bearer_reencoding(monkeypatch):
+    import json
+
+    import app.integrations.mcp as broker
+
+    connector = {
+        "id": "header-connector",
+        "endpoint": "https://mcp.vendor.example/mcp",
+        "auth_mode": "custom_headers",
+        "custom_headers_enc": "encrypted-headers",
+        "bearer_token_enc": None,
+    }
+    monkeypatch.setattr(broker, "_validate_public_mcp_url", AsyncMock())
+    monkeypatch.setattr(
+        broker,
+        "decrypt_secret",
+        lambda _value: json.dumps({"X-API-Key": "provider-secret"}),
+    )
+    captured = {}
+
+    class FakeHTTPClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(broker.httpx2, "AsyncClient", FakeHTTPClient)
+    monkeypatch.setattr(
+        broker,
+        "streamable_http_client",
+        lambda *_args, **_kwargs: object(),
+    )
+
+    http_client, _transport = await broker._client(connector, "owner-1")
+
+    assert isinstance(http_client, FakeHTTPClient)
+    assert captured["headers"] == {"X-API-Key": "provider-secret"}
+    assert captured["auth"] is None
+    assert captured["follow_redirects"] is False
+    assert captured["trust_env"] is False
+
+
+def test_mcp_oauth_scopes_are_normalized_and_accepted():
+    connector = McpConnectorCreate(
+        name="Buffer",
+        endpoint="https://mcp.buffer.com/mcp",
+        auth_mode="oauth",
+        oauth_scopes="posts:read   posts:write offline_access",
+    )
+
+    assert connector.oauth_scopes == "posts:read posts:write offline_access"
+
+
+def test_mcp_oauth_scopes_require_oauth_auth_mode():
+    with pytest.raises(ValueError, match="require auth_mode='oauth'"):
+        McpConnectorCreate(
+            name="Bearer MCP",
+            endpoint="https://mcp.example.com/mcp",
+            auth_mode="bearer",
+            oauth_scopes="read",
+        )
+
+
+def test_mcp_oauth_scopes_reject_duplicate_or_invalid_tokens():
+    with pytest.raises(ValueError, match="unique, valid"):
+        McpConnectorCreate(
+            name="Buffer",
+            endpoint="https://mcp.buffer.com/mcp",
+            auth_mode="oauth",
+            oauth_scopes='posts:read posts:read bad"scope',
+        )

@@ -12,8 +12,8 @@ These are intentional server-side safety bounds, not a general word quota.
 | Global API | 120 requests/minute per IP | Middleware-level limit. |
 | One cognitive message | 1–32,000 characters | Pydantic rejects larger messages. |
 | Messages in one invocation | 1–50 | Pydantic rejects larger arrays. |
-| Gemini output | Up to 8,192 tokens | Configured independently from the generic provider budget. |
-| Generic provider output budget | 2,048 tokens by default | Used by the cognitive engine when invoking its provider router. |
+| Gemini output ceiling | Up to 8,192 tokens | Provider router uses the configured Gemini ceiling for Gemini generation. |
+| Generic provider output budget | 2,048 tokens by default | Passed by the cognitive engine to non-Gemini providers and used as the fallback budget. |
 
 ## Founder sign-in environment
 
@@ -29,6 +29,12 @@ Do not raise limits globally to mask authentication or provider failures. Tune p
 
 ## Cognitive context and output
 
-The 32,000-character per-message and 50-message request bounds are transport validation limits, not a guarantee that the entire request fits the selected model's context window. The cognitive context assembler and provider/model context limits still govern what can be sent to inference. The generic 2,048-token output budget is currently passed by the cognitive engine; Gemini's separate 8,192-token setting should not be assumed to override it without verifying the provider adapter's handling.
+The 32,000-character per-message and 50-message request bounds are transport validation limits, not a guarantee that the entire request fits the selected model's context window. Before provider invocation, the provider router estimates the system prompt and conversation history and applies deterministic, extractive compression with a 12,000-token target. The system prompt is preserved, duplicate older messages are removed, and recent history is retained preferentially. The latest user message is retained as the final message; if that message alone exceeds the available budget, it is itself compacted, so callers should not treat the 12,000-token target as a hard cap on the system prompt plus request.
+
+For Gemini, the router passes the configured `GEMINI_MAX_OUTPUT_TOKENS` ceiling (default 8,192; capped by configuration validation) to the Gemini adapter. The adapter clamps the request to the API's supported 8,192-token maximum. The generic `MODEL_MAX_TOKENS` default of 2,048 is used for other providers and as the fallback budget. These values are ceilings, not guaranteed response lengths: model capability, prompt size, safety filtering and provider finish reasons can produce shorter responses.
+
+Gemini 2.5 receives the configured thinking-token budget for the selected task complexity. Gemini 3 receives the configured thinking level. Thinking tokens and candidate output tokens are separate provider concepts; do not add the configured thinking budget to the candidate output ceiling as though they were one shared allowance.
+
+Compression is deterministic and does not make an additional model call. Its token counts are estimates based on text length, not Gemini's authoritative tokenizer. Provider usage metadata is logged when Gemini returns it. Production load tests are still required to validate quality and latency for very long histories and large outputs.
 
 Long-running conversations should be summarized/compressed before inference rather than bypassing input validation or blindly increasing payload sizes.

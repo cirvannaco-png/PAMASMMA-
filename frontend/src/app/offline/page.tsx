@@ -7,15 +7,16 @@ export default function OfflinePage() {
         <div className="text-xs font-extrabold tracking-[0.32em] text-[#F0F0F8]">PAMASMMA</div>
         <div className="mt-8 text-3xl font-semibold text-[#ECECF8]">You’re offline.</div>
         <p className="mt-4 text-sm leading-7 text-[#8585A8]">
-          Your connection is unavailable. Previously opened project and contact data may be available
-          from this device’s encrypted local cache. Queued contact and task changes will sync when
-          you reconnect. Private conversations, authentication pages and API responses are never
-          cached by the service worker.
+          Your connection is unavailable. Reconnect to continue securely. For your protection,
+          PAMASMMA does not cache private conversations, authentication pages, or API responses. Project changes you explicitly queue are encrypted in this browser and can be synchronised when you return online.
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
-          <Link href="/projects" className="inline-flex rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-[#D0D0EC]">Open cached projects</Link>
-          <Link href="/contacts" className="inline-flex rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-[#D0D0EC]">Open contacts</Link>
-          <Link href="/" className="inline-flex rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-4 py-3 text-sm font-semibold text-white">Try again</Link>
+          <Link href="/offline-workspace" className="inline-flex rounded-xl border border-[#D8B76A]/40 px-5 py-3 text-sm font-semibold text-[#D8B76A]">
+            Open cached workspace
+          </Link>
+          <Link href="/" className="inline-flex rounded-xl border border-[#6B3FFB80] bg-[#6B3FFB] px-5 py-3 text-sm font-semibold text-white">
+            Try again
+          </Link>
         </div>
       </section>
     </main>

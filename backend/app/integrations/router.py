@@ -1,6 +1,7 @@
 """HTTP boundary for Google Workspace and governed MCP connectors."""
 import base64
 import secrets
+from time import perf_counter
 from typing import Annotated
 from urllib.parse import quote
 
@@ -8,7 +9,6 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from mcp.shared.auth import OAuthClientInformationFull
-from mcp.shared.exceptions import MCPError
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
@@ -17,6 +17,8 @@ from app.integrations.contracts import (
     DriveUpload,
     GoogleSendEmail,
     McpConnectorCreate,
+    McpPromptGet,
+    McpResourceRead,
     McpToolCall,
 )
 from app.integrations.google import (
@@ -34,21 +36,30 @@ from app.integrations.google import (
 )
 from app.integrations.mcp import (
     InvalidMcpToolArguments,
-    _oauth_failure_details,
+    _mcp_failure_details,
     begin_oauth_authorization,
     call_tool,
     disconnect_oauth,
     discover_tools,
     get_oauth_flow_status,
+    mcp_oauth_is_authorized,
     receive_oauth_callback,
     registry_search,
+)
+from app.integrations.mcp_capabilities import (
+    discover_prompts,
+    discover_resources,
+    get_prompt,
+    read_resource,
 )
 from app.integrations.mcp_catalog import (
     get_mcp_connection_profile,
     recommended_mcp_connections,
 )
+from app.integrations.mcp_provider_adapters import is_google_workspace_mcp_endpoint
 from app.integrations.store import (
     delete_mcp_connector,
+    get_mcp_connector,
     google_access_token,
     list_integrations,
     list_mcp_connectors,
@@ -56,9 +67,11 @@ from app.integrations.store import (
     pop_oauth_state,
     save_google_account,
     save_mcp_connector,
+    save_mcp_health_check,
     save_mcp_oauth_client_info,
     save_oauth_state,
     set_mcp_connector_enabled,
+    update_mcp_connector,
 )
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
@@ -164,9 +177,11 @@ async def gmail_send(
     body: GoogleSendEmail,
     current_user: CurrentUser,
 ) -> dict:
+    if not body.confirm_send:
+        raise HTTPException(409, "Explicit confirmation is required before sending an email.")
     return await send_message(
         await _account_token(current_user, account_id),
-        body.model_dump(),
+        body.model_dump(exclude={"confirm_send"}),
     )
 
 
@@ -242,6 +257,8 @@ async def mcp_add(
             body.bearer_token,
             body.enabled,
             body.auth_mode,
+            body.custom_headers,
+            body.oauth_scopes,
         )
         if body.oauth_client_id:
             client_info = OAuthClientInformationFull.model_validate(
@@ -255,6 +272,7 @@ async def mcp_add(
                     "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
                     "grant_types": ["authorization_code", "refresh_token"],
                     "response_types": ["code"],
+                    "scope": body.oauth_scopes,
                 }
             )
             await save_mcp_oauth_client_info(
@@ -422,56 +440,122 @@ async def mcp_oauth_disconnect(
     current_user: CurrentUser,
 ) -> dict:
     try:
-        await disconnect_oauth(current_user["user_id"], connector_id)
-        return {"status": "disconnected", "connector_id": connector_id}
+        result = await disconnect_oauth(current_user["user_id"], connector_id)
+        return {
+            "status": "disconnected",
+            "connector_id": connector_id,
+            "remote_revocation": result.get("remote_revocation", "unknown"),
+        }
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+@router.put("/mcp/{connector_id}")
+async def mcp_update(
+    connector_id: str,
+    body: McpConnectorCreate,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        client_info = None
+        if body.oauth_client_id:
+            client_info = OAuthClientInformationFull.model_validate(
+                {
+                    "client_id": body.oauth_client_id,
+                    "client_secret": body.oauth_client_secret,
+                    "issuer": body.oauth_issuer,
+                    "client_name": body.name,
+                    "application_type": "web",
+                    "redirect_uris": [settings.mcp_oauth_redirect_uri],
+                    "token_endpoint_auth_method": body.oauth_token_endpoint_auth_method,
+                    "grant_types": ["authorization_code", "refresh_token"],
+                    "response_types": ["code"],
+                    "scope": body.oauth_scopes,
+                }
+            ).model_dump(mode="json")
+        updated = await update_mcp_connector(
+            current_user["user_id"],
+            connector_id,
+            name=body.name,
+            endpoint=str(body.endpoint),
+            auth_mode=body.auth_mode,
+            bearer_token=body.bearer_token,
+            custom_headers=body.custom_headers,
+            oauth_scopes=body.oauth_scopes,
+            oauth_client_info=client_info,
+            enabled=body.enabled,
+        )
+        if not updated:
+            raise HTTPException(404, "MCP connector not found.")
+        return updated
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
 
 @router.post("/mcp/{connector_id}/health-check")
 async def mcp_health_check(
     connector_id: str,
     current_user: CurrentUser,
 ) -> dict:
+    user_id = current_user["user_id"]
+    started = perf_counter()
     try:
-        tools = await discover_tools(current_user["user_id"], connector_id)
+        connector = await get_mcp_connector(user_id, connector_id)
+        if not connector:
+            raise ValueError("MCP connector not found or disabled.")
+        tools = await discover_tools(user_id, connector_id)
+        google_workspace = is_google_workspace_mcp_endpoint(str(connector["endpoint"]))
+        authorization_required = (
+            google_workspace
+            and connector.get("auth_mode") == "oauth"
+            and not await mcp_oauth_is_authorized(user_id, connector_id)
+        )
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="authorization_required" if authorization_required else "healthy",
+            latency_ms=int((perf_counter() - started) * 1000),
+            transport="streamable_http",
+            tool_count=len(tools),
+        )
         return {
-            "status": "healthy",
+            "status": "authorization_required" if authorization_required else "healthy",
             "connector_id": connector_id,
             "tool_count": len(tools),
+            "authorization_required": authorization_required,
         }
     except PermissionError:
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="authorization_required",
+            latency_ms=int((perf_counter() - started) * 1000),
+        )
         return {
             "status": "authorization_required",
             "connector_id": connector_id,
         }
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
-    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
-        # A remote provider failure is not an API outage. Keep this response
-        # inside FastAPI's handled-exception boundary so CORS headers are
-        # preserved and browsers do not misreport the upstream failure as a
-        # network error.
-        return {
-            "status": "unhealthy",
-            "connector_id": connector_id,
-            "error_type": type(exc).__name__,
-            "error_category": "mcp_protocol_error",
-            "error_message": (
-                "The remote MCP server failed during tool discovery. Verify its "
-                "authorization and Streamable HTTP endpoint, then retry."
-            ),
-            "http_status": 502,
-        }
     except Exception as exc:
-        # Return a safe protocol-level diagnosis, never the provider response body.
-        category, message, http_status = _oauth_failure_details(exc)
+        # Every remote failure is a connector health result, not an API outage.
+        # Never expose provider response bodies or credentials to the browser.
+        category, message, http_status = _mcp_failure_details(exc)
+        await save_mcp_health_check(
+            user_id,
+            connector_id,
+            status="unhealthy",
+            latency_ms=int((perf_counter() - started) * 1000),
+            error_category=category,
+            error_message=message,
+            transport="streamable_http",
+        )
         return {
             "status": "unhealthy",
             "connector_id": connector_id,
             "error_type": type(exc).__name__,
             "error_category": category,
             "error_message": message,
-            "http_status": http_status,
+            "http_status": http_status or 502,
         }
 
 
@@ -533,17 +617,78 @@ async def mcp_tools(
         raise HTTPException(404, str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(409, str(exc)) from exc
-    except (MCPError, ExceptionGroup, httpx.HTTPError) as exc:
-        # Convert upstream MCP failures to a handled 502. Unhandled exceptions
-        # escape outside Starlette's CORS middleware and browsers report a
-        # misleading generic network/CORS failure instead of the real cause.
-        raise HTTPException(
-            502,
-            "The remote MCP server failed during tool discovery. PAMASMMA API is "
-            "reachable; verify the connector's authorization and Streamable HTTP "
-            "endpoint, then retry.",
-        ) from exc
+    except Exception as exc:
+        # Convert every upstream failure to a handled 502 so browsers retain
+        # the connector diagnosis instead of reporting a generic CORS error.
+        _category, message, _http_status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
 
+
+
+@router.get("/mcp/{connector_id}/resources")
+async def mcp_resources(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"resources": await discover_resources(current_user["user_id"], connector_id)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/resources/read")
+async def mcp_resource_read(
+    connector_id: str,
+    body: McpResourceRead,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"result": await read_resource(current_user["user_id"], connector_id, body.uri)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.get("/mcp/{connector_id}/prompts")
+async def mcp_prompts(
+    connector_id: str,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"prompts": await discover_prompts(current_user["user_id"], connector_id)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
+
+
+@router.post("/mcp/{connector_id}/prompts/get")
+async def mcp_prompt_get(
+    connector_id: str,
+    body: McpPromptGet,
+    current_user: CurrentUser,
+) -> dict:
+    try:
+        return {"result": await get_prompt(current_user["user_id"], connector_id, body.name, body.arguments)}
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        _category, message, _status = _mcp_failure_details(exc)
+        raise HTTPException(502, message) from exc
 
 @router.post("/mcp/{connector_id}/call")
 async def mcp_call(

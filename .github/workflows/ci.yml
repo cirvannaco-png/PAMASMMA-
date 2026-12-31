@@ -1,8 +1,9 @@
 name: PAMASMMA CI
+# Include Prime 2.4 durable execution and offline-sync validation.
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-final, feat/prime-native-internal-tools]
   pull_request:
     branches: [main]
 
@@ -48,6 +49,7 @@ jobs:
           PERSISTENCE_MODE: memory
           MODEL_PROVIDER: kernel
           EMBEDDING_PROVIDER: local
+          RUN_MCP_REMOTE_PROVIDER_SMOKE: "1"
         run: pytest tests/ -v --cov=app --cov-report=xml --cov-report=term-missing
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -203,6 +205,21 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: https://pamasmma-api-free.onrender.com/api/v1
         run: npm run build
+
+  browser-worker:
+    name: Cloudflare Browser Worker — Syntax & Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Validate browser worker JavaScript
+        run: node --check cloudflare/browser-worker/src/index.js
+      - name: Validate Wrangler configuration
+        run: node -e "JSON.parse(require('node:fs').readFileSync('cloudflare/browser-worker/wrangler.jsonc', 'utf8'))"
 
   staging-smoke:
     name: Render Free API, CORS, frontend and founder auth smoke
@@ -366,14 +383,27 @@ jobs:
           API_BASE: https://pamasmma-api-free.onrender.com
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
-            -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
-            -H 'Content-Type: application/json' \
-            --data '{"token":"deliberately-invalid-ci-credential"}')
-          test "$code" = "401" || {
-            echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
-            cat /tmp/bootstrap-login-response.json >&2
+          verified=0
+          for attempt in $(seq 1 4); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
+              -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
+              -H 'Content-Type: application/json' \
+              --data '{"token":"deliberately-invalid-ci-credential"}')
+            if [ "$code" = "401" ]; then
+              verified=1
+              break
+            fi
+            if [ "$code" != "429" ]; then
+              echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
+              cat /tmp/bootstrap-login-response.json >&2
+              exit 1
+            fi
+            echo "Shared auth rate limit active; retrying after 20 seconds (attempt $attempt/4)." >&2
+            sleep 20
+          done
+          test "$verified" = "1" || {
+            echo "Founder bootstrap login remained rate-limited and could not complete." >&2
             exit 1
           }
           echo "Founder bootstrap login rejects an invalid credential with HTTP 401."

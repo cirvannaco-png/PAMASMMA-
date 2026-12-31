@@ -8,6 +8,27 @@ import toast from "react-hot-toast";
 import { integrations, mcp as mcpApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 
+function isGoogleWorkspaceMcpEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:"
+      && [
+        "gmailmcp.googleapis.com",
+        "drivemcp.googleapis.com",
+        "docsmcp.googleapis.com",
+        "sheetsmcp.googleapis.com",
+        "slidesmcp.googleapis.com",
+        "calendarmcp.googleapis.com",
+        "chatmcp.googleapis.com",
+        "tasksmcp.googleapis.com",
+        "people.googleapis.com",
+      ].includes(url.hostname.toLowerCase())
+      && url.pathname.startsWith("/mcp/");
+  } catch {
+    return false;
+  }
+}
+
 export default function IntegrationsPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring } = useAuth();
@@ -20,6 +41,11 @@ export default function IntegrationsPage() {
   const [toolArguments, setToolArguments] = useState<Record<string, string>>({});
   const [toolResults, setToolResults] = useState<Record<string, string>>({});
   const [toolBusy, setToolBusy] = useState<Record<string, boolean>>({});
+  const [resourceLists, setResourceLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
+  const [resourceResults, setResourceResults] = useState<Record<string, string>>({});
+  const [promptLists, setPromptLists] = useState<Record<string, Array<Record<string, unknown>>>>({});
+  const [promptArguments, setPromptArguments] = useState<Record<string, string>>({});
+  const [promptResults, setPromptResults] = useState<Record<string, string>>({});
   const [recommended, setRecommended] = useState<Array<Record<string, unknown>>>([]);
   const [awesomeQuery, setAwesomeQuery] = useState("");
   const [awesomeResults, setAwesomeResults] = useState<Array<Record<string, unknown>>>([]);
@@ -29,10 +55,12 @@ export default function IntegrationsPage() {
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
-  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth">("bearer");
+  const [authMode, setAuthMode] = useState<"none" | "bearer" | "oauth" | "custom_headers">("bearer");
+  const [customHeadersText, setCustomHeadersText] = useState("{}");
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [oauthIssuer, setOauthIssuer] = useState("");
+  const [oauthScopes, setOauthScopes] = useState("");
   const [oauthTokenMethod, setOauthTokenMethod] = useState<"none" | "client_secret_post" | "client_secret_basic">("client_secret_post");
   const [oauthConfig, setOauthConfig] = useState<{ callback_url: string; client_metadata_url?: string | null; registration_methods: string[] } | null>(null);
 
@@ -122,6 +150,19 @@ export default function IntegrationsPage() {
     }
   };
 
+  const applyApifyPublicPreset = () => {
+    setName("Apify public discovery");
+    setEndpoint("https://mcp.apify.com/?tools=search-actors,fetch-actor-details,search-apify-docs,fetch-apify-docs");
+    setAuthMode("none");
+    setToken("");
+    setCustomHeadersText("{}");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    setOauthIssuer("");
+    setOauthScopes("");
+    toast("Apify public mode exposes discovery and documentation tools; sign in for account-bound Actor execution.");
+  };
+
   const connectGoogle = async () => {
     try {
       const result = await integrations.googleStart();
@@ -131,20 +172,79 @@ export default function IntegrationsPage() {
     }
   };
 
+  const applyGoogleGmailMcpPreset = () => {
+    setName("Google Workspace · Gmail MCP");
+    setEndpoint("https://gmailmcp.googleapis.com/mcp/v1");
+    setAuthMode("oauth");
+    setToken("");
+    setCustomHeadersText("{}");
+    setOauthIssuer("https://accounts.google.com");
+    setOauthTokenMethod("client_secret_post");
+    setOauthScopes(
+      "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify",
+    );
+    setOauthClientId("");
+    setOauthClientSecret("");
+    toast("Google Workspace MCP requires a pre-registered Google Cloud OAuth client marked for an AI-powered agent. Add PAMASMMA's exact callback URI, then enter its client ID and secret.");
+  };
+
   const applyHubSpotOAuthPreset = () => {
     setName("HubSpot CRM");
     setEndpoint("https://mcp.hubspot.com");
     setAuthMode("oauth");
     setOauthIssuer("https://mcp.hubspot.com");
     setOauthTokenMethod("client_secret_post");
+    setOauthScopes("");
     toast("HubSpot requires a pre-registered MCP connector. Enter its issued client ID and secret.");
+  };
+
+  const applyBufferOAuthPreset = () => {
+    setName("Buffer");
+    setEndpoint("https://mcp.buffer.com/mcp");
+    setAuthMode("oauth");
+    setOauthIssuer("https://auth.buffer.com");
+    setOauthTokenMethod("client_secret_post");
+    setOauthScopes("posts:read posts:write ideas:read ideas:write account:read assets:read assets:write offline_access");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    toast("Buffer OAuth requires a registered Buffer App Client. Register PAMASMMA's exact callback URL, then enter the issued client ID and secret.");
+  };
+
+  const applyBufferBearerPreset = () => {
+    setName("Buffer");
+    setEndpoint("https://mcp.buffer.com/mcp");
+    setAuthMode("bearer");
+    setOauthClientId("");
+    setOauthClientSecret("");
+    setOauthIssuer("");
+    setOauthScopes("");
+    setToken("");
+    toast("Buffer API-token mode is a founder-only fallback. Create a key in Buffer Settings → API and enter it in the encrypted bearer-token field.");
   };
 
   const addMcp = async () => {
     if (!name.trim() || !endpoint.trim()) return;
     try {
-      await integrations.mcpAdd({ name: name.trim(), endpoint: endpoint.trim(), auth_mode: authMode, bearer_token: authMode === "bearer" ? token || undefined : undefined, oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined, oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined, oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined, oauth_token_endpoint_auth_method: oauthTokenMethod, enabled: true });
-      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthTokenMethod("client_secret_post");
+      const parsedHeaders = authMode !== "none"
+        ? JSON.parse(customHeadersText) as Record<string, string>
+        : undefined;
+      const customHeaders = parsedHeaders && Object.keys(parsedHeaders).length > 0
+        ? parsedHeaders
+        : undefined;
+      await integrations.mcpAdd({
+        name: name.trim(),
+        endpoint: endpoint.trim(),
+        auth_mode: authMode,
+        bearer_token: authMode === "bearer" ? token || undefined : undefined,
+        custom_headers: customHeaders,
+        oauth_client_id: authMode === "oauth" ? oauthClientId.trim() || undefined : undefined,
+        oauth_client_secret: authMode === "oauth" ? oauthClientSecret || undefined : undefined,
+        oauth_issuer: authMode === "oauth" ? oauthIssuer.trim() || undefined : undefined,
+        oauth_token_endpoint_auth_method: oauthTokenMethod,
+        oauth_scopes: authMode === "oauth" ? oauthScopes.trim() || undefined : undefined,
+        enabled: true,
+      });
+      setName(""); setEndpoint(""); setToken(""); setAuthMode("bearer"); setCustomHeadersText("{}"); setOauthClientId(""); setOauthClientSecret(""); setOauthIssuer(""); setOauthScopes(""); setOauthTokenMethod("client_secret_post");
       await load();
       toast.success("MCP connector registered.");
     } catch (error) {
@@ -201,6 +301,90 @@ export default function IntegrationsPage() {
       toast.success(`Discovered ${data.tools.length} MCP tools.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "MCP tool discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const toggleMcpResources = async (connectorId: string) => {
+    if (Object.prototype.hasOwnProperty.call(resourceLists, connectorId)) {
+      setResourceLists((current) => { const next = { ...current }; delete next[connectorId]; return next; });
+      return;
+    }
+    const busyKey = `resources:${connectorId}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpResources(connectorId);
+      setResourceLists((current) => ({ ...current, [connectorId]: data.resources }));
+      toast.success(`Discovered ${data.resources.length} MCP resources.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP resource discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const readMcpResource = async (connectorId: string, uri: string) => {
+    const key = `${connectorId}::${uri}`;
+    const busyKey = `resource-read:${key}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpReadResource(connectorId, uri);
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);
+      setResourceResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP resource read failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const toggleMcpPrompts = async (connectorId: string) => {
+    if (Object.prototype.hasOwnProperty.call(promptLists, connectorId)) {
+      setPromptLists((current) => { const next = { ...current }; delete next[connectorId]; return next; });
+      return;
+    }
+    const busyKey = `prompts:${connectorId}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpPrompts(connectorId);
+      setPromptLists((current) => ({ ...current, [connectorId]: data.prompts }));
+      setPromptArguments((current) => {
+        const next = { ...current };
+        for (const prompt of data.prompts) {
+          if (typeof prompt.name === "string" && !(connectorId + "::" + prompt.name in next)) next[connectorId + "::" + prompt.name] = "{}";
+        }
+        return next;
+      });
+      toast.success(`Discovered ${data.prompts.length} MCP prompts.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP prompt discovery failed.");
+    } finally {
+      setToolBusy((current) => ({ ...current, [busyKey]: false }));
+    }
+  };
+
+  const runMcpPrompt = async (connectorId: string, promptName: string) => {
+    const key = `${connectorId}::${promptName}`;
+    let args: Record<string, string>;
+    try {
+      const parsed: unknown = JSON.parse(promptArguments[key] ?? "{}");
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || Object.values(parsed).some((value) => typeof value !== "string")) {
+        throw new Error("Prompt arguments must be a JSON object with string values.");
+      }
+      args = parsed as Record<string, string>;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Enter valid prompt arguments.");
+      return;
+    }
+    const busyKey = `prompt-get:${key}`;
+    setToolBusy((current) => ({ ...current, [busyKey]: true }));
+    try {
+      const data = await integrations.mcpGetPrompt(connectorId, promptName, args);
+      const resultText = JSON.stringify(data.result, null, 2) ?? String(data.result);
+      setPromptResults((current) => ({ ...current, [key]: resultText.length > 20000 ? `${resultText.slice(0, 20000)}\\n… display truncated at 20,000 characters` : resultText }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "MCP prompt retrieval failed.");
     } finally {
       setToolBusy((current) => ({ ...current, [busyKey]: false }));
     }
@@ -282,28 +466,55 @@ export default function IntegrationsPage() {
 
         <section style={{ border: "1px solid #202040", borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16 }}>MCP application + AI connector fabric</h2>
-          <p style={{ color: "#77779A", fontSize: 13 }}>Register authorized Streamable HTTP MCP servers. Discover their tool schemas, review JSON arguments, and approve each invocation before it runs. Results from external tools are displayed as untrusted output.</p>
+          <p style={{ color: "#77779A", fontSize: 13 }}>Connect remote MCP servers over Streamable HTTP or compatible legacy HTTP+SSE. PAMASMMA negotiates the transport and supports public, Bearer, OAuth and encrypted custom-header credentials. Discover tools, resources and prompts. Review tool schemas and approve each invocation; external results remain untrusted.</p>
           <div id="mcp-connect-form" style={{ display: "grid", gap: 8 }}>
-            <button type="button" onClick={applyHubSpotOAuthPreset} style={{ justifySelf: "start", padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+              <button type="button" onClick={applyBufferOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer OAuth preset</button>
+              <button type="button" onClick={applyBufferBearerPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Buffer API-token fallback</button>
+              <button type="button" onClick={applyApifyPublicPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Apify public MCP preset</button>
+              <button type="button" onClick={applyGoogleGmailMcpPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use Google Gmail MCP preset</button>
+              <button type="button" onClick={applyHubSpotOAuthPreset} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>Use HubSpot OAuth preset</button>
+            </div>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Connector name" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://example.com/mcp" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
               Authentication mode
-              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "none" | "bearer" | "oauth")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
+              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as "none" | "bearer" | "oauth" | "custom_headers")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
                 <option value="none">Public server / no authentication</option>
                 <option value="bearer">Bearer token / API token</option>
                 <option value="oauth">OAuth 2.1 / MCP authorization</option>
+                <option value="custom_headers">Custom HTTP headers / API-key header</option>
               </select>
             </label>
             {authMode === "none" && <p style={{ color: "#D5B46D", fontSize: 11, margin: 0 }}>Use only when this endpoint is intentionally public and requires no credentials. PAMASMMA still enforces HTTPS, public-IP validation, owner isolation, audit logging and confirmation before every tool call.</p>}
             {authMode === "bearer" && (
               <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token (optional)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} />
             )}
+            {authMode !== "none" && (
+              <>
+                <textarea
+                  rows={5}
+                  value={customHeadersText}
+                  onChange={(e) => setCustomHeadersText(e.target.value)}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={'{ "X-API-Key": "provider-issued-key" }'}
+                  style={{ width: "100%", minHeight: 110, padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8, fontFamily: "monospace", fontSize: 12 }}
+                />
+                <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
+                  Optional extra provider headers as a JSON object. For custom-header-only authentication, add the required API key or Authorization header. With Bearer/OAuth, add supplemental headers only; PAMASMMA keeps Authorization under the selected auth scheme. Values are encrypted at rest.
+                </p>
+              </>
+            )}
             {authMode === "oauth" && (
               <>
                 <input value={oauthClientId} onChange={(e) => setOauthClientId(e.target.value)} placeholder="OAuth client ID (use provider-issued ID if dynamic registration is unavailable)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
                 <input type="password" value={oauthClientSecret} onChange={(e) => setOauthClientSecret(e.target.value)} placeholder="OAuth client secret (if provider issues one)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="new-password" />
                 <input value={oauthIssuer} onChange={(e) => setOauthIssuer(e.target.value)} placeholder="Exact OAuth authorization-server issuer (static clients only)" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="url" />
+                <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
+                  Requested OAuth scopes (space-separated)
+                  <input value={oauthScopes} onChange={(e) => setOauthScopes(e.target.value)} placeholder="posts:read posts:write offline_access" style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }} autoComplete="off" />
+                </label>
                 <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#77779A" }}>
                   OAuth token endpoint authentication
                   <select value={oauthTokenMethod} onChange={(e) => setOauthTokenMethod(e.target.value as "none" | "client_secret_post" | "client_secret_basic")} style={{ padding: 10, background: "#0A0A18", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 8 }}>
@@ -313,7 +524,7 @@ export default function IntegrationsPage() {
                   </select>
                 </label>
                 <p style={{ color: "#77779A", fontSize: 11, margin: 0 }}>
-                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
+                  OAuth credentials are encrypted at rest. PAMASMMA supports pre-registered clients, DCR and CIMD when the remote authorization server advertises them. The provider decides which registration methods it accepts. Google Workspace MCP does not support DCR: create a Google Cloud Web OAuth client, select &quot;Use this client for an AI-powered agent&quot;, add the exact PAMASMMA callback URI below, enable the required Workspace MCP service and product API, then enter the issued client ID and secret. Google allows tools/list before authorization; tool execution remains blocked until OAuth completes. For Buffer, use the Buffer OAuth preset and enter a registered Buffer App Client ID and secret; register the exact callback displayed below in Buffer Settings → API → App Clients. Buffer&apos;s official alternative is an API token, which has account-wide access and should be reserved for a trusted founder-owned connection. For HubSpot, use the preset and enter the client ID and secret issued by HubSpot; its MCP connector requires pre-registration.
                 </p>
                 {oauthConfig && <div style={{ padding: 10, border: "1px solid #29294A", borderRadius: 8, background: "#0D0D1B", display: "grid", gap: 5 }}>
                   <strong style={{ color: "#AEEBFF", fontSize: 11 }}>Register this exact OAuth callback with the provider</strong>
@@ -330,6 +541,8 @@ export default function IntegrationsPage() {
               const connectorId = String(item.id);
               const connectorAuthMode = String(item.auth_mode ?? "bearer");
               const authStatus = String(item.auth_status ?? "configured");
+              const googleWorkspaceMcp = connectorAuthMode === "oauth"
+                && isGoogleWorkspaceMcpEndpoint(String(item.endpoint ?? ""));
               return (
                 <div key={connectorId} style={{ padding: 10, background: "#0A0A18", borderRadius: 8, marginTop: 8 }}>
                   <strong>{String(item.name)}</strong>
@@ -377,7 +590,8 @@ export default function IntegrationsPage() {
                             ? result.error_category.replaceAll("_", " ")
                             : "";
                         setHealthDiagnostics((current) => ({ ...current, [connectorId]: diagnostic }));
-                        if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
+                        if (result.status === "healthy" && result.authorization_required === true) toast.success(`MCP reachable · ${result.tool_count ?? 0} tools. Authorize before running tools.`);
+                        else if (result.status === "healthy") toast.success(`MCP healthy · ${result.tool_count ?? 0} tools`);
                         else if (result.status === "authorization_required") toast("Authorize this connector to continue.");
                         else toast.error(diagnostic || `MCP health: ${result.status}`);
                       }).catch((error) => toast.error(error instanceof Error ? error.message : "Health check failed."))}
@@ -409,14 +623,55 @@ export default function IntegrationsPage() {
                   <div style={{ marginTop: 12, borderTop: "1px solid #18182F", paddingTop: 10 }}>
                     <button
                       type="button"
-                      disabled={Boolean(toolBusy[`discover:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))}
+                      disabled={Boolean(toolBusy[`discover:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp))}
                       onClick={() => void toggleMcpTools(connectorId)}
-                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11, opacity: connectorAuthMode === "oauth" && authStatus !== "connected" ? 0.55 : 1 }}
+                      style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11, opacity: connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp ? 0.55 : 1 }}
                     >
                       {toolBusy[`discover:${connectorId}`] ? "Discovering tools…" : Object.prototype.hasOwnProperty.call(toolLists, connectorId) ? "Hide tools" : "Discover tools"}
                     </button>
-                    {connectorAuthMode === "oauth" && authStatus !== "connected" && (
+                    {connectorAuthMode === "oauth" && authStatus !== "connected" && !googleWorkspaceMcp && (
                       <span style={{ marginLeft: 8, color: "#68688A", fontSize: 11 }}>Authorize this connector first.</span>
+                    )}
+                    {googleWorkspaceMcp && authStatus !== "connected" && (
+                      <span style={{ marginLeft: 8, color: "#D5B46D", fontSize: 11 }}>Public tool discovery is available; authorize before running tools.</span>
+                    )}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+                      <button type="button" disabled={Boolean(toolBusy[`resources:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))} onClick={() => void toggleMcpResources(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`resources:${connectorId}`] ? "Loading resources…" : Object.prototype.hasOwnProperty.call(resourceLists, connectorId) ? "Hide resources" : "Discover resources"}</button>
+                      <button type="button" disabled={Boolean(toolBusy[`prompts:${connectorId}`] || (connectorAuthMode === "oauth" && authStatus !== "connected"))} onClick={() => void toggleMcpPrompts(connectorId)} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 11 }}>{toolBusy[`prompts:${connectorId}`] ? "Loading prompts…" : Object.prototype.hasOwnProperty.call(promptLists, connectorId) ? "Hide prompts" : "Discover prompts"}</button>
+                    </div>
+                    {Object.prototype.hasOwnProperty.call(resourceLists, connectorId) && (
+                      <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                        <strong style={{ fontSize: 12 }}>Resources · read-only</strong>
+                        {resourceLists[connectorId].length === 0 ? <span style={{ color: "#68688A", fontSize: 11 }}>No resources exposed.</span> : resourceLists[connectorId].map((resource, index) => {
+                          const uri = String(resource.uri ?? "");
+                          const key = connectorId + "::" + uri;
+                          return <div key={key || String(index)} style={{ padding: 9, background: "#070713", borderRadius: 8 }}>
+                            <strong style={{ fontSize: 11 }}>{String(resource.name ?? uri)}</strong>
+                            <div style={{ color: "#77779A", fontSize: 10, overflowWrap: "anywhere" }}>{uri}</div>
+                            <button type="button" disabled={Boolean(toolBusy[`resource-read:${key}`])} onClick={() => void readMcpResource(connectorId, uri)} style={{ marginTop: 6, padding: "6px 9px", borderRadius: 6, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 10 }}>{toolBusy[`resource-read:${key}`] ? "Reading…" : "Read resource"}</button>
+                            {resourceResults[key] && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto", background: "#04040D", padding: 8, borderRadius: 6, color: "#D0D0EC", fontSize: 10 }}>{resourceResults[key]}</pre>}
+                          </div>;
+                        })}
+                      </div>
+                    )}
+                    {Object.prototype.hasOwnProperty.call(promptLists, connectorId) && (
+                      <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                        <strong style={{ fontSize: 12 }}>Prompts · provider-supplied templates</strong>
+                        {promptLists[connectorId].length === 0 ? <span style={{ color: "#68688A", fontSize: 11 }}>No prompts exposed.</span> : promptLists[connectorId].map((prompt, index) => {
+                          const promptName = String(prompt.name ?? "unnamed-prompt");
+                          const key = connectorId + "::" + promptName;
+                          return <div key={key || String(index)} style={{ padding: 9, background: "#070713", borderRadius: 8 }}>
+                            <strong style={{ fontSize: 11 }}>{promptName}</strong>
+                            <div style={{ color: "#77779A", fontSize: 10 }}>{String(prompt.description ?? "No description provided.")}</div>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10, color: "#77779A" }}>{JSON.stringify(prompt.arguments ?? [], null, 2)}</pre>
+                            <label style={{ display: "grid", gap: 4, fontSize: 10, color: "#A7A2D8" }}>Arguments (JSON object; string values)
+                              <textarea rows={3} value={promptArguments[key] ?? "{}"} onChange={(event) => setPromptArguments((current) => ({ ...current, [key]: event.target.value }))} style={{ width: "100%", padding: 8, background: "#04040D", border: "1px solid #29294A", color: "#D0D0EC", borderRadius: 6, fontFamily: "monospace", fontSize: 10 }} />
+                            </label>
+                            <button type="button" disabled={Boolean(toolBusy[`prompt-get:${key}`])} onClick={() => void runMcpPrompt(connectorId, promptName)} style={{ marginTop: 6, padding: "6px 9px", borderRadius: 6, border: "1px solid #315F72", background: "#10202A", color: "#AEEBFF", cursor: "pointer", fontSize: 10 }}>{toolBusy[`prompt-get:${key}`] ? "Getting prompt…" : "Get prompt"}</button>
+                            {promptResults[key] && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto", background: "#04040D", padding: 8, borderRadius: 6, color: "#D0D0EC", fontSize: 10 }}>{promptResults[key]}</pre>}
+                          </div>;
+                        })}
+                      </div>
                     )}
                     {Object.prototype.hasOwnProperty.call(toolLists, connectorId) && (
                       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
@@ -450,7 +705,7 @@ export default function IntegrationsPage() {
                               </label>
                               <button
                                 type="button"
-                                disabled={Boolean(toolBusy[toolKey])}
+                                disabled={Boolean(toolBusy[toolKey] || (connectorAuthMode === "oauth" && authStatus !== "connected"))}
                                 onClick={() => void runMcpTool(connectorId, String(item.name ?? connectorId), toolName)}
                                 style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #5E4C28", background: "#211A0D", color: "#E7C98C", cursor: "pointer", fontSize: 11, opacity: toolBusy[toolKey] ? 0.6 : 1 }}
                               >
@@ -473,7 +728,7 @@ export default function IntegrationsPage() {
                   {connectorAuthMode === "oauth" && authStatus === "connected" && (
                     <button
                       type="button"
-                      onClick={() => void integrations.mcpOAuthDisconnect(connectorId).then(() => load()).then(() => toast.success("Saved MCP authorization cleared.")).catch((error) => toast.error(error instanceof Error ? error.message : "Could not clear authorization."))}
+                      onClick={() => void integrations.mcpOAuthDisconnect(connectorId).then((result) => load().then(() => toast.success(`Local authorization cleared · remote provider revocation: ${result.remote_revocation ?? "unknown"}.`))).catch((error) => toast.error(error instanceof Error ? error.message : "Could not clear authorization."))}
                       style={{ marginTop: 8, padding: "7px 10px", borderRadius: 7, border: "1px solid #543939", background: "#211010", color: "#F0B4B4", cursor: "pointer", fontSize: 11 }}
                     >
                       Clear saved authorization
