@@ -19,7 +19,7 @@ const API_BASE = configuredApiBase.toLowerCase().endsWith("/api/v1")
 // adding a second readiness wait in front of credential exchange.
 const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 const API_REQUEST_TIMEOUT_MS = 120_000;
-const JARVIS_TURN_TIMEOUT_MS = 150_000;
+const MARVIS_TURN_TIMEOUT_MS = 150_000;
 const API_WAKE_TIMEOUT_MS = 90_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
@@ -656,7 +656,7 @@ export const mcp = {
     }),
 };
 
-export interface JarvisConversation {
+export interface MarvisConversation {
   id: string;
   title: string;
   status: "active" | "archived";
@@ -665,7 +665,7 @@ export interface JarvisConversation {
   last_message_at: string | null;
 }
 
-export interface JarvisMessage {
+export interface MarvisMessage {
   id: string;
   sequence: number;
   role: "user" | "assistant";
@@ -674,11 +674,11 @@ export interface JarvisMessage {
   created_at: string | null;
 }
 
-export interface JarvisTurnResponse {
+export interface MarvisTurnResponse {
   conversation_id: string;
   turn_id: string;
-  user_message: JarvisMessage;
-  assistant_message: JarvisMessage;
+  user_message: MarvisMessage;
+  assistant_message: MarvisMessage;
   cognition: {
     provider: string;
     confidence: number;
@@ -691,46 +691,46 @@ export interface JarvisTurnResponse {
 }
 
 
-export interface JarvisVoiceSession {
+export interface MarvisVoiceSession {
   session_id: string;
   sdp: string;
   model: string;
   voice: string;
 }
 
-export interface JarvisVoiceDelegationResponse {
+export interface MarvisVoiceDelegationResponse {
   delegation_id: string;
   spoken_response: string;
-  turn: JarvisTurnResponse;
+  turn: MarvisTurnResponse;
 }
 
 export const marvis = {
   createConversation: (title = "New conversation") =>
-    apiFetch<{ conversation: JarvisConversation }>("/jarvis/conversations", {
+    apiFetch<{ conversation: MarvisConversation }>("/jarvis/conversations", {
       method: "POST",
       body: JSON.stringify({ title }),
     }),
 
   listConversations: (limit = 30) =>
-    apiFetch<{ conversations: JarvisConversation[]; count: number }>(
+    apiFetch<{ conversations: MarvisConversation[]; count: number }>(
       `/jarvis/conversations?limit=${limit}`,
     ),
 
   getConversation: (conversationId: string) =>
-    apiFetch<{ conversation: JarvisConversation; messages: JarvisMessage[] }>(
+    apiFetch<{ conversation: MarvisConversation; messages: MarvisMessage[] }>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}`,
     ),
 
   sendTurn: (conversationId: string, content: string, disabledLayers: string[] = []) =>
-    apiFetch<JarvisTurnResponse>(
+    apiFetch<MarvisTurnResponse>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/turns`,
       { method: "POST", body: JSON.stringify({ content, disabled_layers: disabledLayers }) },
       true,
-      JARVIS_TURN_TIMEOUT_MS,
+      MARVIS_TURN_TIMEOUT_MS,
     ),
 
   createVoiceSession: (conversationId: string, sdp: string) =>
-    apiFetch<JarvisVoiceSession>(
+    apiFetch<MarvisVoiceSession>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/voice-sessions`,
       { method: "POST", body: JSON.stringify({ sdp }) },
     ),
@@ -742,7 +742,7 @@ export const marvis = {
     ),
 
   completeVoiceDelegation: (conversationId: string, delegationId: string, transcript: string) =>
-    apiFetch<JarvisVoiceDelegationResponse>(
+    apiFetch<MarvisVoiceDelegationResponse>(
       `/jarvis/conversations/${encodeURIComponent(conversationId)}/voice-delegations`,
       {
         method: "POST",
@@ -750,6 +750,13 @@ export const marvis = {
       },
     ),
 };
+
+/** Legacy TypeScript aliases retained for consumers using the historical names. */
+export type JarvisConversation = MarvisConversation;
+export type JarvisMessage = MarvisMessage;
+export type JarvisTurnResponse = MarvisTurnResponse;
+export type JarvisVoiceSession = MarvisVoiceSession;
+export type JarvisVoiceDelegationResponse = MarvisVoiceDelegationResponse;
 
 /** Legacy internal alias retained while API routes remain /jarvis. */
 export const jarvis = marvis;
