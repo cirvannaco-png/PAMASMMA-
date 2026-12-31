@@ -89,10 +89,10 @@ class Settings(BaseSettings):
     cloudflare_ai_gateway_id: str = "pamasmma"
     cloudflare_ai_timeout_seconds: int = 60
     cloudflare_ai_fallback_enabled: bool = False
-    # Task-aware Cloudflare fast paths are disabled by default; enable in staging
-    # only after latency and response-quality benchmarks pass.
-    cloudflare_ai_routine_enabled: bool = False
-    cloudflare_ai_moderate_enabled: bool = False
+    # Task-aware fast paths are enabled by default. Sensitive requests remain
+    # pinned to the local kernel; Cloudflare failures fall back to Gemini.
+    cloudflare_ai_routine_enabled: bool = True
+    cloudflare_ai_moderate_enabled: bool = True
 
     # Isolated Cloudflare Browser Run and Workers AI edge gateway.
     browser_worker_url: str | None = None
