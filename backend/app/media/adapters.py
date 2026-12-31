@@ -77,10 +77,10 @@ def provider_catalog() -> list[dict[str, Any]]:
         },
         {
             "id": "openmontage_browser",
-            "name": "OpenMontage Browser Runtime",
+            "name": "PAMASMMA OpenMontage Browser Runtime",
             "kind": "local_composition",
             "configured": True,
-            "capabilities": ["storyboard", "subtitles", "timeline_composition", "export"],
+            "capabilities": ["text_storyboard", "scene_card_composition", "webm_export", "private_asset_archive"],
             "execution": "user_device",
             "input_format": "openmontage_manifest",
             "note": "Runs composition on the user's device; no server-side FFmpeg container is provisioned.",
