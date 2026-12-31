@@ -6,6 +6,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/cloudflare-frontend.yml"
+      - ".github/workflows/cloudflare-production-deploy.yml"
       - "docs/CLOUDFLARE_MIGRATION.md"
 
 permissions:
@@ -35,5 +36,8 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: https://pamasmma-api-staging-free.onrender.com/api/v1
         run: npm run cf:build
-      - name: Validate Wrangler deployment bundle
+      - name: Validate staging Wrangler deployment bundle
         run: npx wrangler deploy --dry-run --env staging
+
+      - name: Validate production Wrangler deployment bundle
+        run: npx wrangler deploy --dry-run --env production
