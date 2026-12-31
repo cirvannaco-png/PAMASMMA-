@@ -15,7 +15,6 @@ def get_provider_http_client() -> httpx.AsyncClient:
                 max_keepalive_connections=10,
                 keepalive_expiry=30.0,
             ),
-            http2=True,
         )
     return _client
 
