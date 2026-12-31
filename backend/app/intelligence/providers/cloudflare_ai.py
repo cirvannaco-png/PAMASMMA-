@@ -25,7 +25,9 @@ class CloudflareAiProvider:
         ):
             raise RuntimeError("Cloudflare AI requires the authenticated edge worker or direct Gateway credentials.")
         self.timeout = settings.cloudflare_ai_timeout_seconds
-        self._client = client or get_provider_http_client()
+        self._client: httpx.AsyncClient = (
+            client if client is not None else get_provider_http_client()
+        )
 
     @staticmethod
     def _messages(system_prompt: str, messages: list[dict]) -> list[dict[str, str]]:
@@ -80,21 +82,14 @@ class CloudflareAiProvider:
                 "cf-aig-collect-log-payload": "false",
             }
         )
-        if self._client is not None:
-            response = await self._client.post(
-                self._url(), headers=headers, json=payload, timeout=self.timeout
-            )
-            response.raise_for_status()
-            data = response.json()
-        else:
-            response = await self._client.post(
-                self._url(),
-                headers=headers,
-                json=payload,
-                timeout=self.timeout,
-            )
-            response.raise_for_status()
-            data = response.json()
+        response = await self._client.post(
+            self._url(),
+            headers=headers,
+            json=payload,
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        data = response.json()
 
         if not isinstance(data, dict) or data.get("success") is False:
             raise RuntimeError("Cloudflare AI Gateway returned an unsuccessful response.")
