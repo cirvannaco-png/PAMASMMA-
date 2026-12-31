@@ -26,8 +26,8 @@ from app.scheduler.jobs import (
     job_social_due_posts,
     job_social_engagement_sync,
     job_whatsapp_inbox,
-    job_media_status_reconcile,
     job_media_composition_reconcile,
+    job_media_status_reconcile,
 )
 
 log = logging.getLogger(__name__)
