@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
 import { assetMemory } from "@/lib/api";
 
@@ -167,7 +167,7 @@ function wrapText(context: CanvasRenderingContext2D, value: string, x: number, y
   visible.forEach((item, index) => context.fillText(item, x, y + index * lineHeight, maxWidth));
 }
 
-const fieldStyle: React.CSSProperties = {
+const fieldStyle: CSSProperties = {
   width: "100%", boxSizing: "border-box", border: "1px solid #39334D",
   borderRadius: 8, padding: "10px 11px", background: "#060610",
   color: "#E8E3F4", fontSize: 12, outline: "none",
