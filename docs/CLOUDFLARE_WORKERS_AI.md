@@ -1,30 +1,34 @@
 # Cloudflare Workers AI and AI Gateway
 
-PAMASMMA keeps Gemini as its primary reasoning provider. Cloudflare Workers AI is an opt-in fallback and is disabled unless explicitly enabled.
+PAMASMMA uses Gemini as its configured reasoning provider. Cloudflare Workers AI is also enabled as the routine/moderate fast path by default when the authenticated edge worker or direct Workers AI credentials are configured. Complex and strategic requests remain on Gemini.
 
 ## Preferred configuration: shared Cloudflare edge worker
 
-The deployed `pamasmma-browser` Worker exposes an authenticated `POST /v1/infer` route using a Workers AI binding and the `pamasmma` AI Gateway. This avoids placing a separate Cloudflare API token in Render: the backend reuses the existing server-side browser-worker URL and bearer secret.
+The deployed \`pamasmma-browser\` Worker exposes an authenticated \`POST /v1/infer\` route using a Workers AI binding and the \`pamasmma\` AI Gateway. This avoids placing a separate Cloudflare API token in Render: the backend reuses the existing server-side browser-worker URL and bearer secret.
 
-Set on the staging API service:
+Configure the API service with:
 
-- `CLOUDFLARE_AI_FALLBACK_ENABLED=true`
-- `CLOUDFLARE_AI_MODEL=@cf/zai-org/glm-4.7-flash` (optional)
-- `BROWSER_WORKER_URL=https://pamasmma-browser.cirvanna-co.workers.dev`
-- `BROWSER_WORKER_TOKEN=<same secret configured on the Worker>`
+- \`CLOUDFLARE_AI_ROUTINE_ENABLED=true\`
+- \`CLOUDFLARE_AI_MODERATE_ENABLED=true\`
+- \`CLOUDFLARE_AI_FALLBACK_ENABLED=true\` to enable Cloudflare as a fallback when Gemini generation fails
+- \`CLOUDFLARE_AI_MODEL=@cf/zai-org/glm-4.7-flash\` (optional)
+- \`BROWSER_WORKER_URL=https://pamasmma-browser.cirvanna-co.workers.dev\`
+- \`BROWSER_WORKER_TOKEN=<same secret configured on the Worker>\`
 
-The Worker requires both the `BROWSER` and `AI` bindings. Never expose its bearer secret to the frontend or commit it to source control.
+The Worker requires both the \`BROWSER\` and \`AI\` bindings. Never expose its bearer secret to the frontend or commit it to source control.
 
 ## Optional direct Workers AI mode
 
-For deployments without the shared Worker, configure `CLOUDFLARE_AI_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` with Workers AI:Run permission only. Do not grant account administration, billing, or deployment permissions.
+For deployments without the shared Worker, configure \`CLOUDFLARE_AI_ACCOUNT_ID\` and \`CLOUDFLARE_AI_API_TOKEN\` with Workers AI:Run permission only. Do not grant account administration, billing, or deployment permissions.
 
 ## Routing and privacy
 
-- Gemini remains primary; Cloudflare is attempted only after Gemini generation fails and the fallback flag is enabled.
-- Requests marked sensitive continue to use the local deterministic kernel unless `INTELLIGENCE_CLOUD_FOR_SENSITIVE=true`.
-- Cloudflare requests are bounded to 20 messages, 12,000 characters per message, and 4,096 output tokens.
-- If Cloudflare is unavailable or quota-limited, PAMASMMA fails closed for the Gemini request rather than silently substituting a lower-quality answer.
+- Routine and moderate non-sensitive requests use Workers AI when its fast-path controls are enabled.
+- Complex and strategic requests use Gemini.
+- If the Cloudflare fast path fails, PAMASMMA retries the request through Gemini.
+- If Gemini fails, Cloudflare is attempted only when \`CLOUDFLARE_AI_FALLBACK_ENABLED=true\`; otherwise the request fails rather than silently substituting a local low-quality answer.
+- Requests marked sensitive continue to use the local deterministic kernel unless \`INTELLIGENCE_CLOUD_FOR_SENSITIVE=true\`.
+- Cloudflare requests are bounded by the provider adapter and do not include provider credentials in request payloads.
 - Logs must not include prompts, generated content, or credentials.
 
 ## Free-tier safety

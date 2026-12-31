@@ -11,22 +11,7 @@ from app.database import AsyncSessionLocal
 from app.intelligence.contracts import MemoryItem, MemoryType
 
 
-async def register_asset(
-    session,
-    *,
-    user_id: str,
-    source_type: str,
-    source_id: uuid.UUID,
-    filename: str,
-    media_type: str,
-    size_bytes: int | None = None,
-    content_hash: str | None = None,
-    storage_key: str | None = None,
-    content_data: bytes | None = None,
-    storage_state: str = "metadata_only",
-    prompt: str = "",
-    metadata: dict[str, Any] | None = None,
-) -> None:
+async def register_asset(session, *, user_id: str, source_type: str, source_id: uuid.UUID, filename: str, media_type: str, size_bytes: int | None = None, content_hash: str | None = None, storage_key: str | None = None, content_data: bytes | None = None, storage_state: str = "metadata_only", prompt: str = "", metadata: dict[str, Any] | None = None) -> None:
     """Idempotently index an owner-verified source asset in durable memory."""
     if source_type not in {"image", "video", "knowledge"}:
         raise ValueError("Unsupported asset memory source type.")
@@ -58,19 +43,14 @@ async def register_asset(
     )
 
 
-async def retrieve_asset_memories(
-    query: str,
-    user_id: str,
-    limit: int = 5,
-) -> list[MemoryItem]:
+async def retrieve_asset_memories(query: str, user_id: str, limit: int = 5) -> list[MemoryItem]:
     """Return matching owner-scoped assets, including recent-asset requests."""
     if not query.strip() or AsyncSessionLocal is None:
         return []
     normalized = query.casefold()
     terms = [term for term in query.strip().split() if len(term) > 2][:8]
     recent_asset_intent = any(
-        phrase in normalized
-        for phrase in (
+        phrase in normalized for phrase in (
             "my asset", "my assets", "saved asset", "saved assets",
             "my image", "my images", "my video", "my videos",
             "my file", "my files", "what did i upload", "what have i uploaded",
@@ -81,7 +61,6 @@ async def retrieve_asset_memories(
     )
     if not terms and not recent_asset_intent:
         return []
-
     source_type = None
     if "image" in normalized or "images" in normalized:
         source_type = "image"
@@ -90,11 +69,13 @@ async def retrieve_asset_memories(
     elif "document" in normalized or "documents" in normalized:
         source_type = "knowledge"
 
-    params: dict[str, Any] = {
-        "uid": user_id,
-        "limit": max(1, min(limit, 20)),
-        "kind": source_type,
-    }
+    # Do not bind a nullable kind parameter: asyncpg cannot infer its SQL type.
+    params: dict[str, Any] = {"uid": user_id, "limit": max(1, min(limit, 20))}
+    kind_clause = ""
+    if source_type is not None:
+        kind_clause = " AND source_type=:kind"
+        params["kind"] = source_type
+
     clauses = ""
     if terms and not recent_asset_intent:
         clauses = " AND (" + " OR ".join(
@@ -108,8 +89,7 @@ async def retrieve_asset_memories(
                 SELECT source_type,source_id,filename,media_type,prompt,
                        storage_state,metadata,created_at
                 FROM pamasmma_asset_memory
-                WHERE user_id=:uid
-                  AND (:kind IS NULL OR source_type=:kind){clauses}
+                WHERE user_id=:uid{kind_clause}{clauses}
                 ORDER BY created_at DESC LIMIT :limit
             """),
             params,
@@ -123,25 +103,13 @@ async def retrieve_asset_memories(
         )
         if row["prompt"]:
             summary += f" Prompt/context: {row['prompt'][:1200]}"
-        memories.append(
-            MemoryItem(
-                content=summary,
-                memory_type=MemoryType.SEMANTIC,
-                similarity=0.65,
-                recency=0.6,
-                importance=0.65,
-                reliability=0.9,
-                outcome_relevance=0.5,
-                contextual_fit=0.6,
-                score=0.65,
-                created_at=row["created_at"],
-                metadata={
-                    "source": "asset_memory",
-                    "asset_type": row["source_type"],
-                    "asset_id": str(row["source_id"]),
-                    "filename": row["filename"],
-                    "storage_state": row["storage_state"],
-                },
-            )
-        )
+        memories.append(MemoryItem(
+            content=summary, memory_type=MemoryType.SEMANTIC,
+            similarity=0.65, recency=0.6, importance=0.65,
+            reliability=0.9, outcome_relevance=0.5, contextual_fit=0.6,
+            score=0.65, created_at=row["created_at"],
+            metadata={"source": "asset_memory", "asset_type": row["source_type"],
+                      "asset_id": str(row["source_id"]), "filename": row["filename"],
+                      "storage_state": row["storage_state"]},
+        ))
     return memories
