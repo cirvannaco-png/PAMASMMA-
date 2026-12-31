@@ -424,7 +424,7 @@ PAMASMMA keeps an encrypted browser-side offline vault for project records and t
 
 The WhatsApp Cloud API webhook verifies Meta's HMAC signature against the raw request body, persists inbound events to PostgreSQL, and processes them through a dedicated customer-facing persona. Unknown senders are guests by default; they receive no founder memory, MCP access, or action tools. Founder/internal identity is possible only through explicit server-side allowlisting. Outbound free-form replies respect Meta's 24-hour customer-service window.
 
-The durable WhatsApp inbox uses scheduler job J9 through signed QStash delivery. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
+The durable WhatsApp inbox uses the existing signed QStash J8 heartbeat as a recovery path; the same heartbeat now runs bounded FAL and hosted-composition status reconciliation, avoiding additional recurring schedules on the free QStash account. J9, J10 and J11 remain individually addressable scheduler jobs for controlled/manual triggering. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
 
 ## MCP Connection Catalog
 
