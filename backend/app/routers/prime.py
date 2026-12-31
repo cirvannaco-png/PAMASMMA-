@@ -10,7 +10,7 @@ from email.utils import parseaddr
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,6 +65,12 @@ class OfflineMutation(BaseModel):
     operation: Literal["create", "update", "delete"]
     base_version: int = Field(ge=0)
     payload: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_contact_mutation(self):
+        if self.entity_type == "contact" and (self.operation != "create" or self.base_version != 0):
+            raise ValueError("Offline contacts support create operations only.")
+        return self
 
 
 class OfflineTaskStatusPayload(BaseModel):
