@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config import Settings
 import app.intelligence.provider_router as module
+from app.config import Settings
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.provider_router import ProviderRouter, ProviderSelection
 
