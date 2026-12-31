@@ -383,14 +383,27 @@ jobs:
           API_BASE: https://pamasmma-api-free.onrender.com
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
-            -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
-            -H 'Content-Type: application/json' \
-            --data '{"token":"deliberately-invalid-ci-credential"}')
-          test "$code" = "401" || {
-            echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
-            cat /tmp/bootstrap-login-response.json >&2
+          verified=0
+          for attempt in $(seq 1 4); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
+              -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
+              -H 'Content-Type: application/json' \
+              --data '{"token":"deliberately-invalid-ci-credential"}')
+            if [ "$code" = "401" ]; then
+              verified=1
+              break
+            fi
+            if [ "$code" != "429" ]; then
+              echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
+              cat /tmp/bootstrap-login-response.json >&2
+              exit 1
+            fi
+            echo "Shared auth rate limit active; retrying after 20 seconds (attempt $attempt/4)." >&2
+            sleep 20
+          done
+          test "$verified" = "1" || {
+            echo "Founder bootstrap login remained rate-limited and could not complete." >&2
             exit 1
           }
           echo "Founder bootstrap login rejects an invalid credential with HTTP 401."
