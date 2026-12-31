@@ -150,6 +150,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_social_posts",
         "pamasmma_social_engagement",
         "pamasmma_social_campaigns",
+        "pamasmma_whatsapp_inbox",
         "pamasmma_mcp_connectors",
         "pamasmma_mcp_tool_audit",
         "pamasmma_jarvis_conversations",
