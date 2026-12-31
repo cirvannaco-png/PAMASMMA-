@@ -127,6 +127,7 @@ async def test_failed_delivery_claim_can_be_released_for_retry() -> None:
 def test_qstash_registry_covers_all_builtin_scheduler_jobs() -> None:
     from app.scheduler.qstash_router import _ALLOWED_JOBS
 
-    assert set(_ALLOWED_JOBS) == {"J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8"}
+    assert set(_ALLOWED_JOBS) == {"J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"}
     assert _ALLOWED_JOBS["J1"][1].__name__ == "job_memory_purge"
     assert _ALLOWED_JOBS["J7"][1].__name__ == "job_social_due_posts"
+    assert _ALLOWED_JOBS["J9"][1].__name__ == "job_whatsapp_inbox"
