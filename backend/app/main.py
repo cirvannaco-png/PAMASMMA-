@@ -28,6 +28,7 @@ from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
 from app.media.router import router as media_router
+from app.media.composition import router as media_composition_router
 from app.middleware.image_upload_limit import ImageUploadLimitMiddleware
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -43,6 +44,7 @@ from app.routers.prime import router as prime_router
 from app.routers.projects import router as projects_router
 from app.scheduler.qstash_router import router as qstash_scheduler_router
 from app.social.router import router as social_router
+from app.social.whatsapp.webhook import router as whatsapp_webhook_router
 from app.web_intelligence.router import router as web_intelligence_router
 
 settings = get_settings()
@@ -194,7 +196,9 @@ def create_app() -> FastAPI:
     app.include_router(image_studio_router, prefix="/api/v1")
     app.include_router(creative_workspace_router, prefix="/api/v1")
     app.include_router(media_router, prefix="/api/v1")
+    app.include_router(media_composition_router, prefix="/api/v1")
     app.include_router(social_router, prefix="/api/v1")
+    app.include_router(whatsapp_webhook_router, prefix="/api/v1")
     app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(jarvis_router, prefix="/api/v1")
     app.include_router(web_intelligence_router, prefix="/api/v1")
