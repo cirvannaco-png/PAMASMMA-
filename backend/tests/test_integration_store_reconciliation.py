@@ -165,11 +165,9 @@ async def test_connector_endpoint_change_revokes_oauth_and_resets_health(monkeyp
     assert session.committed is True
 
 
-def test_health_snapshot_empty_batch_does_not_open_database(monkeypatch):
+@pytest.mark.asyncio
+async def test_health_snapshot_empty_batch_does_not_open_database(monkeypatch):
     factory = AsyncMock()
     monkeypatch.setattr(store, "AsyncSessionLocal", factory)
-    assert pytest.mark.asyncio
-    # The async function returns immediately without requiring a session.
-    import asyncio
-    assert asyncio.run(store.upsert_health_snapshots("owner-1", "google_health_api", [])) == 0
+    assert await store.upsert_health_snapshots("owner-1", "google_health_api", []) == 0
     factory.assert_not_called()
