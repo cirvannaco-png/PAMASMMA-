@@ -93,3 +93,32 @@ Do not provision any paid container, VM, GPU, volume or paid plan without a sepa
 5. **Acceptance:** backend and frontend tests, provider contract tests, security tests, CI green, staging deployment verified by exact commit, live sandbox render from each configured provider, and a real OpenMontage worker job. Production rollout follows staging acceptance.
 
 No integration is considered complete merely because a connector appears in the catalogue, a key is saved, a branch is merged, or a deployment has started.
+
+
+## Implemented in PAMASMMA
+
+The current implementation is split by execution class:
+
+- **Generative video:** the existing fal.ai adapter retains explicit model/cost confirmation and Cloudflare Queue ingress where configured.
+- **Hosted composition:** JSON2Video, Shotstack and Creatomate have server-side submit/status adapters. Credentials are optional deployment secrets and are never returned to the browser.
+- **Durable lifecycle:** composition requests are stored in `pamasmma_media_generation_jobs`; idempotency is owner-scoped; scheduled reconciliation checks provider state; completed MP4/WebM outputs are copied into private R2 and registered in Asset Memory.
+- **Device-local OpenMontage-compatible renderer:** Media Studio can build a text storyboard, render WebM with the browser's Canvas/MediaRecorder APIs, and upload the result to private R2 Asset Memory. This is a lightweight PAMASMMA renderer, not a deployment of the full upstream OpenMontage repository.
+- **Cloudflare media gateway:** Queue ingress and authenticated relay remain separate from the provider API. Queue messages contain opaque job references, not prompts or provider secrets.
+
+### Optional environment configuration
+
+Set these only in the backend secret store:
+
+- `JSON2VIDEO_API_KEY`
+- `SHOTSTACK_API_KEY` and `SHOTSTACK_ENVIRONMENT=stage` (use `v1` only after a production provider account is approved)
+- `CREATOMATE_API_KEY`
+
+Provider keys are not required for the device-local browser renderer. Hosted provider submission remains disabled until the relevant key is present.
+
+### Spend and runtime limits
+
+The user must supply a current provider estimate and explicitly approve a maximum for each hosted composition job. PAMASMMA records this approval ceiling; it is **not** a vendor-side hard billing cap. Provider pricing, quotas and free tiers remain controlled by each provider. PAMASMMA does not provision paid Cloudflare Containers, GPUs, VMs or Render plans. Browser rendering uses the user's device and exports WebM; it is not a replacement for the complete upstream OpenMontage toolchain.
+
+### Remaining live acceptance
+
+Mocked adapter contracts and CI are not equivalent to live provider acceptance. A sandbox render for JSON2Video, Shotstack and Creatomate requires each provider's API key and an approved provider account. The full upstream OpenMontage cloud worker remains intentionally unavailable until a separate execution host and spend approval exist.
