@@ -43,13 +43,26 @@ def test_offline_task_status_payload_rejects_unknown_status():
         )
 
 
+def test_offline_contact_create_mutation_is_supported():
+    mutation = OfflineMutation(
+        idempotency_key="offline-contact-create-0001",
+        entity_type="contact",
+        entity_id=uuid.uuid4(),
+        operation="create",
+        base_version=0,
+        payload={"display_name": "Offline contact", "email": "customer@example.com"},
+    )
+    assert mutation.entity_type == "contact"
+    assert mutation.operation == "create"
+
+
 def test_offline_mutation_rejects_unsupported_entity_type():
     with pytest.raises(ValidationError):
         OfflineMutation(
             idempotency_key="offline-task-change-0002",
-            entity_type="contact",
+            entity_type="invoice",
             entity_id=uuid.uuid4(),
-            operation="update",
+            operation="create",
             base_version=0,
             payload={},
         )

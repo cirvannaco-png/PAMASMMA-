@@ -19,6 +19,7 @@ from app.database import get_db
 from app.integrations.google import get_message as google_get_message
 from app.integrations.google import list_messages as google_list_messages
 from app.integrations.store import google_access_token, list_integrations
+from app.routers.contacts import ContactCreate
 
 router = APIRouter(prefix="/prime", tags=["PAMASMMA Prime"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
@@ -59,7 +60,7 @@ class ProjectRecordPatch(BaseModel):
 
 class OfflineMutation(BaseModel):
     idempotency_key: str = Field(min_length=12, max_length=160)
-    entity_type: Literal["project_record", "project_task"]
+    entity_type: Literal["project_record", "project_task", "contact"]
     entity_id: uuid.UUID
     operation: Literal["create", "update", "delete"]
     base_version: int = Field(ge=0)
@@ -299,6 +300,42 @@ async def sync_offline_mutations(body: OfflineSyncRequest, user: CurrentUser, db
                         state, output = "conflict", {"code": "concurrent_update"}
             except (ValueError, TypeError):
                 state, output = "rejected", {"code": "invalid_task_status_update"}
+        elif mutation.entity_type == "contact":
+            try:
+                if mutation.operation != "create" or mutation.base_version != 0:
+                    raise ValueError("contact_only_supports_create")
+                contact_fields = ContactCreate.model_validate(mutation.payload)
+                name = contact_fields.display_name.strip()
+                if not name:
+                    raise ValueError("contact_name_required")
+                row = (await db.execute(text("""
+                    INSERT INTO pamasmma_contacts
+                      (id,user_id,display_name,email,phone,organization,notes,tags)
+                    VALUES (:id,:user_id,:name,:email,:phone,:organization,:notes,CAST(:tags AS jsonb))
+                    ON CONFLICT (id) DO NOTHING
+                    RETURNING id,display_name,email,phone,organization,notes,tags,created_at,updated_at
+                """), {"id": mutation.entity_id, "user_id": user["user_id"], "name": name,
+                       "email": contact_fields.email, "phone": contact_fields.phone,
+                       "organization": contact_fields.organization, "notes": contact_fields.notes,
+                       "tags": json.dumps(contact_fields.tags)})).mappings().first()
+                if row:
+                    state, output = "applied", {
+                        "contact": {
+                            "id": str(row["id"]),
+                            "display_name": row["display_name"],
+                            "email": row["email"],
+                            "phone": row["phone"],
+                            "organization": row["organization"],
+                            "notes": row["notes"],
+                            "tags": row["tags"],
+                            "created_at": row["created_at"].isoformat(),
+                            "updated_at": row["updated_at"].isoformat(),
+                        }
+                    }
+                else:
+                    state, output = "conflict", {"code": "contact_id_already_exists"}
+            except (ValueError, TypeError):
+                state, output = "rejected", {"code": "invalid_contact_create"}
         elif mutation.operation == "create":
             try:
                 project_id = uuid.UUID(str(mutation.payload["project_id"]))

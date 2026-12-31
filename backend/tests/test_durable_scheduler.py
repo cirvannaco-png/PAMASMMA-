@@ -66,7 +66,7 @@ def test_persistent_scheduler_uses_postgres_jobstore(monkeypatch) -> None:
         "postgresql+psycopg://user:pass@db.example/pamasmma"
     )
     assert "default" in configured["jobstores"]  # type: ignore[operator]
-    assert len(added) == 8
+    assert len(added) == 9
     assert triggers["J2_session_cleanup"].interval.total_seconds() == 3600
     assert triggers["J6_health_report"].interval.total_seconds() == 21600
 
