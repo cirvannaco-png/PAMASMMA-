@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
-import { videoStudio, type VideoGenerationJob } from "@/lib/api";
+import { videoStudio, type MediaCompositionJob, type VideoGenerationJob } from "@/lib/api";
 
 type ModelId = "fal-ai/pixverse/v6/text-to-video" | "fal-ai/veo3.1/fast";
 
@@ -28,6 +28,14 @@ export default function VideoGenerationPanel() {
   const [confirmed, setConfirmed] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [jobs, setJobs] = useState<VideoGenerationJob[]>([]);
+  const [compositionProviders, setCompositionProviders] = useState<Array<{ id: string; name: string; configured?: boolean }>>([]);
+  const [compositionProvider, setCompositionProvider] = useState<"json2video" | "shotstack" | "creatomate">("json2video");
+  const [compositionPayload, setCompositionPayload] = useState("");
+  const [compositionEstimate, setCompositionEstimate] = useState("");
+  const [compositionCeiling, setCompositionCeiling] = useState("");
+  const [compositionConfirmed, setCompositionConfirmed] = useState(false);
+  const [compositionBusy, setCompositionBusy] = useState(false);
+  const [compositionJobs, setCompositionJobs] = useState<MediaCompositionJob[]>([]);
   const [busy, setBusy] = useState(false);
   const [editSourceId, setEditSourceId] = useState("");
   const [editPrompt, setEditPrompt] = useState("");
@@ -44,9 +52,19 @@ export default function VideoGenerationPanel() {
     if (refreshing.current) return;
     refreshing.current = true;
     try {
-      const [providers, data] = await Promise.all([videoStudio.providers(), videoStudio.listJobs()]);
+      const [providers, data, compositionData] = await Promise.all([
+        videoStudio.providers(), videoStudio.listJobs(), videoStudio.listCompositions(),
+      ]);
       const fal = providers.providers.find((item) => item.id === "fal") as { configured?: boolean } | undefined;
       setConfigured(Boolean(fal?.configured));
+      setCompositionProviders(providers.providers.filter((item) =>
+        ["json2video", "shotstack", "creatomate"].includes(String(item.id))
+      ) as Array<{ id: string; name: string; configured?: boolean }>);
+      const refreshedCompositionJobs = await Promise.all(compositionData.jobs.map(async (job) => {
+        if (job.status !== "queued" && job.status !== "in_progress") return job;
+        try { return (await videoStudio.getComposition(job.id)).job; } catch { return job; }
+      }));
+      setCompositionJobs(refreshedCompositionJobs);
       const refreshedJobs = await Promise.all(data.jobs.map(async (job) => {
         if (job.status !== "queued" && job.status !== "in_progress") return job;
         try {
@@ -108,6 +126,49 @@ export default function VideoGenerationPanel() {
       toast.error(error instanceof Error ? error.message : "Video generation could not be submitted.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const submitComposition = async () => {
+    const provider = compositionProviders.find((item) => item.id === compositionProvider);
+    if (!provider?.configured) {
+      toast.error("Connect this composition provider in the PAMASMMA API environment first.");
+      return;
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(compositionPayload);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The payload must be a JSON object.");
+      payload = parsed as Record<string, unknown>;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Invalid composition JSON.");
+      return;
+    }
+    const estimate = Number(compositionEstimate);
+    const ceiling = Number(compositionCeiling);
+    if (!Number.isFinite(estimate) || estimate < 0 || !Number.isFinite(ceiling) || ceiling <= 0 || ceiling < estimate) {
+      toast.error("Enter a valid estimate and an approved maximum spend at least as high as the estimate.");
+      return;
+    }
+    if (!compositionConfirmed) {
+      toast.error("Approve the provider spend before submitting.");
+      return;
+    }
+    setCompositionBusy(true);
+    try {
+      const result = await videoStudio.createComposition({
+        provider: compositionProvider, payload,
+        estimated_cost_usd: estimate.toFixed(4), max_cost_usd: ceiling.toFixed(4),
+        confirmed: true, idempotency_key: crypto.randomUUID(),
+      });
+      setCompositionJobs((current) => [result.job, ...current.filter((job) => job.id !== result.job.id)]);
+      setCompositionConfirmed(false);
+      toast.success("Composition job accepted. PAMASMMA will archive the completed result in private R2 storage.");
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Composition job could not be submitted.");
+    } finally {
+      setCompositionBusy(false);
     }
   };
 
