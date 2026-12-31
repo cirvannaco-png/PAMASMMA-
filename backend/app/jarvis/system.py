@@ -10,7 +10,7 @@ from app.systems.base import CognitiveSystem
 log = logging.getLogger(__name__)
 
 
-class MarvisSystem(CognitiveSystem):
+class JarvisSystem(CognitiveSystem):
     """PAMASMMA-only assistant identity; it has no tool execution privileges."""
 
     def __init__(self, memory_scope_id: str, channel: str = "text") -> None:
@@ -19,7 +19,7 @@ class MarvisSystem(CognitiveSystem):
 
     @property
     def system_id(self) -> str:
-        return "MARVIS"
+        return "JARVIS"
 
     @property
     def system_name(self) -> str:
