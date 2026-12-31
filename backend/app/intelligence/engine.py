@@ -19,6 +19,7 @@ from app.intelligence.contracts import (
     MemoryItem,
     MemoryType,
     Sensitivity,
+    TaskComplexity,
 )
 from app.intelligence.critic import CognitiveCritic
 from app.intelligence.evidence import EvidenceGate
@@ -109,11 +110,17 @@ class CognitiveEngine:
             context.sensitivity,
         )
 
-        specialists = [
-            item
-            for item in plan.assignments
-            if item.system_id != system.system_id
-        ][: settings.intelligence_max_specialists]
+        # Routine requests do not need parallel specialist model calls. The
+        # executive answer still passes through the critic and evidence gate.
+        specialists = (
+            [
+                item
+                for item in plan.assignments
+                if item.system_id != system.system_id
+            ][: settings.intelligence_max_specialists]
+            if context.complexity != TaskComplexity.ROUTINE
+            else []
+        )
 
         specialist_text: list[str] = []
         if specialists:
@@ -484,6 +491,12 @@ class CognitiveEngine:
         if (
             verification.requires_revision
             and settings.intelligence_revision_enabled
+            # A routine Cloudflare fast-path turn already receives deterministic
+            # critic/evidence checks; avoid a second model round-trip for it.
+            and not (
+                provider_selection.name == "cloudflare-ai"
+                and context.complexity == TaskComplexity.ROUTINE
+            )
         ):
             revision_prompt = (
                 f"{final_prompt}\n\n"
