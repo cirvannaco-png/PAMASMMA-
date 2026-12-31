@@ -26,6 +26,8 @@ def test_provider_output_urls_are_restricted_to_exact_vendor_hosts() -> None:
     assert adapters._safe_output("json2video", "https://assets.json2video.com/renders/demo.mp4")
     assert adapters._safe_output("shotstack", "https://shotstack-api-stage-output.s3-ap-southeast-2.amazonaws.com/demo.mp4")
     assert adapters._safe_output("creatomate", "https://cdn.creatomate.com/renders/demo.mp4")
+    assert adapters._safe_output("creatomate", "https://f002.backblazeb2.com/file/creatomate-project/demo.mp4")
+    assert adapters._safe_output("creatomate", "https://f002.backblazeb2.com/file/attacker/demo.mp4") is None
     assert adapters._safe_output("json2video", "https://attacker.example/demo.mp4") is None
     assert adapters._safe_output("shotstack", "http://cdn.shotstack.io/demo.mp4") is None
     assert adapters._safe_output("creatomate", "https://evil.cdn.creatomate.com.demo.example/video.mp4") is None
