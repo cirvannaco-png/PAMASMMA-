@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
 import { videoStudio, type MediaCompositionJob, type VideoGenerationJob } from "@/lib/api";
+import OpenMontageBrowserRuntime from "@/components/creative/OpenMontageBrowserRuntime";
 
 type ModelId = "fal-ai/pixverse/v6/text-to-video" | "fal-ai/veo3.1/fast";
 
@@ -308,6 +309,8 @@ export default function VideoGenerationPanel() {
         <a href="/integrations" style={{ color: "#B7A7F1" }}>Connect Open Generative AI / MuAPI ↗</a>
         <a href="https://github.com/OpenMontageInc/OpenMontage" target="_blank" rel="noreferrer" style={{ color: "#B7A7F1" }}>OpenMontage production toolkit ↗</a>
       </div>
+
+      <OpenMontageBrowserRuntime />
 
       <div style={{ borderTop: "1px solid #302A43", marginTop: 20, paddingTop: 18 }}>
         <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 1.5, fontWeight: 800 }}>MULTI-PROVIDER COMPOSITION</div>
