@@ -1,19 +1,19 @@
-# PAMASMMA JARVIS — Architecture and Delivery Blueprint
+# PAMASMMA MARVIS — Architecture and Delivery Blueprint
 
 **Status:** Proposed architecture; documentation-only change  
 **Target repository:** `cirvannaco-png/PAMASMMA-`  
 **Target branch:** `main`  
-**Scope:** PAMASMMA only. JARVIS has no integration with Midas-touch2.
+**Scope:** PAMASMMA only. MARVIS has no integration with Midas-touch2.
 
 ## 1. Executive decision
 
-Build JARVIS as PAMASMMA's unified, persistent, multimodal assistant experience—not as a second cognitive engine and not as an independent application.
+Build MARVIS as PAMASMMA's unified, persistent, multimodal assistant experience—not as a second cognitive engine and not as an independent application.
 
-JARVIS is the user-facing persona, conversation runtime, perception layer, task coordinator, and governed action interface. PAMASMMA's existing cognitive engine remains the reasoning and evidence-governance authority. Existing S1–S10 systems remain domain specialists.
+MARVIS is the user-facing persona, conversation runtime, perception layer, task coordinator, and governed action interface. PAMASMMA's existing cognitive engine remains the reasoning and evidence-governance authority. Existing S1–S10 systems remain domain specialists.
 
 The implementation must preserve provider neutrality, user isolation, evidence provenance, durable memory, structured decisions, and explicit action authorization.
 
-The word “JARVIS” is an internal product codename and a behavioural inspiration. Do not copy Marvel dialogue, protected visual assets, character likeness, or an actor's voice.
+The word “MARVIS” is an internal product codename and a behavioural inspiration. Do not copy Marvel dialogue, protected visual assets, character likeness, or an actor's voice.
 
 ## 2. Repository baseline inspected
 
@@ -34,11 +34,11 @@ Existing foundations documented or present in source:
 
 Important distinction: S9 is currently a cognitive domain system for voice, tone, scripts and presence. It is not a speech recognition, audio streaming, wake-word or speech synthesis service. The current chat panel is text-first. The existing cognitive API accepts text messages and returns a verified response; its current stream mode verifies the full response before emitting it. Do not claim real-time spoken turn-taking already exists.
 
-The README describes a durable production target, but prior repository status records external provisioning and credential dependencies. Re-verify deployed infrastructure before enabling production JARVIS. Never reuse Midas-touch2 databases, credentials, queues or runtime resources.
+The README describes a durable production target, but prior repository status records external provisioning and credential dependencies. Re-verify deployed infrastructure before enabling production MARVIS. Never reuse Midas-touch2 databases, credentials, queues or runtime resources.
 
 ## 3. Product experience
 
-JARVIS should support:
+MARVIS should support:
 
 1. **Natural conversation:** text and spoken conversation with conversation continuity.
 2. **Contextual intelligence:** understands PAMASMMA projects, operating objectives, approved preferences and prior decisions.
@@ -55,14 +55,14 @@ Personality: calm, articulate, composed, concise when appropriate, intellectuall
 
 ```text
 Web / Android / Desktop clients
-  ├─ JARVIS conversation UI
+  ├─ MARVIS conversation UI
   ├─ microphone / speaker controls
   ├─ attachments and visual context
   └─ approval and activity surfaces
           |
           | HTTPS + authenticated realtime session
           v
-JARVIS Experience API
+MARVIS Experience API
   ├─ conversation/session manager
   ├─ audio session gateway
   ├─ multimodal input normalization
@@ -70,7 +70,7 @@ JARVIS Experience API
   └─ client capability negotiation
           |
           v
-JARVIS Runtime (PAMASMMA-owned)
+MARVIS Runtime (PAMASMMA-owned)
   ├─ intent and turn manager
   ├─ context assembler adapter
   ├─ task planner / task state machine
@@ -102,16 +102,16 @@ Persistence and event infrastructure
   └─ encrypted object storage: optional user attachments
 ```
 
-JARVIS must call the existing CognitiveEngine through a stable application service boundary. Do not call internal Python modules directly from HTTP routers or create a parallel memory/reasoning stack.
+MARVIS must call the existing CognitiveEngine through a stable application service boundary. Do not call internal Python modules directly from HTTP routers or create a parallel memory/reasoning stack.
 
 ### Component responsibilities
 
 | Component | Responsibility |
 |---|---|
-| JARVIS Experience API | Client protocol, authentication, input validation and response delivery |
+| MARVIS Experience API | Client protocol, authentication, input validation and response delivery |
 | Conversation Manager | Thread lifecycle, message ordering, context window and resumability |
 | Audio Session Gateway | Realtime audio transport, session lifecycle, interruption and timeout handling |
-| JARVIS Runtime | Interprets user intent and coordinates cognitive and action workflows |
+| MARVIS Runtime | Interprets user intent and coordinates cognitive and action workflows |
 | Task Manager | Durable task state, dependencies, retries, deadlines and cancellation |
 | Tool Broker | Typed tool discovery, schema validation, authorization and execution |
 | Approval Manager | Human approval for actions above policy thresholds |
@@ -121,7 +121,7 @@ JARVIS must call the existing CognitiveEngine through a stable application servi
 
 ## 5. Conversation and cognitive integration
 
-Create a JARVIS application service that calls the existing CognitiveEngine with S1 as the default executive system. Specialist routing remains within the existing S1–S10 mechanism. Use S9 for voice/presence content when the task actually requires it; do not route every spoken request to S9.
+Create a MARVIS application service that calls the existing CognitiveEngine with S1 as the default executive system. Specialist routing remains within the existing S1–S10 mechanism. Use S9 for voice/presence content when the task actually requires it; do not route every spoken request to S9.
 
 Conversation persistence must be separate from model context-window construction:
 
@@ -133,7 +133,7 @@ Conversation persistence must be separate from model context-window construction
 - Support conversation export and user-initiated deletion, including derived indexes and attachment lifecycle.
 - Do not silently convert every conversation into durable semantic memory. Memory extraction must be governed, user-scoped and auditable.
 
-Use the existing six memory classes: working, episodic, semantic, procedural, relationship and outcome. Add JARVIS-specific metadata only where required; avoid a second vector store or competing memory authority.
+Use the existing six memory classes: working, episodic, semantic, procedural, relationship and outcome. Add MARVIS-specific metadata only where required; avoid a second vector store or competing memory authority.
 
 ### Suggested application contracts
 
@@ -164,7 +164,7 @@ Microphone permission granted by user
   -> short-lived authenticated audio session
   -> speech recognition or realtime audio model adapter
   -> normalized transcript / audio context
-  -> JARVIS Runtime
+  -> MARVIS Runtime
   -> CognitiveEngine and (when authorized) Tool Broker
   -> response text / generated speech
   -> client playback
@@ -209,7 +209,7 @@ These are targets, not current performance claims. Tool execution, long reasonin
 
 ## 7. Multimodal perception
 
-JARVIS should accept only user-submitted or explicitly connected content. Initial supported types should be selected through a capability matrix:
+MARVIS should accept only user-submitted or explicitly connected content. Initial supported types should be selected through a capability matrix:
 
 - Images: screenshots, diagrams, product/creative references and visual analysis.
 - Documents: PDF, DOCX, TXT and supported office formats through Knowledge Training.
@@ -230,7 +230,7 @@ Security requirements:
 
 ## 8. Tool execution and autonomy
 
-JARVIS must not receive unrestricted shell, database, browser or provider credentials. Every action must pass through the Tool Broker.
+MARVIS must not receive unrestricted shell, database, browser or provider credentials. Every action must pass through the Tool Broker.
 
 Each tool definition must include:
 
@@ -271,7 +271,7 @@ Persist transitions. Use idempotency keys, bounded retries, leases for workers a
 
 ## 9. Proactive situational awareness
 
-JARVIS may subscribe to existing PAMASMMA events, health checks, scheduled jobs, Social Growth delivery outcomes, integration status and user-authorized calendars or mail.
+MARVIS may subscribe to existing PAMASMMA events, health checks, scheduled jobs, Social Growth delivery outcomes, integration status and user-authorized calendars or mail.
 
 Use an event policy layer:
 
@@ -300,7 +300,7 @@ Do not let an incoming webhook or untrusted MCP result directly trigger arbitrar
 - Audit authentication, tool discovery, tool calls, approvals, denials, execution results, provider selection and memory changes.
 - Provide retention, export and deletion workflows.
 - Test cross-user isolation, revoked sessions, replay, SSRF, malicious attachments, prompt injection, tool-schema attacks and provider outages.
-- Keep JARVIS resources and credentials isolated from Midas-touch2. No shared database, cache, event stream, secrets, execution bridge or trading connector.
+- Keep MARVIS resources and credentials isolated from Midas-touch2. No shared database, cache, event stream, secrets, execution bridge or trading connector.
 
 ## 11. Persistence model — proposed, subject to migration review
 
@@ -320,7 +320,7 @@ All tables require owner-scoped access patterns and appropriate indexes. Avoid s
 
 ## 12. Frontend experience
 
-Add a dedicated JARVIS workspace without removing the existing S1–S10 dashboard.
+Add a dedicated MARVIS workspace without removing the existing S1–S10 dashboard.
 
 Primary layout:
 
@@ -345,8 +345,8 @@ The interface should work on narrow Android screens first, then desktop. Keyboar
 
 **Gate:** baseline evidence and threat model approved; production persistence status known.
 
-### Phase 1 — JARVIS text core
-- Add JARVIS Runtime and application service.
+### Phase 1 — MARVIS text core
+- Add MARVIS Runtime and application service.
 - Persist conversations and messages.
 - Integrate S1 and existing CognitiveEngine.
 - Add task plans, task state and activity timeline.
@@ -376,7 +376,7 @@ The interface should work on narrow Android screens first, then desktop. Keyboar
 
 **Gate:** adversarial authorization, replay, prompt-injection, rollback and audit tests pass.
 
-### Phase 5 — Proactive JARVIS
+### Phase 5 — Proactive MARVIS
 - Subscribe to PAMASMMA operational events.
 - Add notification relevance, quiet hours, deduplication and alert controls.
 - Enable bounded delegated workflows only after per-tool acceptance.
@@ -419,23 +419,23 @@ The interface should work on narrow Android screens first, then desktop. Keyboar
 
 ## 16. Initial implementation order
 
-The correct first implementation is not voice synthesis. It is a reliable JARVIS text-and-task runtime with durable conversation state, authenticated context, a read-only tool broker and an auditable task lifecycle. Voice then becomes another input/output channel over a stable runtime rather than a separate assistant.
+The correct first implementation is not voice synthesis. It is a reliable MARVIS text-and-task runtime with durable conversation state, authenticated context, a read-only tool broker and an auditable task lifecycle. Voice then becomes another input/output channel over a stable runtime rather than a separate assistant.
 
 This order directly addresses PAMASMMA's known unfinished reliability work: durable memory recovery, deterministic orchestration, tool isolation, permissions and end-to-end task completion.
 
 ## 17. Definition of done
 
-JARVIS is ready for a controlled production launch only when a user can:
+MARVIS is ready for a controlled production launch only when a user can:
 
 1. Start a conversation from an authorized device.
 2. Speak or type and receive context-aware answers.
 3. Resume the conversation after a restart without losing durable state.
 4. Share supported media and receive provenance-aware analysis.
-5. Ask JARVIS to plan a multi-step PAMASMMA task.
+5. Ask MARVIS to plan a multi-step PAMASMMA task.
 6. Inspect the exact proposed actions and approve or reject them.
 7. Observe execution progress and verified outcomes.
 8. Interrupt, cancel or revoke delegated work.
-9. Review what JARVIS accessed, decided, proposed and executed.
+9. Review what MARVIS accessed, decided, proposed and executed.
 10. Export or delete their data and verify the deletion lifecycle.
 
-**Release principle:** JARVIS is not complete because it sounds intelligent. It is complete when its memory is durable, its reasoning is governed, its actions are authorized, its failures are recoverable, and its reports are verifiably true.
+**Release principle:** MARVIS is not complete because it sounds intelligent. It is complete when its memory is durable, its reasoning is governed, its actions are authorized, its failures are recoverable, and its reports are verifiably true.
