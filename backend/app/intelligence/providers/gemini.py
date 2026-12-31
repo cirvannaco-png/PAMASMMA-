@@ -36,7 +36,9 @@ class GeminiProvider:
             else thinking_budget
         )
         self.thinking_level = settings.gemini_thinking_level
-        self._client = client or get_provider_http_client()
+        self._client: httpx.AsyncClient = (
+            client if client is not None else get_provider_http_client()
+        )
 
     def _payload(self, system_prompt: str, messages: list[dict], max_tokens: int) -> dict:
         contents = []
