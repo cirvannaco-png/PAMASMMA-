@@ -1,13 +1,13 @@
-# WhatsApp JARVIS integration — architecture and rollout
+# WhatsApp MARVIS integration — architecture and rollout
 
 ## Ownership
 
-This capability belongs to the PAMASMMA repository, under the existing Social Growth / messaging subsystem. The WhatsApp webhook is an infrastructure adapter; identity resolution, conversation orchestration, and AI execution belong to application services and the existing JARVIS subsystem.
+This capability belongs to the PAMASMMA repository, under the existing Social Growth / messaging subsystem. The WhatsApp webhook is an infrastructure adapter; identity resolution, conversation orchestration, and AI execution belong to application services and the existing MARVIS subsystem.
 
 ## Architecture decisions
 
 - Reuse the existing Meta WhatsApp Cloud API adapter for outbound messaging.
-- Reuse the existing JARVIS conversation engine and PostgreSQL conversation persistence.
+- Reuse the existing MARVIS conversation engine and PostgreSQL conversation persistence.
 - Do not create a second Gemini client, conversation store, user-authentication system, or MCP registry.
 - Keep unauthenticated Meta webhook ingress separate from authenticated PAMASMMA management APIs.
 - Verify Meta's HMAC SHA-256 signature against the exact raw request bytes before parsing.
@@ -22,7 +22,7 @@ The current implementation adds the verified webhook boundary, idempotent Postgr
 
 ## Data lifecycle
 
-`Meta webhook → signature verification → bounded JSON parsing → message normalization → idempotent PostgreSQL inbox → identity/tenant resolver → JARVIS application service → governed MCP actions (when authorized) → WhatsApp Cloud API reply`
+`Meta webhook → signature verification → bounded JSON parsing → message normalization → idempotent PostgreSQL inbox → identity/tenant resolver → MARVIS application service → governed MCP actions (when authorized) → WhatsApp Cloud API reply`
 
 The inbox uses a unique provider message ID to prevent duplicate webhook deliveries from creating duplicate work. A later processor must use row leases, bounded retries, and terminal failure handling; do not run an unbounded in-process task from the webhook request.
 
@@ -45,7 +45,7 @@ No secret belongs in frontend environment variables, source control, webhook res
 
 ## Customer access model and processing
 
-WhatsApp customers are **conversation-only guests**. Their identity is an opaque hash of the configured business phone-number ID and their WhatsApp sender ID. It is not a PAMASMMA login, founder identity, employee account, or role grant. There is no customer enrollment flow and no customer-facing admin command surface. Founder access is enabled only by explicitly setting `SOCIAL_WHATSAPP_FOUNDER_WA_ID`; additional internal users must be explicitly mapped from WhatsApp sender IDs to existing PAMASMMA user IDs in `SOCIAL_WHATSAPP_AUTHORIZED_USERS`. Unknown senders always fall back to the guest customer persona. Internal allowlisting provides the existing JARVIS conversation identity only; it does not grant MCP or external action execution.
+WhatsApp customers are **conversation-only guests**. Their identity is an opaque hash of the configured business phone-number ID and their WhatsApp sender ID. It is not a PAMASMMA login, founder identity, employee account, or role grant. There is no customer enrollment flow and no customer-facing admin command surface. Founder access is enabled only by explicitly setting `SOCIAL_WHATSAPP_FOUNDER_WA_ID`; additional internal users must be explicitly mapped from WhatsApp sender IDs to existing PAMASMMA user IDs in `SOCIAL_WHATSAPP_AUTHORIZED_USERS`. Unknown senders always fall back to the guest customer persona. Internal allowlisting provides the existing MARVIS conversation identity only; it does not grant MCP or external action execution.
 
 Customer messages use the existing CognitiveEngine with a dedicated `WHATSAPP_CUSTOMER` persona and a per-customer memory namespace. The persona has no action tools, MCP access, founder memories, or business-system permissions. It must not invent prices, stock, policies, order status, refunds, or delivery commitments. Only approved customer-facing knowledge may be added to this persona in a later, separately governed increment.
 
