@@ -8,7 +8,7 @@
  */
 export interface OfflineMutationDraft {
   idempotency_key: string;
-  entity_type: "project_record" | "project_task";
+  entity_type: "project_record" | "project_task" | "contact";
   entity_id: string;
   operation: "create" | "update" | "delete";
   base_version: number;
