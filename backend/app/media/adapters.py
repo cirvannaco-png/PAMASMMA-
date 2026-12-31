@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import quote, urlparse
 
 import httpx
+from pydantic import SecretStr
 
 from app.config import get_settings
 
@@ -34,7 +35,10 @@ class MediaProviderError(RuntimeError):
 
 def _secret(name: str) -> str | None:
     value = getattr(settings, name, None)
-    return value.get_secret_value().strip() if value and value.get_secret_value().strip() else None
+    if not isinstance(value, SecretStr):
+        return None
+    secret = value.get_secret_value().strip()
+    return secret or None
 
 
 def provider_catalog() -> list[dict[str, Any]]:
