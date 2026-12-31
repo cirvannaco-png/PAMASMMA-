@@ -35,7 +35,6 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [isOnline, setIsOnline] = useState(true);
   const [offlineCount, setOfflineCount] = useState(0);
   const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name: string }>>([]);
   const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
@@ -160,13 +159,10 @@ export default function ContactsPage() {
   }
 
   useEffect(() => {
-    setIsOnline(navigator.onLine);
-    const online = () => { setIsOnline(true); void syncOfflineContacts(); };
-    const offline = () => setIsOnline(false);
+    const online = () => { void syncOfflineContacts(); };
     window.addEventListener("online", online);
-    window.addEventListener("offline", offline);
     if (userId) void readEncryptedMutations(userId).then((queued) => setOfflineCount(queued.length));
-    return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
+    return () => { window.removeEventListener("online", online); };
   }, [userId]);
 
   async function openThread(thread: PrimeConversation) {
@@ -242,6 +238,7 @@ export default function ContactsPage() {
 
   return (
     <main className="pamasmma-page min-h-[100dvh] px-4 py-7 text-[var(--pm-text)] sm:px-8">
+      {offlineCount > 0 && <p className="mx-auto mb-4 max-w-6xl rounded-xl border border-[var(--pm-accent)]/25 px-4 py-2 text-xs text-[var(--pm-accent-strong)]">{offlineCount} encrypted contact change(s) waiting to sync when you reconnect.</p>}
       <div className="mx-auto max-w-6xl">
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
