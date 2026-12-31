@@ -131,7 +131,7 @@ class ProviderRouter:
             elif selection.name == "cloudflare-ai":
                 effective_max_tokens = min(
                     max_tokens,
-                    get_settings().cloudflare_ai_max_output_tokens,
+                    getattr(get_settings(), "cloudflare_ai_max_output_tokens", max_tokens),
                 )
             else:
                 effective_max_tokens = max_tokens
