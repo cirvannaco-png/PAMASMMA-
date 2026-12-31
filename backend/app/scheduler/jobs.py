@@ -65,6 +65,12 @@ async def job_social_engagement_sync() -> None:
     log.info("[J8] Social engagement sync complete — %s", result)
 
 
+async def job_whatsapp_inbox() -> None:
+    from app.social.whatsapp.worker import process_whatsapp_inbox
+    count = await process_whatsapp_inbox()
+    log.info("[J9] WhatsApp inbox messages processed — %s", count)
+
+
 async def job_health_report() -> None:
     from app.database import engine
     from app.postgres_state import ping
@@ -98,3 +104,4 @@ def configure_scheduler() -> None:
     scheduler.add_job(job_health_report, IntervalTrigger(hours=6), id="J6_health_report", replace_existing=True)
     scheduler.add_job(job_social_due_posts, IntervalTrigger(minutes=1), id="J7_social_due_posts", replace_existing=True, max_instances=1)
     scheduler.add_job(job_social_engagement_sync, IntervalTrigger(minutes=10), id="J8_social_engagement_sync", replace_existing=True, max_instances=1)
+    scheduler.add_job(job_whatsapp_inbox, IntervalTrigger(minutes=1), id="J9_whatsapp_inbox", replace_existing=True, max_instances=1)
