@@ -103,11 +103,15 @@ def _provider_key(provider: str) -> str:
 def _safe_output(provider: str, value: Any) -> str | None:
     if not isinstance(value, str):
         return None
-    parsed = urlparse(value)
+    try:
+        parsed = urlparse(value)
+        port = parsed.port
+    except ValueError:
+        return None
     if (
         parsed.scheme != "https"
         or not parsed.hostname
-        or parsed.port not in (None, 443)
+        or port not in (None, 443)
         or parsed.username
         or parsed.password
         or parsed.hostname.lower() not in PROVIDER_HOSTS[provider]
