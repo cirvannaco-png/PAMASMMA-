@@ -1,4 +1,4 @@
-"""PAMASMMA v4.2 — Configuration
+"""PAMASMMA v4.3.0 — Configuration
 Provider-neutral intelligence with explicit durable/ephemeral persistence modes.
 """
 from functools import lru_cache
