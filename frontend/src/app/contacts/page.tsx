@@ -9,12 +9,13 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   contacts,
   communications,
-  offlineSync,
+  integrations,
+  prime,
   type PrimeContact,
   type PrimeConversation,
   type PrimeCommunicationMessage,
 } from "@/lib/api";
-import { flushOfflineQueue, getQueuedOfflineOperations, queueOfflineOperation, readOfflineCache, saveOfflineCache } from "@/lib/offline";
+import { acknowledgeEncryptedMutations, queueEncryptedMutation, readEncryptedMutations, readEncryptedSnapshot, writeEncryptedSnapshot } from "@/lib/offline-vault";
 
 type View = "contacts" | "inbox";
 
@@ -34,55 +35,56 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [online, setOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(true);
+  const [offlineCount, setOfflineCount] = useState(0);
+  const [googleAccounts, setGoogleAccounts] = useState<Array<{ id: string; display_name: string }>>([]);
+  const [syncingAccount, setSyncingAccount] = useState<string | null>(null);
+  const [outboundBody, setOutboundBody] = useState("");
+  const [outboundSubject, setOutboundSubject] = useState("");
+  const [confirmOutbound, setConfirmOutbound] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [sendRequestId, setSendRequestId] = useState("");
 
   const loadContacts = useCallback(async () => {
-    if (!navigator.onLine) {
-      const cached = await readOfflineCache<{ contacts: PrimeContact[] }>("contacts:all", userId ?? "");
-      const queued = await getQueuedOfflineOperations(userId ?? "");
-      const localContacts: PrimeContact[] = queued
-        .filter((operation) => operation.kind === "contact_create")
-        .map((operation) => {
-          const payload = operation.payload;
-          const now = new Date().toISOString();
-          return {
-            id: `local-${operation.operation_id}`,
-            display_name: String(payload.display_name ?? "Offline contact"),
-            email: typeof payload.email === "string" ? payload.email : null,
-            phone: typeof payload.phone === "string" ? payload.phone : null,
-            organization: typeof payload.organization === "string" ? payload.organization : null,
-            notes: typeof payload.notes === "string" ? payload.notes : "",
-            tags: [],
-            created_at: now,
-            updated_at: now,
-          };
-        });
-      const combined = [...(cached?.contacts ?? []).filter((contact) => !contact.id.startsWith("local-")), ...localContacts];
-      const all = combined.filter((contact, index) => combined.findIndex((item) => item.id === contact.id) === index);
-      setItems(query.trim() ? all.filter((contact) =>
-        [contact.display_name, contact.email, contact.phone, contact.organization]
-          .some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())),
-      ) : all);
-      return;
+    try {
+      const result = await contacts.list(query.trim() || undefined);
+      setItems(result.contacts);
+      if (userId) void writeEncryptedSnapshot(userId, { contacts: result.contacts });
+    } catch (error) {
+      if (!navigator.onLine && userId) {
+        const snapshot = await readEncryptedSnapshot<{ contacts?: PrimeContact[] }>(userId);
+        if (snapshot?.contacts) { setItems(snapshot.contacts); return; }
+      }
+      throw error;
     }
-    const result = await contacts.list();
-    setItems(query.trim() ? result.contacts.filter((contact) =>
-      [contact.display_name, contact.email, contact.phone, contact.organization]
-        .some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())),
-    ) : result.contacts);
-    await saveOfflineCache("contacts:all", result, userId ?? "");
   }, [query, userId]);
 
   const loadInbox = useCallback(async () => {
-    if (!navigator.onLine) {
-      const cached = await readOfflineCache<{ conversations: PrimeConversation[] }>("communications:inbox", userId ?? "");
-      setThreads(cached?.conversations ?? []);
-      return;
+    try {
+      const [result, connected] = await Promise.all([communications.inbox(), integrations.list()]);
+      setThreads(result.conversations);
+      setGoogleAccounts(connected.integrations.filter((item) => item.provider === "google" && item.status === "active").map((item) => ({ id: String(item.id), display_name: String(item.display_name || "Google account") })));
+      if (userId) void writeEncryptedSnapshot(userId, { inbox_metadata: result.conversations });
+    } catch (error) {
+      if (!navigator.onLine && userId) {
+        const snapshot = await readEncryptedSnapshot<{ inbox_metadata?: PrimeConversation[] }>(userId);
+        if (snapshot?.inbox_metadata) { setThreads(snapshot.inbox_metadata); setMessages([]); return; }
+      }
+      throw error;
     }
-    const result = await communications.inbox();
-    setThreads(result.conversations);
-    await saveOfflineCache("communications:inbox", result, userId ?? "");
   }, [userId]);
+
+  async function syncGmail(accountId: string) {
+    setSyncingAccount(accountId);
+    try {
+      const result = await prime.syncGmail(accountId);
+      await loadInbox();
+      toast.success("Gmail sync: " + result.inserted + " new messages from " + result.fetched + " fetched.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gmail synchronisation failed.");
+    } finally { setSyncingAccount(null); }
+  }
+
 
   useEffect(() => {
     if (!isRestoring && !isAuthenticated) router.replace("/auth");
@@ -91,39 +93,13 @@ export default function ContactsPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    const onOffline = () => setOnline(false);
-    const onOnline = async () => {
-      try {
-        const result = await flushOfflineQueue(offlineSync.apply, userId ?? '');
-        await loadContacts();
-        if (result.applied > 0) toast.success(`Synced ${result.applied} offline change(s).`);
-        if (result.conflicts > 0) toast.error(`${result.conflicts} offline change(s) need conflict review.`);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Offline changes could not sync.");
-      }
-    };
-    const handleOnline = () => {
-      setOnline(true);
-      void onOnline();
-    };
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", handleOnline);
-    if (navigator.onLine) void onOnline();
-    else queueMicrotask(onOffline);
     queueMicrotask(() => {
-      Promise.all([
-        navigator.onLine ? Promise.resolve() : loadContacts(),
-        loadInbox(),
-      ])
+      Promise.all([loadContacts(), loadInbox()])
         .catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load workspace."))
         .finally(() => { if (active) setLoading(false); });
     });
-    return () => {
-      active = false;
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", handleOnline);
-    };
-  }, [isAuthenticated, userId, loadContacts, loadInbox]);
+    return () => { active = false; };
+  }, [isAuthenticated, loadContacts, loadInbox]);
 
   async function createContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,33 +112,28 @@ export default function ContactsPage() {
         phone: phone.trim() || undefined,
         organization: organization.trim() || undefined,
         notes: notes.trim(),
+        tags: [] as string[],
       };
       if (!navigator.onLine) {
-        const operationId = await queueOfflineOperation("contact_create", payload, userId ?? "");
+        if (!userId) throw new Error("Sign-in identity is unavailable; contact was not queued.");
+        const contactId = crypto.randomUUID();
+        await queueEncryptedMutation(userId, {
+          entity_type: "contact", entity_id: contactId, operation: "create", base_version: 0, payload,
+        });
         const now = new Date().toISOString();
-        const localContact: PrimeContact = {
-          id: `local-${operationId}`,
-          display_name: payload.display_name,
-          email: payload.email ?? null,
-          phone: payload.phone ?? null,
-          organization: payload.organization ?? null,
-          notes: payload.notes,
-          tags: [],
-          created_at: now,
-          updated_at: now,
-        };
-        const nextItems = [...items.filter((item) => !item.id.startsWith("local-")), localContact]
-          .sort((a, b) => a.display_name.localeCompare(b.display_name));
-        setItems(nextItems);
-        await saveOfflineCache("contacts:all", { contacts: nextItems }, userId ?? "");
-        setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
-        toast.success("Saved securely on this device. It will sync when you reconnect.");
-        return;
+        const optimistic = { id: contactId, ...payload, created_at: now, updated_at: now } as PrimeContact;
+        setItems((current) => [...current, optimistic].sort((a, b) => a.display_name.localeCompare(b.display_name)));
+        void writeEncryptedSnapshot(userId, { contacts: [...items, optimistic] });
+        const queued = await readEncryptedMutations(userId);
+        setOfflineCount(queued.length);
+        toast.success("Contact encrypted on this device. It will sync when you reconnect.");
+      } else {
+        const result = await contacts.create(payload);
+        setItems((current) => [...current, result.contact].sort((a, b) => a.display_name.localeCompare(b.display_name)));
+        if (userId) void writeEncryptedSnapshot(userId, { contacts: [...items, result.contact] });
+        toast.success("Contact saved.");
       }
-      const result = await contacts.create(payload);
-      setItems((current) => [...current, result.contact].sort((a, b) => a.display_name.localeCompare(b.display_name)));
       setName(""); setEmail(""); setPhone(""); setOrganization(""); setNotes("");
-      toast.success("Contact saved.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save contact.");
     } finally {
@@ -170,13 +141,100 @@ export default function ContactsPage() {
     }
   }
 
+  async function syncOfflineContacts() {
+    if (!userId || !navigator.onLine) return;
+    try {
+      const queued = await readEncryptedMutations(userId);
+      if (!queued.length) { setOfflineCount(0); return; }
+      const result = await prime.syncOffline(queued);
+      const applied = result.results.filter((item) => item.status === "applied").map((item) => item.idempotency_key);
+      await acknowledgeEncryptedMutations(userId, applied);
+      const remaining = await readEncryptedMutations(userId);
+      setOfflineCount(remaining.length);
+      await loadContacts();
+      if (result.conflicts) toast.error(String(result.conflicts) + " offline change(s) need review; they remain encrypted locally.");
+      else toast.success(String(result.applied) + " offline change(s) synchronised.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Offline synchronisation failed.");
+    }
+  }
+
+  useEffect(() => {
+    setIsOnline(navigator.onLine);
+    const online = () => { setIsOnline(true); void syncOfflineContacts(); };
+    const offline = () => setIsOnline(false);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    if (userId) void readEncryptedMutations(userId).then((queued) => setOfflineCount(queued.length));
+    return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
+  }, [userId]);
+
   async function openThread(thread: PrimeConversation) {
+    if (selectedThread !== thread.id) {
+      setOutboundBody("");
+      setOutboundSubject("");
+      setConfirmOutbound(false);
+      setSendRequestId("");
+    }
     setSelectedThread(thread.id);
     try {
       const result = await communications.messages(thread.id);
       setMessages(result.messages);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load conversation.");
+    }
+  }
+
+  async function reconcileMessage(messageId: string) {
+    const thread = threads.find((item) => item.id === selectedThread);
+    if (!thread) return;
+    const confirmed = window.confirm("Have you checked the connected provider and confirmed this message was NOT delivered? PAMASMMA will only clear the uncertain state after your confirmation.");
+    if (!confirmed) return;
+    try {
+      await communications.reconcile(thread.id, messageId);
+      setSendRequestId("");
+      const [result] = await Promise.all([communications.messages(thread.id), loadInbox()]);
+      setMessages(result.messages);
+      toast.success("Uncertain send reconciled as not delivered. You may now create a new send request.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Message could not be reconciled.");
+    }
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const thread = threads.find((item) => item.id === selectedThread);
+    if (!thread || !outboundBody.trim() || !confirmOutbound) return;
+    const requestId = sendRequestId || crypto.randomUUID();
+    if (!sendRequestId) setSendRequestId(requestId);
+    setSendingMessage(true);
+    try {
+      await communications.send(thread.id, {
+        body: outboundBody.trim(),
+        subject: thread.provider === "gmail" ? outboundSubject.trim() || thread.title || "Message from PAMASMMA" : undefined,
+        confirm_send: true,
+        idempotency_key: requestId,
+      });
+      setOutboundBody("");
+      setOutboundSubject("");
+      setConfirmOutbound(false);
+      setSendRequestId("");
+      const [messageResult] = await Promise.all([communications.messages(thread.id), loadInbox()]);
+      setMessages(messageResult.messages);
+      toast.success("Message accepted by " + thread.provider + ".");
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Message delivery could not be confirmed.";
+      toast.error(errorMessage);
+      if (errorMessage.toLowerCase().includes("provider rejected")) setSendRequestId("");
+      // Keep the same request key after uncertain errors. The server blocks duplicate
+      // delivery if the provider outcome was uncertain.
+      try {
+        const result = await communications.messages(thread.id);
+        setMessages(result.messages);
+        await loadInbox();
+      } catch { /* keep the original delivery error visible */ }
+    } finally {
+      setSendingMessage(false);
     }
   }
 
@@ -191,7 +249,6 @@ export default function ContactsPage() {
             <div>
               <p className="font-mono text-[9px] tracking-[.2em] text-[var(--pm-gold)]">PRIME / RELATIONSHIPS</p>
               <h1 className="text-2xl font-semibold">Contacts & communications</h1>
-              <p className="mt-1 text-[10px] text-[var(--pm-subtle)]">{online ? "Online · sync ready" : "Offline · encrypted changes queued locally"}</p>
             </div>
           </div>
           <Link href="/jarvis" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[var(--pm-muted)]">← Command centre</Link>
@@ -205,6 +262,16 @@ export default function ContactsPage() {
           <button type="button" onClick={() => setView("contacts")} className={`rounded-lg px-4 py-2 text-xs ${view === "contacts" ? "bg-[var(--pm-accent-soft)] text-[var(--pm-text)]" : "text-[var(--pm-muted)]"}`}>Contacts · {items.length}</button>
           <button type="button" onClick={() => setView("inbox")} className={`rounded-lg px-4 py-2 text-xs ${view === "inbox" ? "bg-[var(--pm-accent-soft)] text-[var(--pm-text)]" : "text-[var(--pm-muted)]"}`}>Unified inbox · {threads.length}</button>
         </div>
+
+        {view === "inbox" && googleAccounts.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            {googleAccounts.map((account) => (
+              <button key={account.id} type="button" disabled={syncingAccount === account.id} onClick={() => void syncGmail(account.id)} className="rounded-lg border border-[var(--pm-accent)]/30 px-3 py-2 text-[10px] text-[var(--pm-accent-strong)] disabled:opacity-50">
+                {syncingAccount === account.id ? "Syncing Gmail…" : "Sync Gmail · " + account.display_name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {view === "contacts" ? (
           <div className="grid gap-5 lg:grid-cols-[minmax(260px,.8fr)_minmax(0,1.4fr)]">
@@ -263,6 +330,7 @@ export default function ContactsPage() {
                     <span className="truncate text-xs font-semibold">{thread.contact_name || thread.title || thread.provider}</span>
                     <span className="font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{thread.provider}</span>
                   </div>
+                  <p className="mt-1 truncate text-[9px] text-[var(--pm-subtle)]">{thread.provider === "gmail" ? (thread.contact_email || thread.sender_email || "Email recipient not linked") : thread.provider === "whatsapp" ? (thread.contact_phone || "WhatsApp recipient not linked") : ""}</p>
                   <p className="mt-2 truncate text-[11px] text-[var(--pm-muted)]">{thread.last_message || "No messages"}</p>
                   {thread.unread_count > 0 && <span className="mt-2 inline-flex rounded-full bg-[var(--pm-accent-soft)] px-2 py-1 text-[9px]">{thread.unread_count} unread</span>}
                 </button>
@@ -274,11 +342,28 @@ export default function ContactsPage() {
                 <div className="space-y-3">
                   {messages.map((message) => <div key={message.id} className={`max-w-[88%] rounded-2xl border p-3 text-xs leading-5 ${message.direction === "outbound" ? "ml-auto border-[var(--pm-accent)]/20 bg-[var(--pm-accent-soft)]" : "border-white/10 bg-black/10"}`}>
                     <p>{message.body}</p>
-                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}</p>
+                    <p className="mt-2 font-mono text-[8px] uppercase text-[var(--pm-subtle)]">{message.direction} · {message.delivery_status}{typeof message.metadata?.delivery_state === "string" ? " · " + message.metadata.delivery_state : ""}</p>
+                    {message.direction === "outbound" && message.delivery_status === "queued" && ["sending", "outcome_unknown"].includes(String(message.metadata?.delivery_state || "")) && selectedThread && <button type="button" onClick={() => void reconcileMessage(message.id)} className="mt-2 rounded-lg border border-amber-500/30 px-2 py-1 text-[9px] text-amber-300">I checked provider: not delivered</button>}
                   </div>)}
                 </div>
               )}
-              <p className="mt-5 border-t border-white/[.07] pt-4 text-[10px] leading-5 text-[var(--pm-subtle)]">Message delivery will be enabled only through a verified provider adapter with the correct account permissions and platform policy checks.</p>
+              {(() => {
+                const activeThread = threads.find((thread) => thread.id === selectedThread);
+                if (!activeThread) return null;
+                if (!["gmail", "whatsapp"].includes(activeThread.provider)) {
+                  return <p className="mt-5 border-t border-white/[.07] pt-4 text-[10px] leading-5 text-[var(--pm-subtle)]">Outbound delivery is not enabled for {activeThread.provider}. You can inspect history, but no message will be sent.</p>;
+                }
+                return (
+                  <form onSubmit={sendMessage} className="mt-5 space-y-3 border-t border-white/[.07] pt-4">
+                    <p className="text-[10px] text-[var(--pm-muted)]">Recipient: <span className="font-medium text-[var(--pm-text)]">{activeThread.provider === "gmail" ? (activeThread.contact_email || activeThread.sender_email || "not linked") : (activeThread.contact_phone || "not linked")}</span></p>
+                    {activeThread.provider === "gmail" && <input value={outboundSubject} onChange={(event) => setOutboundSubject(event.target.value)} maxLength={998} placeholder={"Subject · " + (activeThread.title || "New message")} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs" />}
+                    <textarea value={outboundBody} onChange={(event) => setOutboundBody(event.target.value)} required maxLength={activeThread.provider === "whatsapp" ? 4096 : 10000} rows={4} placeholder={activeThread.provider === "whatsapp" ? "Write a WhatsApp message…" : "Write an email…"} className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-xs leading-5" />
+                    <label className="flex items-start gap-2 text-[10px] leading-5 text-[var(--pm-muted)]"><input type="checkbox" checked={confirmOutbound} onChange={(event) => setConfirmOutbound(event.target.checked)} className="mt-1" /><span>I confirm that PAMASMMA should send this message to the external recipient shown by this conversation. This action cannot be recalled.</span></label>
+                    <button type="submit" disabled={sendingMessage || !confirmOutbound || !outboundBody.trim() || (activeThread.provider === "gmail" && !(outboundSubject.trim() || activeThread.title?.trim()))} className="rounded-xl bg-[var(--pm-accent-strong)] px-4 py-3 text-xs font-semibold text-[#15201b] disabled:opacity-40">{sendingMessage ? "Sending…" : "Confirm & send via " + activeThread.provider}</button>
+                    <p className="text-[9px] leading-4 text-[var(--pm-subtle)]">Delivery is recorded only after provider acceptance. If a network failure leaves the result uncertain, PAMASMMA will block automatic resend to prevent duplicate messages.</p>
+                  </form>
+                );
+              })()}
             </section>
           </div>
         )}
