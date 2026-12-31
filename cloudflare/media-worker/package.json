@@ -1,0 +1,13 @@
+{
+  "name": "pamasmma-cloudflare-media-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "deploy:staging": "wrangler deploy --config wrangler.toml",
+    "deploy:production": "wrangler deploy --config wrangler.production.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
