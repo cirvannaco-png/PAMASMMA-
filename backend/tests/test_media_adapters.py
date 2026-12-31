@@ -1,6 +1,7 @@
 from types import SimpleNamespace
-from pydantic import SecretStr
+
 import pytest
+from pydantic import SecretStr
 
 from app.media import adapters
 
