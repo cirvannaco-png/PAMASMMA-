@@ -13,12 +13,14 @@ from pathlib import Path
 
 from sqlalchemy import text
 
+from app.asset_memory.service import register_asset, retrieve_asset_memories
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.embeddings.service import embed_text
 from app.intelligence.contracts import MemoryItem, MemoryType
 from app.knowledge.extractors import ExtractedSegment, extract_document
 from app.runtime import memory_store
+from app.storage.r2 import R2ObjectStorage
 
 settings = get_settings()
 log = logging.getLogger(__name__)
@@ -144,11 +146,31 @@ async def ingest_file(
         }
 
     source_id = str(uuid.uuid4())
+    source_uuid = uuid.UUID(source_id)
     media_type = Path(safe_filename).suffix.lower().lstrip(".")
+    detected_content_type = content_type or "application/octet-stream"
+    storage = R2ObjectStorage(settings)
+    object_key = None
+    retained_content = data
+    storage_state = "database"
+    if storage.enabled:
+        try:
+            stored = await storage.upload(
+                user_id=user_id, object_id=source_uuid, filename=safe_filename,
+                data=data, content_type=detected_content_type,
+            )
+            object_key = stored.key
+            retained_content = None
+            storage_state = "r2"
+        except Exception as exc:
+            log.exception("Knowledge source R2 persistence failed", extra={"source_id": source_id})
+            raise RuntimeError("Knowledge file could not be durably stored; ingestion was stopped.") from exc
     source_metadata = {
-        "content_type": content_type or "application/octet-stream",
+        "content_type": detected_content_type,
         "hash_algorithm": "sha256",
         "filename": safe_filename,
+        "object_key": object_key,
+        "storage_state": storage_state,
     }
 
     if settings.is_persistent:
@@ -172,6 +194,13 @@ async def ingest_file(
                     "mode": mode,
                     "metadata": json.dumps(source_metadata),
                 },
+            )
+            await register_asset(
+                session, user_id=user_id, source_type="knowledge", source_id=source_uuid,
+                filename=safe_filename, media_type=detected_content_type,
+                size_bytes=len(data), content_hash=digest, storage_key=object_key,
+                content_data=retained_content, storage_state=storage_state,
+                metadata={"training_mode": mode, "status": "processing"},
             )
             await session.commit()
     else:
@@ -422,7 +451,17 @@ async def delete_source(user_id: str, source_id: str) -> bool:
         return True
 
     assert AsyncSessionLocal is not None
+    object_key = None
     async with AsyncSessionLocal() as session:
+        asset = await session.execute(
+            text("""
+                SELECT storage_key FROM pamasmma_asset_memory
+                WHERE source_type='knowledge' AND source_id=:id AND user_id=:user_id
+            """),
+            {"id": source_id, "user_id": user_id},
+        )
+        asset_row = asset.first()
+        object_key = asset_row.storage_key if asset_row else None
         result = await session.execute(
             text(
                 "DELETE FROM pamasmma_knowledge_sources "
@@ -430,8 +469,22 @@ async def delete_source(user_id: str, source_id: str) -> bool:
             ),
             {"id": source_id, "user_id": user_id},
         )
+        deleted = bool(getattr(result, "rowcount", 0))
+        if deleted:
+            await session.execute(
+                text("""
+                    DELETE FROM pamasmma_asset_memory
+                    WHERE source_type='knowledge' AND source_id=:id AND user_id=:user_id
+                """),
+                {"id": source_id, "user_id": user_id},
+            )
         await session.commit()
-        return bool(getattr(result, "rowcount", 0))
+    if deleted and object_key:
+        try:
+            await R2ObjectStorage(settings).delete(key=object_key)
+        except Exception:
+            log.exception("Knowledge source R2 cleanup failed", extra={"source_id": source_id})
+    return deleted
 
 
 async def retrieve_knowledge_items(
@@ -524,6 +577,9 @@ async def retrieve_knowledge_items(
             )
         )
 
+    # Images, videos and original uploads share the same searchable asset
+    # memory index as extracted knowledge documents.
+    results.extend(await retrieve_asset_memories(query, user_id, limit=limit))
     results.sort(key=lambda item: item.score, reverse=True)
     return results[:limit]
 

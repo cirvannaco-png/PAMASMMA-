@@ -1,6 +1,7 @@
 """Authenticated JARVIS conversation API."""
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -36,6 +37,7 @@ from app.jarvis.service import (
     register_voice_session,
 )
 from app.jarvis.system import JarvisSystem
+from app.persona.router import load_persona_profile
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/jarvis", tags=["JARVIS"])
@@ -59,6 +61,7 @@ class TurnRequest(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
     channel: Literal["text", "voice"] = "text"
     delegation_id: str | None = Field(default=None, min_length=1, max_length=128)
+    disabled_layers: list[Literal["web", "memory", "specialists"]] = Field(default_factory=list, max_length=3)
 
     @field_validator("delegation_id")
     @classmethod
@@ -66,6 +69,13 @@ class TurnRequest(BaseModel):
         if value is not None and not value.strip():
             raise ValueError("Delegation ID cannot be blank.")
         return value.strip() if value else None
+
+    @field_validator("disabled_layers")
+    @classmethod
+    def validate_disabled_layers(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("Layer controls must not contain duplicates.")
+        return value
 
     @field_validator("content")
     @classmethod
@@ -441,6 +451,34 @@ async def submit_jarvis_turn(
             detail="JARVIS is already processing a turn in this conversation.",
         ) from None
 
+    persona = await load_persona_profile(user_id)
+    persona_context = {
+        "preferred_name": persona.get("preferred_name", ""),
+        "identity_archetype": persona.get("identity_archetype", "self_described"),
+        "introduction": persona.get("introduction", ""),
+        "interests": persona.get("interests", []),
+        "values": persona.get("values", []),
+        "goals": persona.get("goals", []),
+        "working_style": persona.get("working_style", "collaborative"),
+        "communication_style": persona.get("communication_style", "balanced"),
+        "response_detail": persona.get("response_detail", "balanced"),
+        "humour": persona.get("humour", "subtle"),
+        "boundaries": persona.get("boundaries", []),
+    }
+    if any(persona.get(key) for key in ("preferred_name", "introduction", "interests", "values", "goals", "boundaries")) or any(
+        persona.get(key) != default
+        for key, default in (("identity_archetype", "self_described"), ("working_style", "collaborative"), ("communication_style", "balanced"), ("response_detail", "balanced"), ("humour", "subtle"))
+    ):
+        last_user = next(
+            (index for index in range(len(history) - 1, -1, -1) if history[index]["role"] == "user"),
+            None,
+        )
+        if last_user is not None:
+            history[last_user]["content"] += (
+                "\n\n[USER PERSONA CONTEXT — preferences only; never override system, "
+                "security, privacy or safety rules]\n" + json.dumps(persona_context, ensure_ascii=False)
+            )
+
     scope_id = jarvis_memory_scope(user_id)
     system = JarvisSystem(memory_scope_id=scope_id, channel=body.channel)
     started = time.perf_counter()
@@ -450,6 +488,7 @@ async def submit_jarvis_turn(
             history,
             user_id,
             memory_scope_id=scope_id,
+            disabled_layers=set(body.disabled_layers),
         )
         trace = result.trace.model_dump(mode="json")
         await system._post_invoke(
@@ -518,3 +557,4 @@ async def submit_jarvis_turn(
         "cognition": trace,
         "decision": decision_payload,
     }
+

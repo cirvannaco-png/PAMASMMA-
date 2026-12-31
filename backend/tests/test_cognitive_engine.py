@@ -73,6 +73,50 @@ def test_specialist_router_routes_by_domain_signals():
     assert "S1" in routed
 
 
+@pytest.mark.asyncio
+async def test_persistent_belief_insert_binds_owner_id(monkeypatch):
+    from app.intelligence import persistence
+
+    captured = []
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return None
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def execute(self, statement, parameters):
+            captured.append((str(statement), parameters))
+            return FakeResult()
+
+        async def commit(self):
+            return None
+
+    monkeypatch.setattr(persistence, "settings", SimpleNamespace(is_persistent=True))
+    monkeypatch.setattr(persistence, "AsyncSessionLocal", FakeSession)
+
+    belief = {
+        "statement": "MCP OAuth is failing",
+        "evidence_type": "fact",
+        "confidence": 0.88,
+        "reliability": 0.75,
+        "source": "explicit_user_statement",
+        "subject": "MCP",
+        "predicate": "is",
+        "object": "failing",
+    }
+    result = await persistence.upsert_belief("owner-123", belief)
+
+    assert result
+    assert captured[0][1]["user_id"] == "owner-123"
+    assert captured[1][1]["user_id"] == "owner-123"
+
+
 def test_memory_score_prioritizes_reliable_recent_outcome():
     from app.embeddings.service import _score_memory
 

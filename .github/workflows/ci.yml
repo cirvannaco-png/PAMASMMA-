@@ -1,8 +1,9 @@
 name: PAMASMMA CI
+# Include Prime 2.4 durable execution and offline-sync validation.
 
 on:
   push:
-    branches: [main, develop, fix/production-hardening, feature/website-completion]
+    branches: [main, develop, fix/production-hardening, feature/website-completion, feat/prime-24-final, feat/prime-native-internal-tools]
   pull_request:
     branches: [main]
 
@@ -48,6 +49,7 @@ jobs:
           PERSISTENCE_MODE: memory
           MODEL_PROVIDER: kernel
           EMBEDDING_PROVIDER: local
+          RUN_MCP_REMOTE_PROVIDER_SMOKE: "1"
         run: pytest tests/ -v --cov=app --cov-report=xml --cov-report=term-missing
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -135,9 +137,11 @@ jobs:
             psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE pamasmma_restore"
           docker run --rm --network host -e PGPASSWORD -v "$RUNNER_TEMP:/backup" postgres:18 \
             pg_restore -h 127.0.0.1 -U pamasmma -d pamasmma_restore --no-owner --no-privileges --exit-on-error /backup/pamasmma.dump
+          source_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
+            psql -h 127.0.0.1 -U pamasmma -d pamasmma -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
           restored_head=$(docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d pamasmma_restore -tA -c "SELECT version_num FROM alembic_version LIMIT 1")
-          test "$restored_head" = "019"
+          test "$restored_head" = "$source_head"
           docker run --rm --network host -e PGPASSWORD postgres:18 \
             psql -h 127.0.0.1 -U pamasmma -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE pamasmma_restore"
           echo "Postgres backup restored successfully at Alembic head $restored_head."
@@ -202,6 +206,21 @@ jobs:
           NEXT_PUBLIC_API_URL: https://pamasmma-api-free.onrender.com/api/v1
         run: npm run build
 
+  browser-worker:
+    name: Cloudflare Browser Worker — Syntax & Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Validate browser worker JavaScript
+        run: node --check cloudflare/browser-worker/src/index.js
+      - name: Validate Wrangler configuration
+        run: node -e "JSON.parse(require('node:fs').readFileSync('cloudflare/browser-worker/wrangler.jsonc', 'utf8'))"
+
   staging-smoke:
     name: Render Free API, CORS, frontend and founder auth smoke
     runs-on: ubuntu-latest
@@ -236,6 +255,52 @@ jobs:
           assert data.get('persistence') == 'postgres', data
           print('API readiness endpoint confirms durable Postgres-backed session state.')
           PY
+      - name: Verify public MCP OAuth client metadata on production and staging
+        env:
+          PROD_API: https://pamasmma-api-free.onrender.com
+          STAGING_API: https://pamasmma-api-staging-free.onrender.com
+        run: |
+          set -euo pipefail
+          for api in "$PROD_API" "$STAGING_API"; do
+            echo "Checking public MCP OAuth metadata: $api"
+            valid=0
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error --retry 2 --retry-delay 5 --retry-max-time 90 --retry-all-errors --connect-timeout 15 --max-time 90 \
+                "$api/api/v1/integrations/mcp/oauth/client-metadata.json" -o /tmp/mcp-oauth-metadata.json; then
+                if API_BASE="$api" python - <<'PY'
+          import json
+          import os
+          from urllib.parse import urlparse
+
+          api = os.environ["API_BASE"].rstrip("/")
+          with open("/tmp/mcp-oauth-metadata.json", encoding="utf-8") as f:
+              data = json.load(f)
+          metadata_url = f"{api}/api/v1/integrations/mcp/oauth/client-metadata.json"
+          callback_url = f"{api}/api/v1/integrations/mcp/oauth/cimd/callback"
+          assert data.get("client_id") == metadata_url, data
+          assert data.get("application_type") == "web", data
+          assert data.get("redirect_uris") == [callback_url], data
+          assert data.get("token_endpoint_auth_method") == "none", data
+          assert "authorization_code" in data.get("grant_types", []), data
+          assert "code" in data.get("response_types", []), data
+          assert urlparse(callback_url).scheme == "https", callback_url
+          print(f"CIMD metadata valid for {api}; callback={callback_url}")
+          PY
+                then
+                  valid=1
+                  break
+                fi
+              fi
+              echo "Deployment is still propagating for $api (attempt $attempt/30); retrying in 20 seconds."
+              sleep 20
+            done
+            test "$valid" = "1" || {
+              echo "Public MCP OAuth metadata did not converge for $api." >&2
+              exit 1
+            }
+          done
+          echo "Production and staging both publish valid, deployment-specific CIMD metadata."
+
       - name: Verify frontend and API CORS contract
         env:
           API_BASE: https://pamasmma-api-free.onrender.com
@@ -318,14 +383,27 @@ jobs:
           API_BASE: https://pamasmma-api-free.onrender.com
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
-            -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
-            -H 'Content-Type: application/json' \
-            --data '{"token":"deliberately-invalid-ci-credential"}')
-          test "$code" = "401" || {
-            echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
-            cat /tmp/bootstrap-login-response.json >&2
+          verified=0
+          for attempt in $(seq 1 4); do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -o /tmp/bootstrap-login-response.json -w '%{http_code}' \
+              -X POST "$API_BASE/api/v1/auth/bootstrap/login" \
+              -H 'Content-Type: application/json' \
+              --data '{"token":"deliberately-invalid-ci-credential"}')
+            if [ "$code" = "401" ]; then
+              verified=1
+              break
+            fi
+            if [ "$code" != "429" ]; then
+              echo "Expected invalid founder credential to return HTTP 401, got HTTP $code." >&2
+              cat /tmp/bootstrap-login-response.json >&2
+              exit 1
+            fi
+            echo "Shared auth rate limit active; retrying after 20 seconds (attempt $attempt/4)." >&2
+            sleep 20
+          done
+          test "$verified" = "1" || {
+            echo "Founder bootstrap login remained rate-limited and could not complete." >&2
             exit 1
           }
           echo "Founder bootstrap login rejects an invalid credential with HTTP 401."

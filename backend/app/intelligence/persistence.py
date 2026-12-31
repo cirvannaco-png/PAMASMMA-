@@ -262,9 +262,14 @@ async def upsert_belief(user_id: str, belief: dict[str, Any]) -> str:
                         object = :object,
                         status = 'active',
                         updated_at = NOW()
-                    WHERE id = :id
+                    WHERE id = :id AND user_id = :user_id
                 """),
-                {**belief, "id": existing, "statement": statement[:1000]},
+                {
+                    **belief,
+                    "id": existing,
+                    "user_id": user_id,
+                    "statement": statement[:1000],
+                },
             )
             await session.commit()
             return str(existing)
@@ -280,7 +285,12 @@ async def upsert_belief(user_id: str, belief: dict[str, Any]) -> str:
                     :reliability, :source, :subject, :predicate, :object, 'active', NOW(), NOW()
                 )
             """),
-            {**belief, "id": belief_id, "statement": statement[:1000]},
+            {
+                **belief,
+                "id": belief_id,
+                "user_id": user_id,
+                "statement": statement[:1000],
+            },
         )
         await session.commit()
         return belief_id

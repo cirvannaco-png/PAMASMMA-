@@ -1,0 +1,84 @@
+name: Android APK
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/capacitor.config.ts"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/capacitor.config.ts"
+      - ".github/workflows/android-apk.yml"
+permissions:
+  contents: read
+jobs:
+  build-debug-apk:
+    name: Build installable Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Android SDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Capacitor tooling
+        working-directory: frontend
+        run: npm install --no-save @capacitor/core@^7 @capacitor/android@^7 @capacitor/cli@^7 @capacitor/assets@^4
+      - name: Generate Android project
+        working-directory: frontend
+        run: npx cap add android
+      - name: Prepare the canonical PAMASMMA logo
+        working-directory: frontend
+        run: |
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          source = Image.open("public/brand/pamasmma-mark.webp").convert("RGBA")
+          if source.size != (1024, 1024):
+              source = source.resize((1024, 1024), Image.Resampling.LANCZOS)
+          assets = Path("assets")
+          assets.mkdir(parents=True, exist_ok=True)
+          source.save(assets / "logo.png", format="PNG")
+          PY
+      - name: Generate Android launcher and adaptive icons
+        working-directory: frontend
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#09090F' --splashBackgroundColor '#09090F'
+      - name: Build debug APK
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 --no-parallel assembleDebug
+      - name: Verify APK and branded launcher icon
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          APK="frontend/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
+          find frontend/android/app/src/main/res -type f -iname '*ic_launcher*' | grep -q .
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamasmma-prime-android-debug
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

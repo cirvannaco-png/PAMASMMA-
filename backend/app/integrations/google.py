@@ -45,11 +45,12 @@ def authorization_url(state: str) -> str:
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params)
 
 
-async def exchange_code(code: str) -> dict[str, Any]:
+async def exchange_code(code: str, redirect_uri: str | None = None) -> dict[str, Any]:
+    callback_uri = redirect_uri or settings.google_redirect_uri
     if (
         not settings.google_client_id
         or not settings.google_client_secret
-        or not settings.google_redirect_uri
+        or not callback_uri
     ):
         raise GoogleProviderError("Google OAuth is not configured.", 503)
 
@@ -60,7 +61,7 @@ async def exchange_code(code: str) -> dict[str, Any]:
                 "code": code,
                 "client_id": settings.google_client_id,
                 "client_secret": settings.google_client_secret,
-                "redirect_uri": settings.google_redirect_uri,
+                "redirect_uri": callback_uri,
                 "grant_type": "authorization_code",
             },
         )

@@ -111,18 +111,15 @@ The browser receives account identity metadata, not access or refresh tokens.
 
 PAMASMMA can plan campaigns and persist an approval state. Campaign execution remains explicitly gated. Autonomous ad spending stays disabled unless the operator deliberately enables it and the external ad account grants the corresponding permission.
 
-## 6. Process topology
+## 6. Process topology and scheduler ownership
 
-Production is split into two application processes:
+The current Render Free deployment uses two services: the API and frontend. It does **not** require or provision an always-on Render worker.
 
-- **API** (`pamasmma-api`) — HTTP, OAuth callbacks, authenticated commands, liveness/readiness.
-- **Worker** (`pamasmma-worker`) — APScheduler, scheduled social delivery, engagement sync, health reports, and recurring intelligence jobs.
+- **API** — HTTP, OAuth callbacks, authenticated commands, liveness/readiness, and signed QStash job delivery.
+- **QStash** — invokes the API's internal scheduler routes over HTTPS. Delivery signatures, PostgreSQL-backed idempotency claims, advisory locks, and retries protect execution.
+- **APScheduler worker mode** — remains available for deployments that deliberately provision a separate worker. In that topology, keep `SCHEDULER_ENABLED=false` on every API replica and `SCHEDULER_ENABLED=true` on exactly one worker.
 
-Keep `SCHEDULER_ENABLED=false` on the API and `SCHEDULER_ENABLED=true` on exactly one worker instance. This prevents scheduler duplication when the HTTP service is scaled.
-
-Start the worker with:
-
-`cd backend && python -m app.worker`
+For the Render Free topology, keep `SCHEDULER_ENABLED=false`, set `QSTASH_SCHEDULER_ENABLED=true`, configure both QStash signing keys, and set `QSTASH_SCHEDULER_BASE_URL` to the production API origin. Never enable the in-process scheduler on multiple API replicas.
 
 ## 7. Production database and cache
 
@@ -132,7 +129,7 @@ Required:
 `DATABASE_URL=<isolated PAMASMMA PostgreSQL>`
 `REDIS_URL=<isolated PAMASMMA Key Value / Redis-compatible instance>`
 
-The current schema head is migration `019`. Apply `alembic upgrade head` before admitting traffic.
+The current schema head is migration `009`.
 
 Run:
 
@@ -147,6 +144,21 @@ Scheduled social posts use:
 `queued → processing → published`
 
 Transient failures use bounded exponential backoff and a worker lease. Stale leases are recoverable. The scheduler is intentionally at-least-once across external APIs; exactly-once cannot be guaranteed generically when a provider may accept a request but the network fails before PAMASMMA records the response.
+
+For the current QStash Free schedule, the intended production cadence is:
+
+| Job | Cadence | Time zone |
+|---|---|---|
+| J1 memory purge | Daily at 02:00 | Africa/Nairobi |
+| J2 session cleanup | Hourly | UTC (hourly cadence is zone-independent) |
+| J3 behavioral audit | Daily at 06:00 | Africa/Nairobi |
+| J4 market digest | Daily at 07:00 | Africa/Nairobi |
+| J5 narrative coherence | Mondays at 08:00 | Africa/Nairobi |
+| J6 health report | Every 6 hours | UTC |
+| J7 due social posts | Every 5 minutes | UTC |
+| J8 social engagement sync | Every 30 minutes | UTC |
+
+This cadence is intentionally bounded to remain below the QStash Free allowance under normal operation. Retries consume additional messages; monitor delivery failures and daily usage. Staging schedules remain paused until staging scheduler credentials and isolation are deliberately enabled.
 
 ## 9. Final production verification
 
@@ -181,7 +193,9 @@ For observability:
 
 ## 10. Render infrastructure contract
 
-The committed `render.yaml` defines isolated production PostgreSQL, Valkey/Key Value, API, worker, and frontend services in Frankfurt. OAuth client credentials, callback URIs, bot tokens, and advertising credentials are deliberately `sync: false` and must be entered in the Render secret store.
+The committed `render.yaml` / `render.free.yaml` defines the current Free topology: production API and frontend services in Frankfurt, with PostgreSQL supplied externally. No paid Render database, Key Value, or background worker is provisioned. Recurring jobs are delivered through QStash; do not add a Render worker unless the deployment budget and plan explicitly change.
+
+OAuth client credentials, callback URIs, bot tokens, QStash signing keys, and advertising credentials are secrets and must be entered in the appropriate provider or Render secret store.
 
 The production API runs the migration command before deploy admission:
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import toast from "react-hot-toast";
-import { social } from "@/lib/api";
+import { persona, social, type PersonaBrandProfile } from "@/lib/api";
 
 type Channel = { id: string; name: string; identifier: string; disabled: boolean };
 
@@ -33,6 +33,7 @@ export function PostizContentStudio() {
   const [content, setContent] = useState("");
   const [generationMode, setGenerationMode] = useState("");
   const [notice, setNotice] = useState("");
+  const [brandProfiles, setBrandProfiles] = useState<PersonaBrandProfile[]>([]);
   const [brief, setBrief] = useState({
     brand: "",
     topic: "",
@@ -46,6 +47,19 @@ export function PostizContentStudio() {
 
   useEffect(() => {
     let cancelled = false;
+    void persona.get().then(({ profile }) => {
+      if (cancelled) return;
+      setBrandProfiles(profile.brands);
+      const first = profile.brands[0];
+      if (first) {
+        setBrief((current) => ({
+          ...current,
+          brand: current.brand || first.name,
+          audience: current.audience || first.audience,
+          tone: current.tone === "clear, confident and useful" && first.voice ? first.voice : current.tone,
+        }));
+      }
+    }).catch(() => { /* Persona is optional; manual briefs remain available. */ });
     void social.postizStatus().then(async (status) => {
       if (cancelled) return;
       setConfigured(status.configured);
@@ -104,6 +118,13 @@ export function PostizContentStudio() {
         <div style={{ color: "#6B3FFB", fontSize: 10, letterSpacing: 2 }}>PAMASMMA / CONTENT ENGINE</div>
         <h2 style={{ margin: "8px 0 5px", fontSize: 20 }}>Create a post</h2>
         <p style={{ color: "#777795", fontSize: 12, lineHeight: 1.6, marginTop: 0 }}>Build channel-ready copy from a real brief. Generated content stays editable until you save it to Postiz.</p>
+        {brandProfiles.length > 0 && <select aria-label="Use a saved brand voice" style={field} value={brandProfiles.some((item) => item.name === brief.brand) ? brief.brand : ""} onChange={(e) => {
+          const selectedBrand = brandProfiles.find((item) => item.name === e.target.value);
+          if (selectedBrand) setBrief((current) => ({ ...current, brand: selectedBrand.name, audience: selectedBrand.audience, tone: selectedBrand.voice || current.tone }));
+        }}>
+          <option value="">Choose a saved brand voice (optional)</option>
+          {brandProfiles.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+        </select>}
         <input aria-label="Brand or business" placeholder="Brand or business name" style={field} value={brief.brand} onChange={(e) => update("brand", e.target.value)} />
         <textarea aria-label="Topic or brief" placeholder="What should this post communicate?" style={{ ...field, minHeight: 90 }} value={brief.topic} onChange={(e) => update("topic", e.target.value)} />
         <input aria-label="Target audience" placeholder="Target audience" style={field} value={brief.audience} onChange={(e) => update("audience", e.target.value)} />

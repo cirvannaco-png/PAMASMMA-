@@ -22,6 +22,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
     from app.database import AsyncSessionLocal, engine
     from app.intelligence.registry import get_model_provider
     from app.redis_client import delete_session, get_session, redis_ping, set_session
+    from app.worker import get_schema_head
 
     assert engine is not None
     assert AsyncSessionLocal is not None
@@ -82,7 +83,7 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         assert await connection.scalar(text("SELECT 1")) == 1
         assert await connection.scalar(
             text("SELECT version_num FROM alembic_version")
-         ) == "019"
+         ) == get_schema_head()
         assert await connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ) is not None
@@ -157,8 +158,215 @@ async def test_durable_postgres_valkey_auth_and_kernel() -> None:
         "pamasmma_jarvis_voice_delegations",
         "pamasmma_jarvis_voice_usage",
         "pamasmma_runtime_state",
-        "pamasmma_whatsapp_inbox",
+        "pamasmma_projects",
+        "pamasmma_project_tasks",
+        "pamasmma_background_jobs",
+        "pamasmma_agent_runs",
+        "pamasmma_execution_approvals",
+        "pamasmma_contacts",
+        "pamasmma_contact_identities",
+        "pamasmma_conversations",
+        "pamasmma_messages",
     }.issubset(tables)
+
+
+    # Exercise the new project/task routes against real Postgres, including
+    # founder ownership isolation and database-level task cascade deletion.
+    from fastapi import HTTPException
+
+    from app.models.projects import ProjectTask
+    from app.routers.projects import (
+        ProjectCreate,
+        ProjectUpdate,
+        TaskCreate,
+        TaskUpdate,
+        create_project,
+        create_task,
+        delete_project,
+        delete_task,
+        get_project,
+        list_projects,
+        update_project,
+        update_task,
+    )
+
+    project_owner = "durable-project-" + uuid.uuid4().hex
+    other_owner = "durable-other-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        created = await create_project(
+            ProjectCreate(name="Durable CRUD acceptance"),
+            {"user_id": project_owner},
+            session,
+        )
+        project_id = uuid.UUID(created["project"]["id"])
+        updated_project = await update_project(
+            project_id,
+            ProjectUpdate(description="Updated by durable acceptance test"),
+            {"user_id": project_owner},
+            session,
+        )
+        assert updated_project["project"]["description"] == "Updated by durable acceptance test"
+        first_task = await create_task(
+            project_id,
+            TaskCreate(title="Create integration tests"),
+            {"user_id": project_owner},
+            session,
+        )
+        await create_task(
+            project_id,
+            TaskCreate(title="Verify cascade deletion"),
+            {"user_id": project_owner},
+            session,
+        )
+        listed = await list_projects({"user_id": project_owner}, session, 100)
+        assert listed["count"] == 1
+        assert listed["projects"][0]["task_count"] == 2
+        opened = await get_project(project_id, {"user_id": project_owner}, session)
+        assert len(opened["tasks"]) == 2
+        with pytest.raises(HTTPException) as ownership_error:
+            await get_project(project_id, {"user_id": other_owner}, session)
+        assert ownership_error.value.status_code == 404
+
+        updated = await update_task(
+            project_id,
+            uuid.UUID(first_task["task"]["id"]),
+            TaskUpdate(status="done"),
+            {"user_id": project_owner},
+            session,
+        )
+        assert updated["task"]["status"] == "done"
+        await delete_task(
+            project_id,
+            uuid.UUID(first_task["task"]["id"]),
+            {"user_id": project_owner},
+            session,
+        )
+        await delete_project(project_id, {"user_id": project_owner}, session)
+        remaining = await session.scalar(
+            select(ProjectTask.id).where(ProjectTask.project_id == project_id)
+        )
+        assert remaining is None
+        await session.commit()
+
+
+    # Durable Prime job ledger: idempotent enqueue, leased claim, project
+    # snapshot execution and owner-scoped completion survive DB boundaries.
+    from app.background.service import enqueue_job
+    from app.scheduler.qstash_router import _dispatch_one_background_job
+
+    job_owner = "durable-prime-job-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        job_project = await create_project(
+            ProjectCreate(name="Durable Prime snapshot"),
+            {"user_id": job_owner},
+            session,
+        )
+        job_project_id = uuid.UUID(job_project["project"]["id"])
+        await create_task(
+            job_project_id,
+            TaskCreate(title="Validate background execution"),
+            {"user_id": job_owner},
+            session,
+        )
+        await session.commit()
+
+        idempotency_key = "snapshot-" + uuid.uuid4().hex
+        first_job = await enqueue_job(
+            session,
+            user_id=job_owner,
+            kind="project_snapshot",
+            objective="Build a durable project progress snapshot.",
+            payload={"project_id": str(job_project_id)},
+            idempotency_key=idempotency_key,
+        )
+        duplicate_job = await enqueue_job(
+            session,
+            user_id=job_owner,
+            kind="project_snapshot",
+            objective="Duplicate request must reuse the existing job.",
+            payload={"project_id": str(job_project_id)},
+            idempotency_key=idempotency_key,
+        )
+        assert first_job["id"] == duplicate_job["id"]
+        await session.commit()
+
+        dispatch_result = await _dispatch_one_background_job("durable-prime-smoke")
+        assert dispatch_result["status"] == "processed"
+        assert dispatch_result["job_id"] == str(first_job["id"])
+        stored_status = await session.scalar(
+            text("SELECT status FROM pamasmma_background_jobs WHERE id=:id"),
+            {"id": first_job["id"]},
+        )
+        stored_result = await session.scalar(
+            text("SELECT result FROM pamasmma_background_jobs WHERE id=:id"),
+            {"id": first_job["id"]},
+        )
+        assert stored_status == "completed"
+        assert stored_result["project"]["name"] == "Durable Prime snapshot"
+        assert stored_result["tasks"]["total"] == 1
+        await session.execute(
+            text("DELETE FROM pamasmma_projects WHERE id=:id AND user_id=:user_id"),
+            {"id": job_project_id, "user_id": job_owner},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_background_jobs WHERE id=:id AND user_id=:user_id"),
+            {"id": first_job["id"], "user_id": job_owner},
+        )
+        await session.commit()
+
+
+    # Unified communications ingestion is provider-neutral and idempotent.
+    from app.communications.store import ingest_message
+
+    comms_user = "durable-comms-" + uuid.uuid4().hex
+    contact_id = uuid.uuid4()
+    provider_message_id = "msg-" + uuid.uuid4().hex
+    external_conversation_id = "thread-" + uuid.uuid4().hex
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT INTO pamasmma_contacts (id,user_id,display_name)
+                VALUES (:id,:user_id,'Durable inbox contact')
+            """),
+            {"id": contact_id, "user_id": comms_user},
+        )
+        conversation_id, inserted_first = await ingest_message(
+            session,
+            user_id=comms_user,
+            provider="telegram",
+            external_conversation_id=external_conversation_id,
+            provider_message_id=provider_message_id,
+            direction="inbound",
+            body="First durable inbound message.",
+            contact_id=contact_id,
+        )
+        same_conversation_id, inserted_duplicate = await ingest_message(
+            session,
+            user_id=comms_user,
+            provider="telegram",
+            external_conversation_id=external_conversation_id,
+            provider_message_id=provider_message_id,
+            direction="inbound",
+            body="First durable inbound message.",
+            contact_id=contact_id,
+        )
+        assert inserted_first is True
+        assert inserted_duplicate is False
+        assert same_conversation_id == conversation_id
+        unread = await session.scalar(
+            text("SELECT unread_count FROM pamasmma_conversations WHERE id=:id"),
+            {"id": conversation_id},
+        )
+        assert unread == 1
+        await session.execute(
+            text("DELETE FROM pamasmma_conversations WHERE id=:id"),
+            {"id": conversation_id},
+        )
+        await session.execute(
+            text("DELETE FROM pamasmma_contacts WHERE id=:id AND user_id=:user_id"),
+            {"id": contact_id, "user_id": comms_user},
+        )
+        await session.commit()
 
     # Founder correction lifecycle must be durable and immediately visible.
     from app.intelligence.founder_corrections import (

@@ -1,4 +1,4 @@
-# PAMASMMA v4.2.1
+# PAMASMMA v4.3.0
 
 **Governed Synthetic Executive Intelligence**  
 Provider-neutral cognitive infrastructure for the PAMASMMA assistant platform.
@@ -23,9 +23,10 @@ MEMORY + BELIEFS + WORLD MODEL
 HYPOTHESES → PLAN → SPECIALIST ROUTING
   ↓
 PROVIDER ROUTER
-  ├── Intelligence Kernel (no model key)
-  ├── Local / OpenAI-compatible model
-  └── Optional Anthropic model
+  ├── Gemini (primary hosted reasoning provider)
+  ├── Cloudflare Workers AI (routine/moderate fast path; enabled by default)
+  ├── Intelligence Kernel (local safety/fallback path)
+  └── Optional OpenAI-compatible / Anthropic providers
   ↓
 CRITIC → EVIDENCE GATE → METACOGNITIVE GOVERNOR
   ↓
@@ -206,19 +207,29 @@ GitHub Actions enforces the backend and frontend gates. Docker build validation 
 
 ## Render deployment
 
-The root `render.yaml` defines the Render deployment contract and pins the backend runtime to Python 3.11.9.
+PAMASMMA's API and frontend run on the existing Render Free services in Frankfurt. The root `render.yaml` is the production service blueprint; it does not provision paid PostgreSQL, Key Value, worker, or video-rendering resources. PostgreSQL is supplied through `DATABASE_URL`; QStash owns recurring delivery so an always-on scheduler worker is not required.
 
-The API health endpoint is:
+| Environment | Service | Plan | Deployment branch |
+|---|---|---|---|
+| Production API | `pamasmma-api-free` | Free | `main` |
+| Production frontend | `pamasmma-web-free` | Free | `main` |
+| Staging API | `pamasmma-api-staging-free` | Free | `main` |
 
-```text
-GET /health
-```
+The staging API is a separately managed Render service. The production frontend is the only frontend service currently represented in the root blueprint; do not assume a staging frontend exists.
 
-The frontend uses the API configured through `NEXT_PUBLIC_API_URL`.
+The API exposes `GET /health` and `GET /health/ready`. Render's configured health-check path and automatic-deploy trigger must match the service settings in the dashboard; the blueprint is maintained against the currently observed service contract. The current services deploy from `main` on commit. A passing GitHub Actions run is not currently a prerequisite in the live Render service settings.
 
-The production `render.yaml` now declares isolated PAMASMMA PostgreSQL and persistent Key Value resources, wires them into the API, runs Alembic before rollout, and uses `/health/ready` for traffic admission. It deliberately uses the kernel/local-embedding path so baseline production does not require an external model API key.
+### Storage and secrets
 
-Render billing is required before those durable resources can be provisioned. The existing Midas Touch2 PostgreSQL instance must not be reused, and the free `pamasmma-cache` Key Value instance must not be classified as durable production storage. The current `pamasmma-api-staging` and `pamasmma-web-staging` services are validation environments running the hardening branch.
+- Keep `pamasmma-staging` and `pamasmma-production` as separate private R2 buckets with environment-specific credentials.
+- PostgreSQL owns asset metadata, user ownership, audit history and job state; R2 owns private object bytes.
+- Never copy staging bucket credentials into production or vice versa.
+- QStash requires `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in each API environment, plus the environment-specific `QSTASH_SCHEDULER_BASE_URL`. Do not enable QStash delivery until both signing keys are configured.
+- MCP outbound access is constrained by the exact-host `MCP_ALLOWED_HOSTS` allowlist. Staging and production must use reviewed, environment-appropriate host lists.
+
+The API exposes `GET /health` and `GET /health/ready`. The current production Render API has no platform health-check path configured; the staging API uses `/health`. The root blueprint intentionally matches the currently observed production setting. If a platform health check is added later, update both the Render service and blueprint together.
+
+Render Free remains the API hosting constraint. Do not reuse the Midas Touch2 PostgreSQL instance, provision paid Render resources, or move FFmpeg/video rendering onto the API service.
 
 ## Database migrations
 
@@ -268,10 +279,18 @@ The current migration chain is linear:
   ↓
 017_image_studio_assets_brand_approvals
   ↓
-019_whatsapp_inbox
+018_prime_projects
+  ↓
+019–027_prime_execution_and_integration_hardening
+  ↓
+028_media_generation_jobs
+  ↓
+029_unified_creative_workspace
+  ↓
+030_unified_asset_memory
 ```
 
-The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that explicitly remains pending until trusted provider usage data is captured. Migration 015 adds PostgreSQL-backed runtime state, rate limits, and delivery idempotency. Migration 016 hardens public-schema access. Migration 017 adds durable Image Studio assets, brand kits, and approvals. Migration 019 adds an idempotent PostgreSQL inbox for verified WhatsApp inbound messages.
+The cognitive migrations add durable decision records, beliefs, outcomes, world-model entities/relationships, and cognitive audit state. The knowledge migrations add provenance-aware training sources/chunks and active-source deduplication/chunk-order integrity. Migration 013 adds owner-scoped JARVIS conversations, ordered text/voice transcript messages, and database-backed turn leases. Migration 014 adds durable provider voice-session registration, server-side delegation idempotency records, and a provider-usage ledger that remains pending until trusted provider usage data is captured. Migrations 015–027 extend durable runtime state, schema access hardening, Image Studio, projects, Prime execution, contacts/unified communications, persona profiles, offline intelligence, and MCP authentication/scopes. Migration 028 adds the owner-scoped asynchronous media job ledger; 029 links creative assets to projects and social workspaces; 030 adds the unified owner-scoped registry for uploaded and generated image, video and knowledge assets.
 
 ## Environment variables
 
@@ -305,9 +324,9 @@ Core settings include:
 
 ## Release status
 
-**v4.2 is integrated on `main`.** The cognitive operating system expansion has passed backend lint/type/tests, frontend type-check/lint/build, durable Postgres + Valkey integration, and Docker build validation.
+**v4.3.0 is the current application release identity on `main`.** The main branch includes the governed cognitive engine, durable execution foundations, unified creative workspace and current infrastructure hardening. CI validates backend lint/type/tests, frontend type-check/lint/build, durable PostgreSQL + Valkey integration, and Docker builds. A passing CI run does not by itself prove every external provider or deployed workflow is operational.
 
-v4.2 cognitive architecture includes:
+v4.3 cognitive architecture includes:
 - provider-neutral cognitive engine
 - deterministic no-key intelligence kernel
 - six-class memory fabric with weighted retrieval
@@ -328,9 +347,9 @@ v4.2 cognitive architecture includes:
 - runtime provider failover
 - explicit evidence and uncertainty governance
 
-### JARVIS Core — implementation in progress
+### JARVIS Core — integrated workspace; release gates remain
 
-The JARVIS implementation is being developed as PAMASMMA's dedicated assistant experience, reusing the existing CognitiveEngine rather than creating a competing reasoning stack. The current feature branch adds authenticated, PostgreSQL-backed conversations, a JARVIS-specific memory namespace, turn concurrency protection, an Android-responsive workspace, and GPT-Live WebRTC voice with client delegation to PAMASMMA's CognitiveEngine. Voice requires the existing OPENAI_API_KEY backend secret, HTTPS, and explicit microphone permission; raw audio storage is disabled and PAMASMMA persists the transcript and assistant response. Migration 014 now registers provider sessions server-side, enforces durable delegation idempotency (including transcript-hash conflict detection and cached replay), atomically commits completed voice responses with their idempotency records, and records a usage-ledger row per session. Provider usage/cost capture is not yet complete: rows remain `awaiting_provider` until a trusted provider-side usage source is integrated. Physical Android QA and independent review remain release gates. Multimodal uploads, governed tool execution, approvals, and proactive autonomy remain later phases. The JARVIS runtime has no Midas-touch2 integration and no external action tools in this phase. Do not classify this work as production-ready until the PR's backend, frontend, and durable-infrastructure CI gates pass and deployment migrations are verified.
+JARVIS is PAMASMMA's dedicated assistant experience and reuses the existing CognitiveEngine rather than creating a competing reasoning stack. Main includes authenticated, PostgreSQL-backed conversations, a JARVIS-specific memory namespace, turn concurrency protection, an Android-responsive workspace, and GPT-Live WebRTC voice with client delegation to PAMASMMA's CognitiveEngine. Voice requires the existing `OPENAI_API_KEY` backend secret, HTTPS, and explicit microphone permission; raw audio storage is disabled and PAMASMMA persists the transcript and assistant response. Migration 014 registers provider sessions server-side, enforces durable delegation idempotency (including transcript-hash conflict detection and cached replay), atomically commits completed voice responses with their idempotency records, and records a usage-ledger row per session. Provider usage/cost capture is not yet complete: rows remain `awaiting_provider` until a trusted provider-side usage source is integrated. Physical Android QA and independent review remain release gates. Multimodal uploads, governed tool execution, approvals, and proactive autonomy remain staged follow-on capabilities; do not infer unrestricted autonomy from the assistant workspace. The JARVIS runtime has no Midas-touch2 integration.
 
 The application code, durable migration path, scheduled-delivery resilience, and CI gates are production-hardened. Final launch still depends on external infrastructure provisioning and platform-side credentials/approvals: isolated durable PostgreSQL + Redis-compatible storage, real OAuth app credentials, redirect URIs, verified domains where required, platform scopes/app review, and ad-account permissions. Those controls cannot be bypassed by application code.
 
@@ -340,6 +359,46 @@ PAMASMMA includes a governed Knowledge Training subsystem for importing books, n
 ## Social Growth
 
 PAMASMMA now includes a governed social execution layer at `/social`. It provides provider-neutral account connections, publishing and scheduling, engagement synchronization and replies, analytics adapters, campaign planning, an explicit campaign approval gate, and resilient scheduled delivery with bounded retries and worker leasing. Platform adapters remain isolated from the cognitive engine. See [docs/SOCIAL_GROWTH.md](docs/SOCIAL_GROWTH.md).
+
+## Creative Intelligence and Unified Media
+
+PAMASMMA now exposes image and video work as native capabilities of the main JARVIS/Prime command workspace, rather than requiring users to begin in a separate studio. The dedicated **Creative assets** route remains available for advanced asset management; **Media Studio** remains available at `/media` for governed connected-provider workflows.
+
+### Command-workspace actions
+
+The command workspace exposes four direct actions:
+
+- **Create image** — submit a text-to-image request through the authenticated Image Studio API.
+- **Edit image** — choose an owner-owned saved image and create a new edited child asset; the original remains intact.
+- **Create video** — submit an asynchronous text-to-video job through the configured Fal provider (PixVerse V6 in the unified command action).
+- **Edit video** — choose an owner-owned completed video job and submit an edit job.
+
+Creative requests can be associated with a PAMASMMA project. The shared creative workspace stores typed links between image/video assets and projects or social workspaces, with campaign/brief and lifecycle-role metadata. This allows creative assets to participate in project and campaign workflows instead of living as isolated studio outputs.
+
+### Providers, storage and memory
+
+- Image generation/editing uses the existing Gemini-backed Image Studio adapter.
+- Hosted video inference uses Fal's asynchronous API; the API service owns provider credentials and job polling. Render Free remains the control plane; inference is not run on Render.
+- Uploaded/generated image bytes are stored privately in Cloudflare R2 when configured; PostgreSQL stores owner-scoped metadata, hashes, prompts, provenance and lifecycle records. Image Studio enforces file type, size, pixel and per-user quota checks.
+- Completed video output is copied to private R2 through a bounded streaming transfer (64 MiB maximum). Video generation/editing fails closed when the required private archive storage is unavailable; public object URLs are not the storage model.
+- Migration 030 and the Asset Memory service register uploaded/generated images, archived video outputs and Knowledge Training assets in one owner-scoped asset registry. The registry supports metadata search and controlled retrieval while preserving the underlying private-storage boundary.
+- Project/campaign links are metadata associations; they do not automatically publish media to a social account.
+
+### Approval and spend governance
+
+- Image generation/editing requires an authenticated, one-use Image Studio approval.
+- Video jobs require explicit user confirmation, an idempotency key and a server-enforced maximum-cost ceiling that must cover the backend estimate.
+- The command workspace displays a spending ceiling and requires a confirmation checkbox before submission. Displayed estimates are estimates, not guaranteed provider invoices or a substitute for the backend's authoritative estimate.
+- Creative generation does not auto-publish, schedule posts, top up provider accounts, or change billing settings. Social publishing remains a separate governed workflow with its own approval controls.
+- Provider credentials remain server-side; do not place Fal/Gemini/R2 secrets in frontend configuration, browser storage or prompts.
+
+### Staging deployment and verification snapshot
+
+On 2026-12-30, merge commit `a1d108cd2e9a1225a218e0b027a71b29c6bc89c8` (PR #200) was deployed to the existing Cloudflare staging Worker at [pamasmma.cirvanna-co.workers.dev](https://pamasmma.cirvanna-co.workers.dev). The staging deploy workflow completed successfully. The same commit's GitHub Actions CI completed successfully for backend tests/lint/type checks, frontend type-check/lint/build, Postgres + Valkey durable integration/restore checks, Cloudflare Worker validation and both Docker builds. The Render Free API/CORS/founder-auth smoke checks also passed for that commit.
+
+These checks verify deployment/build and API/auth health; they do **not** prove a paid image or video generation has been executed against live provider billing. End-to-end paid generation still requires explicit spend authorization and a controlled low-cost staging test. Production frontend deployment is not implied by the staging Worker deployment.
+
+See [docs/IMAGE_STUDIO.md](docs/IMAGE_STUDIO.md), [docs/API_FIRST_VIDEO_GENERATION.md](docs/API_FIRST_VIDEO_GENERATION.md), and [docs/media-generation-provider-integration.md](docs/media-generation-provider-integration.md) for detailed contracts, limits and provider boundaries.
 
 ## MCP Connection Catalog
 

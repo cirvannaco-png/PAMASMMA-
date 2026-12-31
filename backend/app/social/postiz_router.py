@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.auth.dependencies import get_current_user
 from app.config import get_settings
+from app.persona.router import load_persona_profile
 from app.social.content import ContentBrief, build_template_post, generation_mode
 from app.social.postiz import (
     PostizAPIError,
@@ -148,6 +149,20 @@ async def create_postiz_draft(body: CreateDraftRequest, current_user: CurrentUse
 @router.post("/content/generate")
 async def generate_content(body: GenerateContentRequest, current_user: CurrentUser) -> dict:
     """Generate channel-ready copy; never schedules or publishes it."""
+    profile = await load_persona_profile(current_user["user_id"])
+    brand_profile = next(
+        (
+            item for item in profile.get("brands", [])
+            if str(item.get("name", "")).strip().casefold() == body.brand.strip().casefold()
+        ),
+        None,
+    )
+    if brand_profile:
+        voice_parts = [body.tone, brand_profile.get("voice", "")]
+        values = brand_profile.get("values", [])
+        if values:
+            voice_parts.append("Brand values: " + ", ".join(values[:20]))
+        body = body.model_copy(update={"tone": "; ".join(part for part in voice_parts if part)})
     brief = ContentBrief(**body.model_dump())
     mode = generation_mode()
     if mode == "template_fallback":

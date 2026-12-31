@@ -40,10 +40,10 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
             <div className="relative overflow-hidden rounded-[28px] border border-white/[.09] bg-[radial-gradient(ellipse_at_top,rgba(113,88,220,.16),transparent_58%),linear-gradient(145deg,rgba(21,24,39,.96),rgba(9,11,20,.98))] px-5 py-8 text-center shadow-[0_24px_80px_rgba(0,0,0,.24)] sm:px-10 sm:py-11">
               <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#9878ff]/[.07] blur-3xl" />
               <img src="/brand/pamasmma-symbol.svg" alt="PAMASMMA" className="relative mx-auto mb-5 h-20 w-20 rounded-[24px] shadow-[0_0_42px_rgba(112,105,255,.2)] sm:h-24 sm:w-24" />
-              <div className="relative font-mono text-[9px] font-bold tracking-[.28em] text-[#b7a5ff]">YOUR PERSONAL AI COMPANION</div>
+              <div className="relative font-mono text-[9px] font-bold tracking-[.28em] text-[#dfbd78]">PAMASMMA PRIME · INTELLIGENCE IN COMMAND</div>
               <h1 className="relative mt-3 text-2xl font-semibold tracking-tight text-[#f3f0f8] sm:text-3xl">{sys.name}</h1>
               <p className="relative mx-auto mt-3 max-w-xl text-sm leading-7 text-[#a6a1b8]">
-                Your ideas, decisions and work — brought into one intelligent workspace. Start with a question or choose a prompt below.
+                Your intelligence command centre is ready. Bring a question, a decision or a live project — PAMASMMA will help connect the context and find the next move.
               </p>
               <div className="relative mt-5 inline-flex items-center gap-2 rounded-full border border-[#70d6ad]/20 bg-[#70d6ad]/[.06] px-3 py-1.5 font-mono text-[9px] tracking-[.12em] text-[#82dcb7]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#70d6ad] shadow-[0_0_10px_#70d6ad]" /> {systemId} · MALI CORE READY
@@ -110,17 +110,17 @@ export function CognitiveChatPanel({ systemId, messages, loading, cognition, onS
       </div>
 
       {/* Input */}
-      <div className="pamasmma-chat-composer" style={{ padding: "14px clamp(12px,3vw,28px) max(16px, env(safe-area-inset-bottom))", borderTop: "1px solid rgba(174,164,219,.14)", background: "rgba(15,17,27,.94)", flexShrink: 0, backdropFilter: "blur(18px)" }}>
+      <div className="pamasmma-chat-composer" style={{ padding: "14px clamp(12px,3vw,28px) max(16px, env(safe-area-inset-bottom))", borderTop: "1px solid rgba(174,164,219,.14)", background: "rgba(16,14,23,.96)", flexShrink: 0, backdropFilter: "blur(18px)" }}>
         <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
           <textarea
             rows={1}
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-            placeholder={`Address ${sys.name}…`}
+            placeholder="Ask PAMASMMA anything. Bring your context, goal or next decision…"
             style={{
-              flex: 1, background: "#0C0C22",
-              border: `1px solid ${input ? "rgba(152,120,255,.62)" : "rgba(174,164,219,.18)"}`,
+              flex: 1, background: "#100e18",
+              border: `1px solid ${input ? "rgba(223,189,120,.62)" : "rgba(223,189,120,.18)"}`,
               borderRadius: 15, padding: "14px 16px",
               color: "#DDE0F0", fontSize: 13,
               fontFamily: "inherit", outline: "none",

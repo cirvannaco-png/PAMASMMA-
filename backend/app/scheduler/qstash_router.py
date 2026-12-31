@@ -12,8 +12,9 @@ from jwt import PyJWTError
 from sqlalchemy import text
 
 from app import postgres_state as state
+from app.background.service import claim_next_job, complete_job, execute_job, fail_job
 from app.config import get_settings
-from app.database import engine
+from app.database import AsyncSessionLocal, engine
 from app.scheduler.jobs import (
     job_behavioral_consistency_audit,
     job_health_report,
@@ -103,6 +104,44 @@ def _delivery_key(jti: str) -> str:
     return hashlib.sha256(jti.encode("utf-8")).hexdigest()
 
 
+
+
+async def _dispatch_one_background_job(trigger_id: str) -> dict:
+    """Claim and execute one durable job using an existing QStash heartbeat."""
+    if AsyncSessionLocal is None:
+        raise RuntimeError("persistent_job_storage_unavailable")
+    worker_id = f"qstash-{trigger_id}-{token_urlsafe(12)}"
+    async with AsyncSessionLocal() as claim_session:
+        job = await claim_next_job(claim_session, worker_id=worker_id)
+        await claim_session.commit()
+    if job is None:
+        return {"status": "no_work"}
+
+    try:
+        async with AsyncSessionLocal() as work_session:
+            result = await execute_job(work_session, job)
+            completed = await complete_job(
+                work_session, job_id=job["id"], worker_id=worker_id, result=result
+            )
+            if not completed:
+                raise RuntimeError("job_lease_lost")
+            await work_session.commit()
+        return {"status": "processed", "job_id": str(job["id"])}
+    except Exception as exc:
+        log.exception("Background job failed during QStash heartbeat",
+                      extra={"job_id": str(job["id"]), "trigger_id": trigger_id})
+        async with AsyncSessionLocal() as failure_session:
+            await fail_job(
+                failure_session,
+                job_id=job["id"],
+                worker_id=worker_id,
+                attempts=int(job["attempts"]),
+                max_attempts=int(job["max_attempts"]),
+                error_code=(str(exc)[:80] if isinstance(exc, ValueError) else exc.__class__.__name__),
+            )
+            await failure_session.commit()
+        return {"status": "retry_scheduled", "job_id": str(job["id"])}
+
 @router.post("/{job_id}")
 async def run_scheduled_job(job_id: str, request: Request) -> dict:
     if not settings.qstash_scheduler_enabled:
@@ -142,6 +181,15 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
                 raise HTTPException(status_code=409, detail="Scheduled job is already running.")
             try:
                 await job()
+                if job_id == "J7":
+                    try:
+                        dispatch_result = await _dispatch_one_background_job("J7")
+                        log.info("Background job heartbeat processed",
+                                 extra={"trigger_id": "J7", **dispatch_result})
+                    except Exception:
+                        # Keep the existing social-post schedule successful even if
+                        # the background dispatcher is temporarily unavailable.
+                        log.exception("Background job heartbeat failed")
                 completed = await state.complete_claim("qstash_delivery", key, token, _DELIVERY_RETENTION_SECONDS)
                 if not completed:
                     raise HTTPException(status_code=503, detail="Delivery completion could not be recorded.")
@@ -161,3 +209,80 @@ async def run_scheduled_job(job_id: str, request: Request) -> dict:
         log.exception("QStash scheduler execution failed", extra={"job_id": job_id})
         await state.release_claim("qstash_delivery", key, token)
         raise HTTPException(status_code=500, detail="Scheduled job failed.") from None
+
+@router.post("/jobs/dispatch")
+async def dispatch_background_job(request: Request) -> dict:
+    """QStash-compatible durable job dispatcher for Render Free deployments."""
+    if not settings.qstash_scheduler_enabled:
+        raise HTTPException(status_code=503, detail="Scheduled job dispatch is disabled.")
+    if engine is None or AsyncSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Persistent job storage is unavailable.")
+    if not settings.qstash_scheduler_base_url:
+        raise HTTPException(status_code=503, detail="Scheduler destination URL is not configured.")
+
+    current_key = settings.qstash_current_signing_key.get_secret_value() if settings.qstash_current_signing_key else ""
+    next_key = settings.qstash_next_signing_key.get_secret_value() if settings.qstash_next_signing_key else ""
+    body = await request.body()
+    destination = (
+        f"{settings.qstash_scheduler_base_url.rstrip('/')}/internal/qstash/scheduler/jobs/dispatch"
+    )
+    claims = verify_qstash_signature(
+        request.headers.get("Upstash-Signature", ""), body, destination, current_key, next_key
+    )
+    if claims is None:
+        raise HTTPException(status_code=401, detail="Invalid QStash signature.")
+
+    delivery_key = _delivery_key(str(claims["jti"]))
+    delivery_token = token_urlsafe(24)
+    try:
+        delivery_status = await state.claim(
+            "qstash_job_dispatch", delivery_key, delivery_token, _DELIVERY_LEASE_SECONDS
+        )
+    except Exception:
+        log.exception("QStash job dispatch deduplication unavailable")
+        raise HTTPException(status_code=503, detail="Dispatch protection unavailable.") from None
+    if delivery_status == "completed":
+        return {"status": "already_completed"}
+    if delivery_status != "claimed":
+        raise HTTPException(status_code=409, detail="Dispatch delivery is already running.")
+
+    worker_id = f"qstash-{delivery_token}"
+    try:
+        async with AsyncSessionLocal() as claim_session:
+            job = await claim_next_job(claim_session, worker_id=worker_id)
+            await claim_session.commit()
+        if job is None:
+            await state.complete_claim(
+                "qstash_job_dispatch", delivery_key, delivery_token, _DELIVERY_RETENTION_SECONDS
+            )
+            return {"status": "no_work"}
+
+        try:
+            async with AsyncSessionLocal() as work_session:
+                result = await execute_job(work_session, job)
+                completed = await complete_job(
+                    work_session, job_id=job["id"], worker_id=worker_id, result=result
+                )
+                if not completed:
+                    raise RuntimeError("job_lease_lost")
+                await work_session.commit()
+        except Exception as exc:
+            log.exception("QStash background job failed", extra={"job_id": str(job["id"])})
+            async with AsyncSessionLocal() as failure_session:
+                await fail_job(
+                    failure_session, job_id=job["id"], worker_id=worker_id,
+                    attempts=int(job["attempts"]), max_attempts=int(job["max_attempts"]),
+                    error_code=(str(exc)[:80] if isinstance(exc, ValueError) else exc.__class__.__name__),
+                )
+                await failure_session.commit()
+
+        completed_delivery = await state.complete_claim(
+            "qstash_job_dispatch", delivery_key, delivery_token, _DELIVERY_RETENTION_SECONDS
+        )
+        if not completed_delivery:
+            raise RuntimeError("qstash_delivery_completion_lost")
+        return {"status": "processed", "job_id": str(job["id"])}
+    except Exception:
+        await state.release_claim("qstash_job_dispatch", delivery_key, delivery_token)
+        log.exception("QStash background dispatch failed")
+        raise HTTPException(status_code=500, detail="Background dispatch failed.") from None

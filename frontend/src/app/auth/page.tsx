@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -15,6 +15,10 @@ export default function AuthPage() {
   const { isAuthenticated, setAuth } = useAuthStore();
   const { isRestoring } = useAuth();
   const [token, setToken] = useState("");
+  const [firstAccessCode, setFirstAccessCode] = useState("");
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleCompleting, setGoogleCompleting] = useState(false);
+  const googleTicketStarted = useRef(false);
   const [loading, setLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<"waking" | "ready" | "failed">("waking");
   const [wakeAttempt, setWakeAttempt] = useState(0);
@@ -24,6 +28,30 @@ export default function AuthPage() {
   useEffect(() => {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, isRestoring, router]);
+
+  // Google returns only a short-lived, single-use ticket. Exchange it for the
+  // normal PAMASMMA session before removing all OAuth material from the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const ticket = params.get("google_ticket");
+    const googleError = params.get("google_error");
+    if (googleError) {
+      toast.error(googleError);
+      router.replace("/auth");
+      return;
+    }
+    if (!ticket || googleTicketStarted.current) return;
+    googleTicketStarted.current = true;
+    setGoogleCompleting(true);
+    void auth.googleComplete(ticket).then((session) => {
+      setAuth(session.user_id, session);
+      toast.success("Google account authenticated");
+      router.replace("/dashboard");
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Google sign-in failed");
+      router.replace("/auth");
+    }).finally(() => setGoogleCompleting(false));
+  }, [router, setAuth]);
 
   // Wake the free API while the founder enters their credential. This is
   // deliberately non-blocking and uses /health/live, not DB/cache probes.
@@ -38,19 +66,19 @@ export default function AuthPage() {
     return () => { cancelled = true; };
   }, [wakeAttempt]);
 
-  const handleLogin = async () => {
+  const handleLogin = async (submittedToken: string) => {
     if (apiStatus !== "ready") {
       toast.error("PAMASMMA is not ready yet. Wake the API before signing in.");
       return;
     }
-    if (!token.trim()) {
+    if (!submittedToken) {
       toast.error("Enter your founder bootstrap token.");
       return;
     }
     setLoading(true);
     try {
       // Credentials are submitted only after the API readiness probe succeeds.
-      const session = await auth.bootstrapLogin(token.trim());
+      const session = await auth.bootstrapLogin(submittedToken);
       setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
       setToken("");
       toast.success("PAMASMMA access granted");
@@ -59,6 +87,18 @@ export default function AuthPage() {
       toast.error(error instanceof Error ? error.message : "Founder authentication failed");
     } finally {
       setLoading(false);
+    }
+  };
+
+
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    try {
+      const result = await auth.googleStart(firstAccessCode.trim() || undefined);
+      window.location.assign(result.authorization_url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to start Google sign-in");
+      setGoogleLoading(false);
     }
   };
 
@@ -77,14 +117,14 @@ export default function AuthPage() {
     <main className="pamasmma-page min-h-screen bg-[#04040D] px-6 py-10 text-[#D0D0EC]">
       <div className="mx-auto flex min-h-[80vh] max-w-md items-center">
         <div className="pamasmma-auth-card w-full rounded-3xl border border-[#222243] bg-[#07071A] p-7 shadow-[0_30px_90px_rgba(0,0,0,.35)] sm:p-8">
-          <Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#51517A] hover:text-[#8585AD]">← PAMASMMA</Link>
-          <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">FOUNDER ACCESS</div>
-          <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome back.</h1>
+          <div className="mb-7 flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA official logo" className="h-12 w-12 rounded-2xl shadow-[0_0_28px_rgba(161,138,255,.18)]" /><div><div className="text-xs font-extrabold tracking-[.24em] text-[#f5f0e8]">PAMASMMA</div><div className="mt-1 font-mono text-[8px] tracking-[.18em] text-[#dfbd78]">PRIME · SECURE ACCESS</div></div></div><Link href="/" className="font-mono text-[9px] tracking-[0.24em] text-[#91879c] hover:text-[#dfbd78]">← PUBLIC GATEWAY</Link>
+          <div className="mt-8 font-mono text-[9px] tracking-[0.24em] text-[#8D77FF]">SECURE ACCESS</div>
+          <h1 className="mt-3 text-3xl font-semibold text-[#F0F0F8]">Welcome to PAMASMMA.</h1>
           <p className="mt-3 text-sm leading-7 text-[#777796]">
-            PAMASMMA starts the API as soon as this page opens. Your founder credential is submitted only after the API reports ready.
+            Ordinary users sign in with Google. Founder access remains separate and is available below.
           </p>
           <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            For your protection, this token is never fetched from the API or exposed in the browser. Copy the existing value from the staging Render API service environment as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
+            Founder only — this token is never fetched from the API or exposed in the browser. Copy the existing value from the production Render API service environment (the API service used by this app) as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
           </p>
           {(
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
@@ -138,22 +178,59 @@ export default function AuthPage() {
               )}
             </div>
           )}
-          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(); }}>
+
+          <div className="mt-7 rounded-2xl border border-[#29264F] bg-[#0A0A20] p-5">
+            <div className="font-mono text-[9px] tracking-[0.2em] text-[#8D77FF]">ORDINARY USER ACCESS</div>
+            <h2 className="mt-2 text-lg font-semibold text-[#F0F0F8]">Continue with Google</h2>
+            <p className="mt-2 text-xs leading-6 text-[#9999B8]">
+              First-time users enter the temporary access digit once. Returning users can leave it blank and sign in directly with Google.
+            </p>
+            <label htmlFor="first-access-code" className="mt-4 mb-2 block text-xs text-[#9999B8]">First-time access digit</label>
+            <input
+              id="first-access-code"
+              type="password"
+              value={firstAccessCode}
+              onChange={(event) => setFirstAccessCode(event.target.value.replace(/\D/g, "").slice(0, 1))}
+              inputMode="numeric"
+              maxLength={1}
+              autoComplete="off"
+              placeholder="Enter 5 only for first login"
+              className="w-full rounded-xl border border-[#25254A] bg-[#07071A] px-4 py-3 text-sm text-[#E6E6F5] outline-none placeholder:text-[#555575] focus:border-[#6B3FFB]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleGoogleLogin()}
+              disabled={googleLoading || googleCompleting}
+              className="mt-4 flex w-full items-center justify-center gap-3 rounded-xl bg-[#F2F0FF] px-4 py-3.5 text-sm font-bold text-[#171329] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-white font-bold text-[#4285F4]">G</span>
+              {googleCompleting ? "Completing Google sign-in…" : googleLoading ? "Opening Google…" : "Continue with Google"}
+            </button>
+            <p className="mt-3 text-[10px] leading-5 text-[#777796]">
+              Google accounts only. Each ordinary account receives two successful logins in total. Session refreshes do not use another login.
+            </p>
+          </div>
+
+          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(token.trim()); }}>
             <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
             <input
               id="founder-token"
+              name="token"
               type="password"
               value={token}
+              maxLength={256}
               onChange={(event) => setToken(event.target.value)}
               autoComplete="current-password"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="Enter your existing token"
+              placeholder="Founder bootstrap token"
+              aria-describedby="founder-token-help"
               className="w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-4 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
             />
+            <p id="founder-token-help" className="mt-2 text-[10px] leading-5 text-[#777796]">Maximum 256 characters. Paste the exact production secret; surrounding spaces are trimmed.</p>
             <button
               type="submit"
-              disabled={loading || apiStatus !== "ready" || !token.trim()}
+              disabled={loading || apiStatus !== "ready"}
               className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? "Verifying founder access…" : apiStatus === "waking" ? "Waking up PAMASMMA…" : apiStatus === "failed" ? "API unavailable — retry wake-up" : "Enter PAMASMMA →"}
