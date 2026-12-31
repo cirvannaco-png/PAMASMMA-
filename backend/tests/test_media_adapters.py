@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.media import adapters
+from app.media.composition import CompositionCreate
 
 
 def test_composition_provider_catalog_exposes_real_adapter_boundaries(monkeypatch) -> None:
@@ -108,3 +109,33 @@ async def test_json2video_status_normalizes_and_allowlists_output(monkeypatch):
         "output_url": "https://assets.json2video.com/renders/a.mp4",
         "error": None,
     }
+
+
+def test_composition_contract_validates_provider_shape_and_spend_ceiling() -> None:
+    valid = CompositionCreate(
+        provider="json2video",
+        payload={"scenes": [{"elements": []}]},
+        estimated_cost_usd="0.50",
+        max_cost_usd="1.00",
+        confirmed=True,
+        idempotency_key="composition-request-0001",
+    )
+    assert valid.provider == "json2video"
+    with pytest.raises(ValueError):
+        CompositionCreate(
+            provider="json2video",
+            payload={"elements": []},
+            estimated_cost_usd="0.50",
+            max_cost_usd="1.00",
+            confirmed=True,
+            idempotency_key="composition-request-0002",
+        )
+    with pytest.raises(ValueError):
+        CompositionCreate(
+            provider="shotstack",
+            payload={"timeline": {"tracks": []}, "output": {"format": "mp4"}},
+            estimated_cost_usd="1.50",
+            max_cost_usd="1.00",
+            confirmed=True,
+            idempotency_key="composition-request-0003",
+        )
