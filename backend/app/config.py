@@ -287,11 +287,17 @@ class Settings(BaseSettings):
             raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
         if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
             raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
-        if (
+        cloudflare_routing_enabled = (
             self.cloudflare_ai_fallback_enabled
             or self.cloudflare_ai_routine_enabled
             or self.cloudflare_ai_moderate_enabled
-        ) and not (all(cloudflare_ai_values) or all(browser_values)):
+        )
+        cloudflare_credentials_configured = all(cloudflare_ai_values) or all(browser_values)
+        if (
+            self.app_env in {"production", "staging"}
+            and cloudflare_routing_enabled
+            and not cloudflare_credentials_configured
+        ):
             raise ValueError(
                 "Cloudflare AI routing requires the authenticated edge worker or direct Workers AI credentials."
             )
