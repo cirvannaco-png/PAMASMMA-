@@ -142,7 +142,12 @@ export default function ContactsPage() {
   }, [isAuthenticated, isOnline, loadContacts, loadInbox]);
 
   useEffect(() => {
-    if (isAuthenticated && isOnline && userId) void syncContactsOffline();
+    if (!isAuthenticated || !isOnline || !userId) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void syncContactsOffline();
+    });
+    return () => { active = false; };
   }, [isAuthenticated, isOnline, userId, syncContactsOffline]);
 
   async function createContact(event: FormEvent<HTMLFormElement>) {
