@@ -445,7 +445,7 @@ export default function IntegrationsPage() {
       <div style={{ maxWidth: 980, margin: "0 auto" }}>
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="h-11 w-11 rounded-xl object-contain" /><div><p className="settings-kicker">PAMASMMA PRIME</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">Integrations</h1></div></div>
-          <button onClick={() => router.push("/jarvis")} style={{ background: "transparent", border: "1px solid rgba(211,224,216,.15)", color: "#aab6b0", cursor: "pointer", padding: "8px 12px", borderRadius: 10 }}>← JARVIS</button>
+          <button onClick={() => router.push("/pamasmma")} style={{ background: "transparent", border: "1px solid rgba(211,224,216,.15)", color: "#aab6b0", cursor: "pointer", padding: "8px 12px", borderRadius: 10 }}>← PAMASMMA</button>
         </header>
         <p className="mb-5 text-xs text-[var(--pm-muted)]">Connected accounts · MCP providers · approvals and audit</p>
 
