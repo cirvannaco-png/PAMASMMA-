@@ -131,3 +131,6 @@ def test_qstash_registry_covers_all_builtin_scheduler_jobs() -> None:
     assert _ALLOWED_JOBS["J1"][1].__name__ == "job_memory_purge"
     assert _ALLOWED_JOBS["J7"][1].__name__ == "job_social_due_posts"
     assert _ALLOWED_JOBS["J9"][1].__name__ == "job_whatsapp_inbox"
+    assert _ALLOWED_JOBS["J10"][1].__name__ == "job_media_status_reconcile"
+    assert _ALLOWED_JOBS["J11"][1].__name__ == "job_media_composition_reconcile"
+    assert _ALLOWED_JOBS["J8"][1].__name__ == "job_qstash_maintenance"
