@@ -1,4 +1,4 @@
-"""Runtime routing tests for configured Gemini and safe fallback diagnostics."""
+"""Runtime routing tests for configured Gemini, Cloudflare fast paths and safe fallback diagnostics."""
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +6,18 @@ import pytest
 import app.intelligence.provider_router as module
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.provider_router import ProviderRouter, ProviderSelection
+from app.config import Settings
+
+
+def test_cloudflare_routine_and_moderate_fast_paths_default_enabled():
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        persistence_mode="memory",
+        secret_key="test_secret_key_64_chars_minimum_for_tests_000000000",
+    )
+    assert settings.cloudflare_ai_routine_enabled is True
+    assert settings.cloudflare_ai_moderate_enabled is True
 
 
 def test_configured_gemini_is_selected(monkeypatch):
@@ -109,7 +121,7 @@ async def test_successful_gemini_generation_emits_safe_provider_telemetry(monkey
         (TaskComplexity.ROUTINE, False, False, "gemini"),
     ],
 )
-def test_gemini_task_aware_cloudflare_fast_path_is_opt_in(
+def test_gemini_task_aware_cloudflare_fast_path_respects_explicit_controls(
     monkeypatch, complexity, routine_enabled, moderate_enabled, expected
 ):
     monkeypatch.setattr(
