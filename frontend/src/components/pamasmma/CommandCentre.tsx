@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
 
-import { jarvis } from "@/lib/api";
-import type { JarvisConversation, JarvisMessage } from "@/lib/api";
+import { marvis } from "@/lib/api";
+import type { MarvisConversation, MarvisMessage } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { UnifiedCreativeActions } from "@/components/creative/UnifiedCreativeActions";
 
@@ -39,10 +39,10 @@ async function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 15000): 
 export default function PamasmmaPage() {
   const router = useRouter();
   const { isAuthenticated, isRestoring, logout } = useAuth();
-  const [conversations, setConversations] = useState<JarvisConversation[]>([]);
+  const [conversations, setConversations] = useState<MarvisConversation[]>([]);
   const [conversationSearch, setConversationSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<JarvisMessage[]>([]);
+  const [messages, setMessages] = useState<MarvisMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -72,7 +72,7 @@ export default function PamasmmaPage() {
     voiceSessionIdRef.current = null;
     voiceConversationIdRef.current = null;
     if (sessionId && conversationId) {
-      void jarvis.closeVoiceSession(conversationId, sessionId).catch(() => {
+      void marvis.closeVoiceSession(conversationId, sessionId).catch(() => {
         setVoiceStatus("Voice ended; server session will expire automatically");
       });
     }
@@ -123,7 +123,7 @@ export default function PamasmmaPage() {
     void (async () => {
       setLoading(true);
       try {
-        const result = await jarvis.listConversations();
+        const result = await marvis.listConversations();
         if (active) setConversations(result.conversations);
       } catch (error) {
         if (active) toast.error(error instanceof Error ? error.message : "Could not load PAMASMMA conversations.");
@@ -159,7 +159,7 @@ export default function PamasmmaPage() {
     setCognition(null);
     setLoading(true);
     try {
-      const result = await jarvis.getConversation(conversationId);
+      const result = await marvis.getConversation(conversationId);
       setMessages(result.messages);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not open conversation.");
@@ -172,7 +172,7 @@ export default function PamasmmaPage() {
     if (sending) return;
     if (voiceConnected || voiceStarting) stopVoice();
     try {
-      const result = await jarvis.createConversation();
+      const result = await marvis.createConversation();
       setConversations((previous) => [result.conversation, ...previous]);
       setSelectedId(result.conversation.id);
       setMessages([]);
@@ -189,7 +189,7 @@ export default function PamasmmaPage() {
     channel: RTCDataChannel,
   ) => {
     try {
-      const result = await jarvis.completeVoiceDelegation(conversationId, delegationId, transcript);
+      const result = await marvis.completeVoiceDelegation(conversationId, delegationId, transcript);
       setMessages((previous) => [...previous, result.turn.user_message, result.turn.assistant_message]);
       setCognition({
         provider: result.turn.cognition.provider,
@@ -219,13 +219,13 @@ export default function PamasmmaPage() {
       }
       setVoiceStatus("Listening");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "PAMASMMA could not process the voice request.");
+      toast.error(error instanceof Error ? error.message : "MARVIS could not process the voice request.");
       if (channel.readyState === "open") {
         channel.send(JSON.stringify({
           type: "session.commentary.append",
           event_id: nextPamasmmaEventId(eventSequenceRef, "error"),
           delegation_id: delegationId,
-          content: "I could not reach PAMASMMA's reasoning service just now. Please repeat your request.",
+          content: "I could not reach MARVIS's reasoning service just now. Please repeat your request.",
         }));
       }
       setVoiceStatus("Listening");
@@ -243,7 +243,7 @@ export default function PamasmmaPage() {
         throw new Error("Microphone access requires a supported browser and a secure HTTPS connection.");
       }
       if (!conversationId) {
-        const created = await jarvis.createConversation();
+        const created = await marvis.createConversation();
         conversationId = created.conversation.id;
         setSelectedId(conversationId);
         setConversations((previous) => [created.conversation, ...previous]);
@@ -365,7 +365,7 @@ export default function PamasmmaPage() {
       const localSdp = peer.localDescription?.sdp;
       if (!localSdp) throw new Error("Could not create the WebRTC offer.");
 
-      const liveSession = await jarvis.createVoiceSession(conversationId, localSdp);
+      const liveSession = await marvis.createVoiceSession(conversationId, localSdp);
       voiceSessionIdRef.current = liveSession.session_id;
       voiceConversationIdRef.current = conversationId;
       await peer.setRemoteDescription({ type: "answer", sdp: liveSession.sdp });
@@ -389,14 +389,14 @@ export default function PamasmmaPage() {
     let conversationId = selectedId;
     try {
       if (!conversationId) {
-        const created = await jarvis.createConversation();
+        const created = await marvis.createConversation();
         conversationId = created.conversation.id;
         setSelectedId(conversationId);
         setConversations((previous) => [created.conversation, ...previous]);
       }
 
       const optimisticId = `local-${Date.now()}`;
-      const optimistic: JarvisMessage = {
+      const optimistic: MarvisMessage = {
         id: optimisticId,
         sequence: messages.length + 1,
         role: "user",
@@ -407,7 +407,7 @@ export default function PamasmmaPage() {
       setMessages((previous) => [...previous, optimistic]);
 
       const disabledLayers = Object.entries(layerControls).filter(([, enabled]) => !enabled).map(([name]) => name);
-      const result = await jarvis.sendTurn(conversationId, content, disabledLayers);
+      const result = await marvis.sendTurn(conversationId, content, disabledLayers);
       setMessages((previous) => [
         ...previous.filter((message) => message.id !== optimisticId),
         result.user_message,
@@ -432,13 +432,13 @@ export default function PamasmmaPage() {
         ),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "PAMASMMA could not complete the turn.";
+      const message = error instanceof Error ? error.message : "MARVIS could not complete the turn.";
       setDraft(content);
       setSendError(message);
       toast.error(message);
       if (conversationId) {
         try {
-          const refreshed = await jarvis.getConversation(conversationId);
+          const refreshed = await marvis.getConversation(conversationId);
           if (selectedId === conversationId) setMessages(refreshed.messages);
         } catch {
           // Preserve the original error; the next conversation refresh can recover.
@@ -485,18 +485,18 @@ export default function PamasmmaPage() {
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 max-sm:px-3">
               {messages.length === 0 && !loading ? <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center py-8">
-                <div className="relative overflow-hidden rounded-[28px] border border-[#D8B76A]/15 bg-[radial-gradient(ellipse_at_top,rgba(167,139,250,.13),transparent_55%),linear-gradient(145deg,#17151F,#0D0C13)] px-6 py-9 shadow-[0_24px_90px_rgba(0,0,0,.32)] sm:px-10"><div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#A78BFA]/[.08] blur-3xl" /><div className="relative flex flex-col items-center text-center"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="mb-5 h-24 w-24 rounded-[24px] object-contain shadow-[0_0_48px_rgba(167,139,250,.24)] pm-live-mark" /><p className="font-mono text-[9px] tracking-[.3em] text-[#D8B76A]">PAMASMMA PRIME · CORE ONLINE</p><h3 className="mt-4 text-3xl font-light tracking-tight text-[#F5F0E8] sm:text-4xl">What should we work on?</h3><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#A9A1B2]">Start with a question or a task.</p></div>
+                <div className="relative overflow-hidden rounded-[28px] border border-[#D8B76A]/15 bg-[radial-gradient(ellipse_at_top,rgba(167,139,250,.13),transparent_55%),linear-gradient(145deg,#17151F,#0D0C13)] px-6 py-9 shadow-[0_24px_90px_rgba(0,0,0,.32)] sm:px-10"><div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#A78BFA]/[.08] blur-3xl" /><div className="relative flex flex-col items-center text-center"><img src="/brand/pamasmma-mark.webp" alt="PAMASMMA" className="mb-5 h-24 w-24 rounded-[24px] object-contain shadow-[0_0_48px_rgba(167,139,250,.24)] pm-live-mark" /><p className="font-mono text-[9px] tracking-[.3em] text-[#D8B76A]">MARVIS · PAMASMMA INTELLIGENCE</p><h3 className="mt-4 text-3xl font-light tracking-tight text-[#F5F0E8] sm:text-4xl">What should we work on?</h3><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#A9A1B2]">Start with a question or a task.</p></div>
                   <div className="relative mt-7 grid gap-3 sm:grid-cols-3">{[{title:"Research the world",detail:"Research with sources",prompt:"Research the latest developments in AI and cite your sources."},{title:"Think strategically",detail:"Challenge a decision",prompt:"Help me analyse a strategic decision, challenge my assumptions and recommend the strongest next step."},{title:"Move a project forward",detail:"Find the next best step",prompt:"Help me review my active projects and identify the highest-leverage next action."}].map((item) => <button key={item.title} type="button" onClick={() => setDraft(item.prompt)} className="rounded-2xl border border-white/[.08] bg-black/20 p-4 text-left transition hover:-translate-y-0.5 hover:border-[#A78BFA]/35 hover:bg-[#A78BFA]/[.06]"><span className="block text-xs font-semibold text-[#F5F0E8]">{item.title}</span><span className="mt-2 block text-[11px] leading-5 text-[#91899D]">{item.detail}</span><span className="mt-3 block text-[9px] font-semibold text-[#C4B5FD]">TRY IT →</span></button>)}</div>
                 </div>
-              </div> : <div className="mx-auto flex max-w-4xl flex-col gap-5">{messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-7 ${message.role === "user" ? "rounded-br-sm bg-gradient-to-br from-[#7256C8] to-[#4D3A88] text-white shadow-[0_10px_32px_rgba(77,58,136,.2)]" : "rounded-bl-sm border border-white/[.08] bg-[#17151F] text-[#E5DFEA]"}`}>{message.content}{message.modality === "voice" && <span className="ml-2 font-mono text-[8px] text-[#A78BFA]">VOICE</span>}</div></div>)}{sending && <div className="flex items-center gap-2 text-xs text-[#B6A9CC]"><span className="h-2 w-2 animate-pulse rounded-full bg-[#D8B76A]" /> PAMASMMA is coordinating intelligence layers…</div>}</div>}
+              </div> : <div className="mx-auto flex max-w-4xl flex-col gap-5">{messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-7 ${message.role === "user" ? "rounded-br-sm bg-gradient-to-br from-[#7256C8] to-[#4D3A88] text-white shadow-[0_10px_32px_rgba(77,58,136,.2)]" : "rounded-bl-sm border border-white/[.08] bg-[#17151F] text-[#E5DFEA]"}`}>{message.content}{message.modality === "voice" && <span className="ml-2 font-mono text-[8px] text-[#A78BFA]">VOICE</span>}</div></div>)}{sending && <div className="flex items-center gap-2 text-xs text-[#B6A9CC]"><span className="h-2 w-2 animate-pulse rounded-full bg-[#D8B76A]" /> MARVIS is thinking…</div>}</div>}
             </div>
             {cognition && <div className="border-t border-white/[.06] bg-[#100F17] px-5 py-2 font-mono text-[8px] tracking-wide text-[#8C8297] max-sm:px-3">ENGINE {cognition.provider ?? "—"} · INTENT {cognition.intent ?? "—"} · CONFIDENCE {typeof cognition.confidence === "number" ? Math.round(cognition.confidence * 100) + "%" : "—"} · MEMORY {cognition.memory_count ?? 0} · EVIDENCE {cognition.evidence_status ?? "—"}</div>}
-            <form onSubmit={submit} className="shrink-0 border-t border-white/[.07] bg-[#0D0C13]/95 p-4 backdrop-blur-xl sm:p-5"><div className="mx-auto max-w-4xl"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[8px] tracking-[.18em] text-[#A58A53]">MESSAGE PAMASMMA</span><span className="font-mono text-[8px] text-[#71697D]"></span></div>
+            <form onSubmit={submit} className="shrink-0 border-t border-white/[.07] bg-[#0D0C13]/95 p-4 backdrop-blur-xl sm:p-5"><div className="mx-auto max-w-4xl"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[8px] tracking-[.18em] text-[#A58A53]">MESSAGE MARVIS</span><span className="font-mono text-[8px] text-[#71697D]"></span></div>
               <div className="mb-2 flex flex-wrap gap-2">
                 {([{key:"web",label:"Web"},{key:"memory",label:"MEMORY"},{key:"specialists",label:"Experts"}] as const).map((item) => <button key={item.key} type="button" aria-pressed={layerControls[item.key]} onClick={() => setLayerControls((current) => ({...current,[item.key]:!current[item.key]}))} className={`rounded-full border px-3 py-1.5 font-mono text-[8px] tracking-wide transition ${layerControls[item.key] ? "border-[#A78BFA]/35 bg-[#A78BFA]/[.10] text-[#D9CCFF]" : "border-white/[.08] bg-white/[.025] text-[#71697D]"}`}>{layerControls[item.key] ? "● " : "○ "}{item.label}</button>)}
               </div>
               <UnifiedCreativeActions />
-              <div className="flex items-end gap-2 rounded-2xl border border-[#D8B76A]/25 bg-[#17151F] p-2 shadow-[0_12px_44px_rgba(0,0,0,.25)] focus-within:border-[#D8B76A]/55"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} rows={2} maxLength={12000} placeholder={voiceConnected ? "Voice conversation active…" : "Search the web, ask PAMASMMA, or give it a task…"} aria-label="PAMASMMA Prime command bar" disabled={sending || voiceConnected || voiceStarting} className="min-h-[52px] max-h-40 min-w-0 flex-1 resize-y bg-transparent px-3 py-3 text-sm leading-6 text-[#F5F0E8] outline-none placeholder:text-[#766D81] disabled:opacity-50" />
+              <div className="flex items-end gap-2 rounded-2xl border border-[#D8B76A]/25 bg-[#17151F] p-2 shadow-[0_12px_44px_rgba(0,0,0,.25)] focus-within:border-[#D8B76A]/55"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} rows={2} maxLength={12000} placeholder={voiceConnected ? "Voice conversation active…" : "Search the web, ask MARVIS, or give it a task…"} aria-label="MARVIS command bar" disabled={sending || voiceConnected || voiceStarting} className="min-h-[52px] max-h-40 min-w-0 flex-1 resize-y bg-transparent px-3 py-3 text-sm leading-6 text-[#F5F0E8] outline-none placeholder:text-[#766D81] disabled:opacity-50" />
                 <button type="button" onClick={() => voiceConnected ? stopVoice() : void startVoice()} disabled={voiceStarting || sending} title={voiceConnected ? "Close voice session" : "Start a voice conversation"} aria-label={voiceConnected ? "Stop voice conversation" : "Start voice conversation"} className={`grid h-[48px] min-w-[48px] shrink-0 place-items-center rounded-xl border px-3 text-xs transition disabled:opacity-40 ${voiceConnected ? "border-rose-400/30 bg-rose-400/10 text-rose-200" : "border-white/10 bg-white/[.04] text-[#D8B76A] hover:bg-white/[.08]"}`}>{voiceStarting ? "…" : voiceConnected ? "■" : "◉"}</button>
                 <button type="submit" disabled={sending || !draft.trim() || voiceConnected || voiceStarting} className="h-[48px] shrink-0 rounded-xl bg-gradient-to-r from-[#D8B76A] to-[#B99450] px-5 text-xs font-bold tracking-wide text-[#17120A] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{sending ? "…" : "SEND ↗"}</button></div>
               <p className="mt-2 px-1 font-mono text-[8px] tracking-wide text-[#71697D]">{voiceConnected ? voiceStatus.toUpperCase() : "Enter to send · Shift + Enter for a new line"}</p>

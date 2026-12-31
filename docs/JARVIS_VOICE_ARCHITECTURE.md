@@ -1,21 +1,21 @@
-# PAMASMMA JARVIS — Voice Architecture
+# PAMASMMA MARVIS — Voice Architecture
 
 **Status:** Initial GPT-Live WebRTC voice path implemented; production hardening remains open.  
 **Scope:** PAMASMMA only.
 
 ## Architecture decision
 
-Use GPT-Live as the low-latency speech interface, not as PAMASMMA's independent reasoning authority. Configure client delegation. The browser handles microphone/speaker WebRTC and transcript events; PAMASMMA authenticates the delegated transcript, persists it in the JARVIS conversation, runs the existing CognitiveEngine, and returns the verified result for spoken delivery.
+Use GPT-Live as the low-latency speech interface, not as PAMASMMA's independent reasoning authority. Configure client delegation. The browser handles microphone/speaker WebRTC and transcript events; PAMASMMA authenticates the delegated transcript, persists it in the MARVIS conversation, runs the existing CognitiveEngine, and returns the verified result for spoken delivery.
 
 This preserves one reasoning and evidence-governance authority across text and voice.
 
 ## Session startup
 
-1. The user explicitly presses MIC in the authenticated JARVIS workspace.
+1. The user explicitly presses MIC in the authenticated MARVIS workspace.
 2. The browser requests microphone permission and creates a WebRTC peer connection plus the `oai-events` data channel.
 3. The browser creates an SDP offer and sends it to `POST /api/v1/jarvis/conversations/{conversation_id}/voice-sessions`.
 4. The PAMASMMA backend verifies conversation ownership and sends the offer to `POST /v1/live/sessions` using the server-side `OPENAI_API_KEY`.
-5. The Live session is configured with `gpt-live-1.1`, client delegation, `vesper` voice, bounded recent text history and `store: false`. The backend sends a stable privacy-preserving JARVIS user hash in `OpenAI-Safety-Identifier` and restricts the untrusted browser data channel to transcript/delegation events, commentary append and session close.
+5. The Live session is configured with `gpt-live-1.1`, client delegation, `vesper` voice, bounded recent text history and `store: false`. The backend sends a stable privacy-preserving MARVIS user hash in `OpenAI-Safety-Identifier` and restricts the untrusted browser data channel to transcript/delegation events, commentary append and session close.
 6. Before exposing the SDP answer, the backend registers the provider session ID, owner, conversation, model, status and a one-hour server-side expiry in PostgreSQL. A matching usage-ledger row is created in `awaiting_provider` state. If registration fails, the SDP answer is not exposed to the browser. The API key never reaches the browser.
 
 ## Client delegation lifecycle
@@ -36,7 +36,7 @@ This preserves one reasoning and evidence-governance authority across text and v
 - The browser never receives the OpenAI API key.
 - GPT-Live session storage is explicitly disabled (`store: false`).
 - PAMASMMA does not upload/store raw audio in its own object storage in this phase.
-- Voice transcripts and assistant text responses are persisted in the authenticated JARVIS conversation.
+- Voice transcripts and assistant text responses are persisted in the authenticated MARVIS conversation.
 - Conversation ownership is checked before session creation and before each delegated turn.
 - Voice requests have the same cognitive API rate limit as text.
 - The voice model is instructed to delegate substantive requests and not invent completed actions.
@@ -52,7 +52,7 @@ The first voice path is functional code, but it is not yet production-certified:
 4. Provider outage, interrupted WebRTC, delayed transcript and concurrent duplicate delegation need live-provider integration tests.
 5. Physical Android microphone, speaker, Bluetooth, screen-lock and network-handoff QA remains required.
 6. The voice provider account must have GPT-Live access and a valid server-side `OPENAI_API_KEY`.
-7. The browser's client-delegation event bridge is acceptable only while JARVIS has no external action tools. Before governed tools are introduced, move delegation handling to a server-side sideband connection so tool execution never depends on a client event handler.
+7. The browser's client-delegation event bridge is acceptable only while MARVIS has no external action tools. Before governed tools are introduced, move delegation handling to a server-side sideband connection so tool execution never depends on a client event handler.
 
 ## Acceptance criteria
 

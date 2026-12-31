@@ -25,6 +25,7 @@ from app.events.handlers import (
 )
 from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
+from app.intelligence.providers.http_client import close_provider_http_client
 from app.jarvis.router import router as jarvis_router
 from app.knowledge.router import router as knowledge_router
 from app.media.composition import router as media_composition_router
@@ -134,6 +135,7 @@ async def lifespan(app: FastAPI):
     await asyncio.gather(event_bus_task, return_exceptions=True)
     await pg_event_bus.disconnect()
     await close_redis()
+    await close_provider_http_client()
     await close_db()
     log.info("PAMASMMA shutdown complete")
 

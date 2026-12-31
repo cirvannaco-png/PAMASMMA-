@@ -27,6 +27,9 @@ def test_jarvis_system_is_pamasmma_scoped_and_has_no_action_claims():
     system = JarvisSystem(jarvis_memory_scope("founder-user"))
     assert system.system_id == "JARVIS"
     assert "PAMASMMA" in system.system_name
+    assert "MARVIS" in system.system_name
+    assert "You are MARVIS" in system.directive
+    assert "You are JARVIS" not in system.directive
     assert "no action tools" in system.directive.lower()
     assert "Midas-touch2" in system.directive
 

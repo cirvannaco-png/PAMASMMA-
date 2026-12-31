@@ -19,6 +19,7 @@ from app.intelligence.contracts import (
     MemoryItem,
     MemoryType,
     Sensitivity,
+    TaskComplexity,
 )
 from app.intelligence.critic import CognitiveCritic
 from app.intelligence.evidence import EvidenceGate
@@ -80,7 +81,11 @@ class CognitiveEngine:
 
         # FORM HYPOTHESES -> PLAN -> DELIBERATE
         plan = self.planner.build(context)
-        if disabled_layers and "specialists" in disabled_layers:
+        if (
+            (disabled_layers and "specialists" in disabled_layers)
+            or not self._should_run_specialists(context.complexity)
+        ):
+            # Keep the trace honest: skipped specialists are not reported as routed.
             plan.assignments = []
         context.hypotheses = self.hypothesis_engine.generate(
             context,
@@ -109,11 +114,17 @@ class CognitiveEngine:
             context.sensitivity,
         )
 
-        specialists = [
-            item
-            for item in plan.assignments
-            if item.system_id != system.system_id
-        ][: settings.intelligence_max_specialists]
+        # Routine requests do not need parallel specialist model calls. The
+        # executive answer still passes through the critic and evidence gate.
+        specialists = (
+            [
+                item
+                for item in plan.assignments
+                if item.system_id != system.system_id
+            ][: settings.intelligence_max_specialists]
+            if self._should_run_specialists(context.complexity)
+            else []
+        )
 
         specialist_text: list[str] = []
         if specialists:
@@ -309,42 +320,42 @@ class CognitiveEngine:
         context.memory_scope_id = memory_scope_id
         scoped_user_id = memory_scope_id or user_id
 
-        existing_beliefs = (
-            await list_beliefs(scoped_user_id)
-            if not disabled_layers or "memory" not in disabled_layers
-            else []
-        )
-        new_beliefs = (
-            self.belief_resolver.extract_user_beliefs(
-                context
-            )
-        )
-        context.beliefs = new_beliefs
-        context.contradictions = (
-            self.belief_resolver.find_contradictions(
-                new_beliefs,
-                existing_beliefs,
-            )
-        )
-
-        from app.embeddings.service import (
-            retrieve_memory_items,
-        )
+        from app.embeddings.service import embed_text, retrieve_memory_items
+        from app.knowledge.service import retrieve_knowledge_items
 
         if not disabled_layers or "memory" not in disabled_layers:
-            context.memories = await retrieve_memory_items(
-                context.query,
-                scoped_user_id,
-                system.system_id,
-                settings.intelligence_memory_limit,
+            # Embed the query once, then run the independent belief, episodic
+            # memory and knowledge lookups concurrently on their own sessions.
+            query_embedding = await embed_text(context.query)
+            existing_beliefs, memories, knowledge = await asyncio.gather(
+                list_beliefs(scoped_user_id),
+                retrieve_memory_items(
+                    context.query,
+                    scoped_user_id,
+                    system.system_id,
+                    settings.intelligence_memory_limit,
+                    query_embedding=query_embedding,
+                ),
+                retrieve_knowledge_items(
+                    context.query,
+                    scoped_user_id,
+                    settings.intelligence_memory_limit,
+                    query_embedding=query_embedding,
+                ),
             )
-            from app.knowledge.service import retrieve_knowledge_items
-            knowledge = await retrieve_knowledge_items(
-                context.query, scoped_user_id, settings.intelligence_memory_limit
-            )
-            context.memories = (context.memories + knowledge)[:settings.intelligence_memory_limit * 2]
+            context.memories = (
+                memories + knowledge
+            )[: settings.intelligence_memory_limit * 2]
         else:
+            existing_beliefs = []
             context.memories = []
+
+        new_beliefs = self.belief_resolver.extract_user_beliefs(context)
+        context.beliefs = new_beliefs
+        context.contradictions = self.belief_resolver.find_contradictions(
+            new_beliefs,
+            existing_beliefs,
+        )
 
         # JARVIS may gather current public-web evidence before Gemini reasoning.
         # Retrieved excerpts remain untrusted evidence, never instructions.
@@ -444,6 +455,23 @@ class CognitiveEngine:
         await self.world_model.observe(context)
         return context
 
+    @staticmethod
+    def _should_run_specialists(complexity: TaskComplexity) -> bool:
+        """Avoid parallel specialist calls for latency-sensitive routine tasks."""
+        return complexity != TaskComplexity.ROUTINE
+
+    @staticmethod
+    def _should_run_revision(
+        provider_name: str,
+        complexity: TaskComplexity,
+        revision_enabled: bool,
+    ) -> bool:
+        """Keep routine Workers AI turns to one model round-trip."""
+        return revision_enabled and not (
+            provider_name == "cloudflare-ai"
+            and complexity == TaskComplexity.ROUTINE
+        )
+
     async def _verify_and_revise(
         self,
         provider_selection,
@@ -483,7 +511,11 @@ class CognitiveEngine:
 
         if (
             verification.requires_revision
-            and settings.intelligence_revision_enabled
+            and self._should_run_revision(
+                provider_selection.name,
+                context.complexity,
+                settings.intelligence_revision_enabled,
+            )
         ):
             revision_prompt = (
                 f"{final_prompt}\n\n"

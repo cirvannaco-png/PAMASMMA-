@@ -491,11 +491,13 @@ async def retrieve_knowledge_items(
     query: str,
     user_id: str,
     limit: int = 5,
+    query_embedding: list[float] | None = None,
 ) -> list[MemoryItem]:
     if not query.strip():
         return []
 
-    query_embedding = await embed_text(query)
+    if query_embedding is None:
+        query_embedding = await embed_text(query)
     rows = []
     if not settings.is_persistent:
         for item in memory_store.knowledge_chunks:

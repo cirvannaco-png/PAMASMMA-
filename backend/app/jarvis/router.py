@@ -1,4 +1,4 @@
-"""Authenticated JARVIS conversation API."""
+"""Authenticated MARVIS conversation API; /jarvis is a compatibility route."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ from app.jarvis.system import JarvisSystem
 from app.persona.router import load_persona_profile
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/jarvis", tags=["JARVIS"])
+router = APIRouter(prefix="/jarvis", tags=["MARVIS"])
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 DbSession = Annotated[AsyncSession | None, Depends(get_db)]
 

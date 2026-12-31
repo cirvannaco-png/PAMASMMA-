@@ -87,7 +87,8 @@ class Settings(BaseSettings):
     cloudflare_ai_api_token: SecretStr | None = None
     cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
     cloudflare_ai_gateway_id: str = "pamasmma"
-    cloudflare_ai_timeout_seconds: int = 60
+    cloudflare_ai_timeout_seconds: int = Field(default=25, ge=5, le=60)
+    cloudflare_ai_max_output_tokens: int = Field(default=1536, ge=128, le=4096)
     cloudflare_ai_fallback_enabled: bool = False
     # Task-aware fast paths are enabled by default. Sensitive requests remain
     # pinned to the local kernel; Cloudflare failures fall back to Gemini.

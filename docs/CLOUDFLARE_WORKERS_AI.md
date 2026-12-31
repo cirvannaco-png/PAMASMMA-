@@ -12,6 +12,8 @@ Configure the API service with:
 - \`CLOUDFLARE_AI_MODERATE_ENABLED=true\`
 - \`CLOUDFLARE_AI_FALLBACK_ENABLED=true\` to enable Cloudflare as a fallback when Gemini generation fails
 - \`CLOUDFLARE_AI_MODEL=@cf/zai-org/glm-4.7-flash\` (optional)
+- \`CLOUDFLARE_AI_MAX_OUTPUT_TOKENS=1536\` (bounded fast-path output; default 1,536)
+- \`CLOUDFLARE_AI_TIMEOUT_SECONDS=25\` (per-request deadline; default 25 seconds)
 - \`BROWSER_WORKER_URL=https://pamasmma-browser.cirvanna-co.workers.dev\`
 - \`BROWSER_WORKER_TOKEN=<same secret configured on the Worker>\`
 
@@ -23,7 +25,7 @@ For deployments without the shared Worker, configure \`CLOUDFLARE_AI_ACCOUNT_ID\
 
 ## Routing and privacy
 
-- Routine and moderate non-sensitive requests use Workers AI when its fast-path controls are enabled.
+- Routine and moderate non-sensitive requests use Workers AI when its fast-path controls are enabled. Routine requests skip parallel specialist model calls and a second model-based revision round-trip; deterministic critic and evidence checks still run.
 - Complex and strategic requests use Gemini.
 - If the Cloudflare fast path fails, PAMASMMA retries the request through Gemini.
 - If Gemini fails, Cloudflare is attempted only when \`CLOUDFLARE_AI_FALLBACK_ENABLED=true\`; otherwise the request fails rather than silently substituting a local low-quality answer.
