@@ -704,7 +704,7 @@ export interface JarvisVoiceDelegationResponse {
   turn: JarvisTurnResponse;
 }
 
-export const jarvis = {
+export const marvis = {
   createConversation: (title = "New conversation") =>
     apiFetch<{ conversation: JarvisConversation }>("/jarvis/conversations", {
       method: "POST",
@@ -751,6 +751,8 @@ export const jarvis = {
     ),
 };
 
+/** Legacy internal alias retained while API routes remain /jarvis. */
+export const jarvis = marvis;
 
 export const assetMemory = {
   list: (filters: { query?: string; source_type?: "image" | "video" | "knowledge"; limit?: number; offset?: number } = {}) => {
