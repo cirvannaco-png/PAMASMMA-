@@ -400,6 +400,16 @@ These checks verify deployment/build and API/auth health; they do **not** prove 
 
 See [docs/IMAGE_STUDIO.md](docs/IMAGE_STUDIO.md), [docs/API_FIRST_VIDEO_GENERATION.md](docs/API_FIRST_VIDEO_GENERATION.md), and [docs/media-generation-provider-integration.md](docs/media-generation-provider-integration.md) for detailed contracts, limits and provider boundaries.
 
+## Hybrid offline workspace
+
+PAMASMMA keeps an encrypted browser-side offline vault for project records and task changes. Mutations are queued with idempotency keys, synchronised when connectivity returns, and checked against server versions so concurrent edits become explicit conflicts rather than silent overwrites. The contacts workspace also supports encrypted offline contact creation. Private conversations, authentication responses, and general API payloads are not cached by the service worker.
+
+## WhatsApp customer assistant
+
+The WhatsApp Cloud API webhook verifies Meta's HMAC signature against the raw request body, persists inbound events to PostgreSQL, and processes them through a dedicated customer-facing persona. Unknown senders are guests by default; they receive no founder memory, MCP access, or action tools. Founder/internal identity is possible only through explicit server-side allowlisting. Outbound free-form replies respect Meta's 24-hour customer-service window.
+
+The durable WhatsApp inbox uses scheduler job J9 through signed QStash delivery. The integration remains inactive until the Meta app secret, webhook verify token, business phone-number ID, and access token are configured in the backend secret store. Do not add those secrets to frontend configuration or source control.
+
 ## MCP Connection Catalog
 
 PAMASMMA includes a curated MCP capability catalog and UI discovery layer for high-value integrations spanning executive operations, personal assistance, marketing, customer support, content creation, knowledge and observability.
