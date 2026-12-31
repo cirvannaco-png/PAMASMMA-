@@ -227,11 +227,7 @@ The API exposes `GET /health` and `GET /health/ready`. Render's configured healt
 - QStash requires `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in each API environment, plus the environment-specific `QSTASH_SCHEDULER_BASE_URL`. Do not enable QStash delivery until both signing keys are configured.
 - MCP outbound access is constrained by the exact-host `MCP_ALLOWED_HOSTS` allowlist. Staging and production must use reviewed, environment-appropriate host lists.
 
-The API health endpoint is:
-
-```text
-GET /health
-```
+The API exposes `GET /health` and `GET /health/ready`. The current production Render API has no platform health-check path configured; the staging API uses `/health`. The root blueprint intentionally matches the currently observed production setting. If a platform health check is added later, update both the Render service and blueprint together.
 
 Render Free remains the API hosting constraint. Do not reuse the Midas Touch2 PostgreSQL instance, provision paid Render resources, or move FFmpeg/video rendering onto the API service.
 
@@ -330,7 +326,7 @@ Core settings include:
 
 **v4.3.0 is the current application release identity on `main`.** The main branch includes the governed cognitive engine, durable execution foundations, unified creative workspace and current infrastructure hardening. CI validates backend lint/type/tests, frontend type-check/lint/build, durable PostgreSQL + Valkey integration, and Docker builds. A passing CI run does not by itself prove every external provider or deployed workflow is operational.
 
-v4.2 cognitive architecture includes:
+v4.3 cognitive architecture includes:
 - provider-neutral cognitive engine
 - deterministic no-key intelligence kernel
 - six-class memory fabric with weighted retrieval
