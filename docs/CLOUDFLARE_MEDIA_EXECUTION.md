@@ -28,11 +28,12 @@ inference should it publish this envelope:
   credential or raw provider token.
 
 The Worker validates the envelope and publishes it to an environment-specific
-Cloudflare Queue. The consumer forwards the envelope to a separately deployed
-HTTPS executor using a distinct secret. The executor must fetch the payload
-through an authenticated PAMASMMA API, verify ownership and consent again,
-and report state transitions to the API. Never trust queue messages as
-authorization.
+Cloudflare Queue. The implemented API executor is `POST /api/v1/media/internal/execute`.
+It requires a distinct bearer secret, validates the HMAC-derived owner reference,
+loads the already-approved durable video job from PostgreSQL, submits the Fal
+request, and records the provider request ID. Queue delivery is idempotent by job
+ID; provider submission ambiguity is failed closed to avoid duplicate billable
+submissions. Never trust queue messages as authorization.
 
 ## OpenGenerative AI
 
@@ -67,7 +68,7 @@ worker.
 - Keep Render services on Free; do not create paid Render workers.
 - Use Cloudflare Workers Free and the existing staging/production R2 buckets.
 - Cloudflare Containers are not assumed available on Free.
-- Do not enable queue consumers until an executor is deployed and verified.
+- Queue consumers are declared in the staging/production Wrangler configs but remain unattached in the live account until the API executor, environment-specific secrets, and R2 archive path are verified in staging.
 - Do not activate any paid model, hosted GPU, RunPod resource or MuAPI credits
   without explicit per-job approval.
 - Keep staging and production queues, buckets, secrets and callback URLs
@@ -80,6 +81,8 @@ worker.
 3. Invalid job kinds and malformed identifiers are rejected.
 4. A valid authorized envelope is queued and returns 202.
 5. Missing executor configuration causes retry, never silent acknowledgement.
+11. The executor rejects a mismatched owner reference, job ID, or payload reference.
+12. A queued job without a Fal request ID can be submitted once; retries after provider submission ambiguity are not resubmitted.
 6. Executor redirects are rejected; only HTTPS non-private destinations are
    accepted.
 7. Transient 429/5xx/network errors retry; permanent 4xx failures are handled
