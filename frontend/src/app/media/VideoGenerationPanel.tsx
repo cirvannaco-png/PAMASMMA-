@@ -309,6 +309,49 @@ export default function VideoGenerationPanel() {
         <a href="https://github.com/OpenMontageInc/OpenMontage" target="_blank" rel="noreferrer" style={{ color: "#B7A7F1" }}>OpenMontage production toolkit ↗</a>
       </div>
 
+      <div style={{ borderTop: "1px solid #302A43", marginTop: 20, paddingTop: 18 }}>
+        <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 1.5, fontWeight: 800 }}>MULTI-PROVIDER COMPOSITION</div>
+        <h3 style={{ color: "#EEEAF8", fontSize: 16, margin: "7px 0" }}>Render with JSON2Video, Shotstack or Creatomate</h3>
+        <p style={{ color: "#8D89A6", fontSize: 11, lineHeight: 1.6 }}>Submit native Movie JSON, Edit JSON or RenderScript/template payloads. Credentials stay server-side. Check provider pricing and enter an estimate and approved ceiling before submission.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginTop: 12 }}>
+          <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Composition provider
+            <select value={compositionProvider} onChange={(event) => { setCompositionProvider(event.target.value as typeof compositionProvider); setCompositionConfirmed(false); }} style={fieldStyle}>
+              {(["json2video", "shotstack", "creatomate"] as const).map((id) => {
+                const item = compositionProviders.find((entry) => entry.id === id);
+                return <option key={id} value={id} disabled={!item?.configured}>{item?.name || id} · {item?.configured ? "connected" : "not configured"}</option>;
+              })}
+            </select>
+          </label>
+          <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Estimated provider cost (USD)
+            <input type="number" min="0" step="0.0001" value={compositionEstimate} onChange={(event) => setCompositionEstimate(event.target.value)} placeholder="Current provider estimate" style={fieldStyle} />
+          </label>
+          <label style={{ display: "grid", gap: 6, color: "#AAA5C1", fontSize: 11 }}>Maximum approved spend (USD)
+            <input type="number" min="0.01" step="0.0001" value={compositionCeiling} onChange={(event) => setCompositionCeiling(event.target.value)} placeholder="Your approved ceiling" style={fieldStyle} />
+          </label>
+        </div>
+        <label style={{ display: "grid", gap: 7, color: "#AAA5C1", fontSize: 11, marginTop: 12 }}>Native provider payload (JSON)
+          <textarea value={compositionPayload} onChange={(event) => setCompositionPayload(event.target.value)} rows={7} maxLength={1024 * 1024} spellCheck={false} placeholder={compositionProvider === "json2video" ? '{"resolution":"full-hd","scenes":[{"duration":5,"elements":[{"type":"text","text":"PAMASMMA","style":"001"}]}]}' : compositionProvider === "shotstack" ? '{"timeline":{"tracks":[]},"output":{"format":"mp4","resolution":"preview"}}' : '{"template_id":"YOUR_TEMPLATE_ID","modifications":{},"output_format":"mp4"}'} style={{ ...fieldStyle, resize: "vertical", lineHeight: 1.55, fontFamily: "monospace" }} />
+        </label>
+        <label style={{ display: "flex", gap: 9, alignItems: "start", color: "#AAA5C1", fontSize: 11, lineHeight: 1.5, marginTop: 12 }}>
+          <input type="checkbox" checked={compositionConfirmed} onChange={(event) => setCompositionConfirmed(event.target.checked)} style={{ marginTop: 2 }} />
+          I checked the provider's current pricing and approve the estimate and maximum spend above. PAMASMMA records the ceiling; it is not a vendor-side billing cap.
+        </label>
+        <button disabled={compositionBusy || !compositionConfirmed || !compositionPayload.trim() || !compositionProviders.find((item) => item.id === compositionProvider)?.configured} onClick={() => void submitComposition()} style={{ marginTop: 12, width: "100%", border: 0, borderRadius: 9, padding: "11px 16px", background: "#B99A58", color: "#15111A", fontWeight: 800, cursor: compositionBusy ? "wait" : "pointer", opacity: compositionConfirmed ? 1 : .55 }}>
+          {compositionBusy ? "Submitting composition…" : "Approve & submit composition"}
+        </button>
+        {compositionJobs.length > 0 && <div style={{ display: "grid", gap: 9, marginTop: 14 }}>
+          {compositionJobs.map((job) => <div key={job.id} style={{ border: "1px solid #302A43", borderRadius: 9, padding: 11, background: "#0A0913" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <strong style={{ color: "#E7E1F2", fontSize: 12 }}>{job.provider}</strong>
+              <span style={{ color: job.status === "completed" ? "#8BE0B4" : job.status === "failed" ? "#F2A4A4" : "#D7C28C", fontSize: 11 }}>{statusLabel(job.status)}</span>
+            </div>
+            <div style={{ color: "#817B99", fontSize: 10, marginTop: 5 }}>Estimate USD {job.estimated_cost_usd} · approved ceiling USD {job.approved_max_cost_usd}</div>
+            {job.output_url && <video controls preload="metadata" src={job.output_url} style={{ width: "100%", maxHeight: 300, marginTop: 9, borderRadius: 8, background: "#000" }} />}
+            {job.error_code && <div style={{ color: "#F2A4A4", fontSize: 11, marginTop: 6 }}>Render failed: {job.error_code}</div>}
+          </div>)}
+        </div>}
+      </div>
+
       <div style={{ borderTop: "1px solid #272239", marginTop: 18, paddingTop: 14 }}>
         <div style={{ color: "#B99A58", fontSize: 10, letterSpacing: 1.5, fontWeight: 800 }}>GENERATION QUEUE</div>
         {jobs.length === 0 ? <p style={{ color: "#817B99", fontSize: 12, marginTop: 8 }}>No video jobs yet.</p> : <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
