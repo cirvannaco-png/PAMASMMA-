@@ -17,13 +17,13 @@ from app.browser_automation.router import router as browser_automation_router
 from app.config import get_settings
 from app.creative_workspace.router import router as creative_workspace_router
 from app.database import close_db, init_db, pg_event_bus
-from app.intelligence.providers.http_client import close_provider_http_client
 from app.events.handlers import (
     handle_cognitive_invocation,
     handle_cognitive_outcome,
     handle_override_queue,
     handle_scheduler_event,
 )
+from app.intelligence.providers.http_client import close_provider_http_client
 from app.image_studio.router import router as image_studio_router
 from app.integrations.router import router as integrations_router
 from app.jarvis.router import router as jarvis_router
