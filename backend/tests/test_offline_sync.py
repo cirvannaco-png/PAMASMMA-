@@ -47,7 +47,7 @@ def test_offline_mutation_rejects_unsupported_entity_type():
     with pytest.raises(ValidationError):
         OfflineMutation(
             idempotency_key="offline-task-change-0002",
-            entity_type="contact",
+            entity_type="unknown_entity",
             entity_id=uuid.uuid4(),
             operation="update",
             base_version=0,
