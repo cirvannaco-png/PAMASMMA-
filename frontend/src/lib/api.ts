@@ -1118,7 +1118,7 @@ export interface PrimeProjectRecord {
 
 export interface PrimeOfflineMutation {
   idempotency_key: string;
-  entity_type: "project_record" | "project_task";
+  entity_type: "project_record" | "project_task" | "contact";
   entity_id: string;
   operation: "create" | "update" | "delete";
   base_version: number;
@@ -1164,6 +1164,21 @@ export interface VideoGenerationJob {
   duration_seconds: number | null;
 }
 
+export interface MediaCompositionJob {
+  id: string;
+  provider: "json2video" | "shotstack" | "creatomate";
+  model_id: string;
+  status: "submitting" | "queued" | "in_progress" | "completed" | "failed";
+  provider_request_id: string | null;
+  estimated_cost_usd: string;
+  approved_max_cost_usd: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  output_url: string | null;
+  error_code: string | null;
+}
+
 export const videoStudio = {
   providers: () => apiFetch<{ providers: Array<Record<string, unknown>> }>("/media/providers"),
   createJob: (body: {
@@ -1190,4 +1205,16 @@ export const videoStudio = {
   ),
   listJobs: () => apiFetch<{ jobs: VideoGenerationJob[] }>("/media/jobs"),
   getJob: (id: string) => apiFetch<{ job: VideoGenerationJob }>("/media/jobs/" + encodeURIComponent(id)),
+  createComposition: (body: {
+    provider: "json2video" | "shotstack" | "creatomate";
+    payload: Record<string, unknown>;
+    estimated_cost_usd: string;
+    max_cost_usd: string;
+    confirmed: true;
+    idempotency_key: string;
+  }) => apiFetch<{ job: MediaCompositionJob; reused: boolean }>("/media/compositions", {
+    method: "POST", body: JSON.stringify(body),
+  }),
+  listCompositions: () => apiFetch<{ jobs: MediaCompositionJob[] }>("/media/compositions"),
+  getComposition: (id: string) => apiFetch<{ job: MediaCompositionJob }>("/media/compositions/" + encodeURIComponent(id)),
 };
