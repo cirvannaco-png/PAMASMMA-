@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config import Settings
 import app.intelligence.provider_router as module
 from app.intelligence.contracts import Sensitivity, TaskComplexity
 from app.intelligence.provider_router import ProviderRouter, ProviderSelection
-from app.config import Settings
 
 
 def test_cloudflare_routine_and_moderate_fast_paths_default_enabled():
