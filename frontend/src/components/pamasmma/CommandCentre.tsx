@@ -15,7 +15,7 @@ type TranscriptSegment = { endMs: number; text: string };
 
 function nextPamasmmaEventId(sequence: { current: number }, prefix: string): string {
   sequence.current += 1;
-  return `jarvis-${prefix}-${sequence.current}`;
+  return `pamasmma-${prefix}-${sequence.current}`;
 }
 
 async function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 15000): Promise<void> {
