@@ -97,7 +97,7 @@ export default function PersonaPage() {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div><p className="settings-kicker">PERSONAL INTELLIGENCE</p><h1 className="mt-2 text-3xl font-semibold">Your Persona</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--pm-muted)]">Shape how PAMASMMA understands, communicates and collaborates with you. You stay in control of every preference.</p></div>
-          <Link href="/jarvis" className="rounded-xl border border-white/10 px-4 py-2 text-xs">← PAMASMMA</Link>
+          <Link href="/pamasmma" className="rounded-xl border border-white/10 px-4 py-2 text-xs">← PAMASMMA</Link>
         </header>
 
         <section className="persona-panel grid gap-5 p-5 sm:grid-cols-2">
