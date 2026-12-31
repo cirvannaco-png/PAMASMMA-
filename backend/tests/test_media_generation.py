@@ -134,13 +134,14 @@ def test_media_gateway_owner_reference_is_opaque_and_stable():
     assert owner_ref != "founder-user-id"
 
 
-def test_media_executor_envelope_requires_job_bound_payload_reference():
-    job_id = uuid4()
-    envelope = MediaExecutorEnvelope(
-        job_id=job_id,
-        kind="video",
-        owner_ref="a" * 64,
-        payload_ref=str(job_id),
-    )
-    assert envelope.job_id == job_id
-    assert envelope.kind == "video"
+def test_media_executor_envelope_accepts_video_and_edit_jobs():
+    for kind in ("video", "edit"):
+        job_id = uuid4()
+        envelope = MediaExecutorEnvelope(
+            job_id=job_id,
+            kind=kind,
+            owner_ref="a" * 64,
+            payload_ref=str(job_id),
+        )
+        assert envelope.job_id == job_id
+        assert envelope.kind == kind
