@@ -99,6 +99,11 @@ class Settings(BaseSettings):
     browser_worker_token: SecretStr | None = None
     browser_timeout_seconds: int = Field(default=45, ge=10, le=60)
 
+    # Optional Cloudflare media queue gateway; direct Fal submission remains the fallback.
+    media_gateway_url: str | None = None
+    media_gateway_token: SecretStr | None = None
+    media_executor_token: SecretStr | None = None
+
     # Optional external public-web search provider; never exposed to clients.
     tavily_api_key: SecretStr | None = None
 
@@ -293,6 +298,17 @@ class Settings(BaseSettings):
             raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
         if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
             raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
+        media_gateway_values = (
+            self.media_gateway_url,
+            self.media_gateway_token,
+            self.media_executor_token,
+        )
+        if any(media_gateway_values) and not all(media_gateway_values):
+            raise ValueError(
+                "MEDIA_GATEWAY_URL, MEDIA_GATEWAY_TOKEN, and MEDIA_EXECUTOR_TOKEN must be configured together."
+            )
+        if self.media_gateway_url and not self.media_gateway_url.startswith("https://"):
+            raise ValueError("MEDIA_GATEWAY_URL must use HTTPS.")
         cloudflare_routing_enabled = (
             self.cloudflare_ai_fallback_enabled
             or self.cloudflare_ai_routine_enabled
