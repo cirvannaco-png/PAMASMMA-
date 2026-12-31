@@ -221,24 +221,27 @@ async def test_engine_runs_context_plan_specialists_verification_and_decision(mo
         "app.intelligence.engine.create_decision",
         AsyncMock(return_value="decision"),
     )
-    monkeypatch.setattr(
-        "app.embeddings.service.retrieve_memory_items",
-        AsyncMock(
-            return_value=[
-                MemoryItem(
-                    content="Prior validation succeeded.",
-                    memory_type=MemoryType.OUTCOME,
-                    similarity=0.9,
-                    recency=1.0,
-                    importance=0.9,
-                    reliability=0.9,
-                    outcome_relevance=1.0,
-                    contextual_fit=0.8,
-                    score=0.92,
-                )
-            ]
-        ),
+    shared_embedding = [0.01, 0.02, 0.03]
+    embed_mock = AsyncMock(return_value=shared_embedding)
+    memory_mock = AsyncMock(
+        return_value=[
+            MemoryItem(
+                content="Prior validation succeeded.",
+                memory_type=MemoryType.OUTCOME,
+                similarity=0.9,
+                recency=1.0,
+                importance=0.9,
+                reliability=0.9,
+                outcome_relevance=1.0,
+                contextual_fit=0.8,
+                score=0.92,
+            )
+        ]
     )
+    knowledge_mock = AsyncMock(return_value=[])
+    monkeypatch.setattr("app.embeddings.service.embed_text", embed_mock)
+    monkeypatch.setattr("app.embeddings.service.retrieve_memory_items", memory_mock)
+    monkeypatch.setattr("app.knowledge.service.retrieve_knowledge_items", knowledge_mock)
 
     result = await engine.run(
         s1_executive_system,
@@ -263,6 +266,9 @@ async def test_engine_runs_context_plan_specialists_verification_and_decision(mo
     assert result.trace.verification.score >= 0.78
     assert result.trace.evidence_status == "structural_only"
     assert result.decision.context["hypotheses"]
+    assert embed_mock.await_count == 1
+    assert memory_mock.await_args.kwargs["query_embedding"] is shared_embedding
+    assert knowledge_mock.await_args.kwargs["query_embedding"] is shared_embedding
 
 
 def test_planner_marks_specialists_parallel_after_context():
