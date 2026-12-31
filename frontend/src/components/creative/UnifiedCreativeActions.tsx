@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { creativeWorkspace, imageStudio, projects, videoStudio, type VideoGenerationJob } from "@/lib/api";
+import VideoGenerationPanel from "@/app/media/VideoGenerationPanel";
 
-type Mode = "image" | "video" | "edit-image" | "edit-video";
+type Mode = "image" | "video" | "edit-image" | "edit-video" | "studio";
 type Asset = Record<string, unknown>;
 
 export function UnifiedCreativeActions() {
@@ -46,7 +47,7 @@ export function UnifiedCreativeActions() {
   };
 
   const run = async () => {
-    if (!mode || prompt.trim().length < 3) return;
+    if (!mode || mode === "studio" || prompt.trim().length < 3) return;
     if (!confirmed) { toast.error("Confirm the estimated generation spend first."); return; }
     const ceiling = Number(cost);
     if (!Number.isFinite(ceiling) || ceiling <= 0) { toast.error("Enter a valid positive USD spending ceiling."); return; }
@@ -115,6 +116,7 @@ export function UnifiedCreativeActions() {
     {id:"video",label:"Create video"},
     {id:"edit-image",label:"Edit image"},
     {id:"edit-video",label:"Edit video"},
+    {id:"studio",label:"Full Media Studio"},
   ];
 
   return (
@@ -128,7 +130,10 @@ export function UnifiedCreativeActions() {
           {modes.map((item) => <button key={item.id} type="button" aria-pressed={mode===item.id} onClick={() => {setMode(mode===item.id?null:item.id);setConfirmed(false);setSourceId("");}} className={`rounded-lg border px-2.5 py-2 text-[10px] font-semibold transition ${mode===item.id?"border-[#d8b76a]/60 bg-[#d8b76a]/15 text-[#f0d79c]":"border-white/10 text-[#aaa2b5] hover:border-[#d8b76a]/40"}`}>{item.label}</button>)}
         </div>
       </div>
-      {mode && <div className="mt-3 grid gap-3">
+      {mode === "studio" && <div className="mt-3 overflow-hidden rounded-xl border border-[#b99a58]/15 bg-[#090810]">
+        <VideoGenerationPanel />
+      </div>}
+      {mode && mode !== "studio" && <div className="mt-3 grid gap-3">
         {(mode==="edit-image" || mode==="edit-video") && <label className="grid gap-1 text-[10px] text-[#aaa2b5]">Source {mode==="edit-image"?"image":"video"}
           <select value={sourceId} onChange={(e)=>setSourceId(e.target.value)} className="rounded-lg border border-white/10 bg-[#090810] p-2.5 text-xs text-white">
             <option value="">Choose a saved {mode==="edit-image"?"image":"completed video"}</option>
