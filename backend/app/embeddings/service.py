@@ -165,12 +165,14 @@ async def retrieve_memory_items(
     system_id: str,
     limit: int = 5,
     max_age_days: int = 90,
+    query_embedding: list[float] | None = None,
 ) -> list[MemoryItem]:
     if not query.strip():
         return []
 
     try:
-        query_embedding = await embed_text(query)
+        if query_embedding is None:
+            query_embedding = await embed_text(query)
         cutoff = datetime.now(UTC) - timedelta(days=max_age_days)
         candidate_limit = max(limit * 5, 25)
 
