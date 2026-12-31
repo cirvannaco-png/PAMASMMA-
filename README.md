@@ -408,6 +408,14 @@ These checks verify deployment/build and API/auth health; they do **not** prove 
 
 See [docs/IMAGE_STUDIO.md](docs/IMAGE_STUDIO.md), [docs/API_FIRST_VIDEO_GENERATION.md](docs/API_FIRST_VIDEO_GENERATION.md), and [docs/media-generation-provider-integration.md](docs/media-generation-provider-integration.md) for detailed contracts, limits and provider boundaries.
 
+## Cloudflare media execution
+
+Video-generation and video-edit jobs can be dispatched through the dedicated Cloudflare media gateway and environment-specific Queues. The API keeps the approved job and provider payload in PostgreSQL; queue messages contain only the job ID, an HMAC-derived owner reference and a payload reference. The internal executor revalidates ownership and uses the existing Fal API key. Direct Fal submission remains a fallback for known pre-enqueue gateway configuration failures.
+
+Staging has an attached single-concurrency queue consumer, bounded retries and a dead-letter queue. A synthetic missing-job message successfully traversed the queue-to-Render executor path and drained to zero backlog without starting a billable media job. Production queue consumption remains disabled until the production R2 bucket credentials are configured and verified.
+
+OpenMontage remains a local/companion-runtime option; it is not executed inside Cloudflare Workers. Open Generative AI/MuAPI is a separate governed provider/MCP path and may require paid provider credits.
+
 ## Hybrid offline workspace
 
 PAMASMMA keeps an encrypted browser-side offline vault for project records and task changes. Mutations are queued with idempotency keys, synchronised when connectivity returns, and checked against server versions so concurrent edits become explicit conflicts rather than silent overwrites. The contacts workspace also supports encrypted offline contact creation. Private conversations, authentication responses, and general API payloads are not cached by the service worker.
