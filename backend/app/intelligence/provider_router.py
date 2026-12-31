@@ -42,8 +42,8 @@ class ProviderRouter:
         ):
             return ProviderSelection("kernel", KernelProvider())
 
-        # Opt-in task-aware routing keeps the existing Gemini production path
-        # unchanged until staging explicitly enables the corresponding flags.
+        # Task-aware routing sends routine/moderate non-sensitive requests to
+        # Workers AI by default. Complex/strategic work remains on Gemini.
         # Sensitive requests have already been constrained to the local kernel above.
         if configured == "gemini" and sensitivity != Sensitivity.SENSITIVE:
             use_cloudflare = (
