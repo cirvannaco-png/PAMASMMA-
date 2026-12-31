@@ -1,4 +1,4 @@
-# PAMASMMA v4.2.1
+# PAMASMMA v4.3.0
 
 **Governed Synthetic Executive Intelligence**  
 Provider-neutral cognitive infrastructure for the PAMASMMA assistant platform.
@@ -23,9 +23,10 @@ MEMORY + BELIEFS + WORLD MODEL
 HYPOTHESES → PLAN → SPECIALIST ROUTING
   ↓
 PROVIDER ROUTER
-  ├── Intelligence Kernel (no model key)
-  ├── Local / OpenAI-compatible model
-  └── Optional Anthropic model
+  ├── Gemini (primary hosted reasoning provider)
+  ├── Cloudflare Workers AI (routine/moderate fast path; enabled by default)
+  ├── Intelligence Kernel (local safety/fallback path)
+  └── Optional OpenAI-compatible / Anthropic providers
   ↓
 CRITIC → EVIDENCE GATE → METACOGNITIVE GOVERNOR
   ↓
@@ -206,7 +207,25 @@ GitHub Actions enforces the backend and frontend gates. Docker build validation 
 
 ## Render deployment
 
-The root `render.yaml` defines the Render deployment contract and pins the backend runtime to Python 3.11.9.
+PAMASMMA's API and frontend run on the existing Render Free services in Frankfurt. The root `render.yaml` is the production service blueprint; it does not provision paid PostgreSQL, Key Value, worker, or video-rendering resources. PostgreSQL is supplied through `DATABASE_URL`; QStash owns recurring delivery so an always-on scheduler worker is not required.
+
+| Environment | Service | Plan | Deployment branch |
+|---|---|---|---|
+| Production API | `pamasmma-api-free` | Free | `main` |
+| Production frontend | `pamasmma-web-free` | Free | `main` |
+| Staging API | `pamasmma-api-staging-free` | Free | `main` |
+
+The staging API is a separately managed Render service. The production frontend is the only frontend service currently represented in the root blueprint; do not assume a staging frontend exists.
+
+The API exposes `GET /health` and `GET /health/ready`. Render's configured health-check path and automatic-deploy trigger must match the service settings in the dashboard; the blueprint is maintained against the currently observed service contract. The current services deploy from `main` on commit. A passing GitHub Actions run is not currently a prerequisite in the live Render service settings.
+
+### Storage and secrets
+
+- Keep `pamasmma-staging` and `pamasmma-production` as separate private R2 buckets with environment-specific credentials.
+- PostgreSQL owns asset metadata, user ownership, audit history and job state; R2 owns private object bytes.
+- Never copy staging bucket credentials into production or vice versa.
+- QStash requires `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in each API environment, plus the environment-specific `QSTASH_SCHEDULER_BASE_URL`. Do not enable QStash delivery until both signing keys are configured.
+- MCP outbound access is constrained by the exact-host `MCP_ALLOWED_HOSTS` allowlist. Staging and production must use reviewed, environment-appropriate host lists.
 
 The API health endpoint is:
 
@@ -214,11 +233,7 @@ The API health endpoint is:
 GET /health
 ```
 
-The frontend uses the API configured through `NEXT_PUBLIC_API_URL`.
-
-The production `render.yaml` now declares isolated PAMASMMA PostgreSQL and persistent Key Value resources, wires them into the API, runs Alembic before rollout, and uses `/health/ready` for traffic admission. It deliberately uses the kernel/local-embedding path so baseline production does not require an external model API key.
-
-Render billing is required before those durable resources can be provisioned. The existing Midas Touch2 PostgreSQL instance must not be reused, and the free `pamasmma-cache` Key Value instance must not be classified as durable production storage. The current `pamasmma-api-staging` and `pamasmma-web-staging` services are validation environments running the hardening branch.
+Render Free remains the API hosting constraint. Do not reuse the Midas Touch2 PostgreSQL instance, provision paid Render resources, or move FFmpeg/video rendering onto the API service.
 
 ## Database migrations
 
@@ -313,7 +328,7 @@ Core settings include:
 
 ## Release status
 
-**v4.2 is integrated on `main`.** The cognitive operating system expansion has passed backend lint/type/tests, frontend type-check/lint/build, durable Postgres + Valkey integration, and Docker build validation.
+**v4.3.0 is the current application release identity on `main`.** The main branch includes the governed cognitive engine, durable execution foundations, unified creative workspace and current infrastructure hardening. CI validates backend lint/type/tests, frontend type-check/lint/build, durable PostgreSQL + Valkey integration, and Docker builds. A passing CI run does not by itself prove every external provider or deployed workflow is operational.
 
 v4.2 cognitive architecture includes:
 - provider-neutral cognitive engine
