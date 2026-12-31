@@ -54,6 +54,12 @@ services:
         sync: false
       - key: R2_ENDPOINT_URL
         sync: false
+      - key: MEDIA_GATEWAY_URL
+        sync: false
+      - key: MEDIA_GATEWAY_TOKEN
+        sync: false
+      - key: MEDIA_EXECUTOR_TOKEN
+        sync: false
       - key: CLOUDFLARE_AI_ROUTINE_ENABLED
         value: "true"
       - key: CLOUDFLARE_AI_MODERATE_ENABLED
