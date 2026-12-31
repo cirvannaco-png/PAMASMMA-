@@ -1,4 +1,4 @@
-"""PAMASMMA v4.2 — Configuration
+"""PAMASMMA v4.3.0 — Configuration
 Provider-neutral intelligence with explicit durable/ephemeral persistence modes.
 """
 from functools import lru_cache
@@ -72,9 +72,35 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: int = 60
+    gemini_max_output_tokens: int = Field(default=8192, ge=1024, le=8192)
+    gemini_thinking_budget_routine: int = Field(default=512, ge=0, le=24576)
+    gemini_thinking_budget_moderate: int = Field(default=1024, ge=0, le=24576)
+    gemini_thinking_budget_complex: int = Field(default=3072, ge=0, le=24576)
+    gemini_thinking_budget_strategic: int = Field(default=6144, ge=0, le=24576)
+    gemini_thinking_level: str = "high"
     gemini_image_api_key: SecretStr | None = None
     gemini_image_model: str = "gemini-3.1-flash-lite-image"
     gemini_image_timeout_seconds: int = 180
+
+    # Optional Cloudflare Workers AI fallback. Disabled unless explicitly enabled.
+    cloudflare_ai_account_id: str | None = None
+    cloudflare_ai_api_token: SecretStr | None = None
+    cloudflare_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+    cloudflare_ai_gateway_id: str = "pamasmma"
+    cloudflare_ai_timeout_seconds: int = 60
+    cloudflare_ai_fallback_enabled: bool = False
+    # Task-aware fast paths are enabled by default. Sensitive requests remain
+    # pinned to the local kernel; Cloudflare failures fall back to Gemini.
+    cloudflare_ai_routine_enabled: bool = True
+    cloudflare_ai_moderate_enabled: bool = True
+
+    # Isolated Cloudflare Browser Run and Workers AI edge gateway.
+    browser_worker_url: str | None = None
+    browser_worker_token: SecretStr | None = None
+    browser_timeout_seconds: int = Field(default=45, ge=10, le=60)
+
+    # Optional external public-web search provider; never exposed to clients.
+    tavily_api_key: SecretStr | None = None
 
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
@@ -141,9 +167,15 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: str | None = None
     google_redirect_uri: str | None = None
+    # Separate OpenID Connect callback for PAMASMMA account sign-in.
+    google_auth_redirect_uri: str = "https://pamasmma-api-free.onrender.com/api/v1/auth/google/callback"
+    ordinary_user_enrollment_code: SecretStr = Field(
+        default=SecretStr("5"),
+        validation_alias="PAMASMMA_USER_ENROLLMENT_CODE",
+    )
     # MCP egress allowlist: exact hostnames approved for outbound tool execution.
     mcp_allowed_hosts: list[str] = []
-    mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/callback"
+    mcp_oauth_redirect_uri: str = "http://localhost:8000/api/v1/integrations/mcp/oauth/cimd/callback"
     # Optional public HTTPS OAuth Client ID Metadata Document URL. When a provider
     # advertises CIMD support, the MCP SDK uses this instead of dynamic registration.
     mcp_oauth_client_metadata_url: str | None = None
@@ -189,7 +221,7 @@ class Settings(BaseSettings):
     social_whatsapp_phone_number_id: str | None = None
     social_whatsapp_founder_wa_id: str | None = None
     social_whatsapp_authorized_users: dict[str, str] = Field(default_factory=dict)
-    social_whatsapp_customer_context: str = ""
+    social_whatsapp_customer_context: str = Field(default="", max_length=12000)
     social_whatsapp_app_secret: SecretStr | None = None
     social_whatsapp_webhook_verify_token: SecretStr | None = None
     social_autopilot_enabled: bool = False
@@ -253,6 +285,40 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic.")
         if self.model_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when MODEL_PROVIDER=gemini.")
+        cloudflare_ai_values = (self.cloudflare_ai_account_id, self.cloudflare_ai_api_token)
+        if any(cloudflare_ai_values) and not all(cloudflare_ai_values):
+            raise ValueError("CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN must be configured together.")
+        browser_values = (self.browser_worker_url, self.browser_worker_token)
+        if any(browser_values) and not all(browser_values):
+            raise ValueError("BROWSER_WORKER_URL and BROWSER_WORKER_TOKEN must be configured together.")
+        if self.browser_worker_url and not self.browser_worker_url.startswith("https://"):
+            raise ValueError("BROWSER_WORKER_URL must use HTTPS.")
+        cloudflare_routing_enabled = (
+            self.cloudflare_ai_fallback_enabled
+            or self.cloudflare_ai_routine_enabled
+            or self.cloudflare_ai_moderate_enabled
+        )
+        cloudflare_credentials_configured = all(cloudflare_ai_values) or all(browser_values)
+        if (
+            self.app_env in {"production", "staging"}
+            and cloudflare_routing_enabled
+            and not cloudflare_credentials_configured
+        ):
+            raise ValueError(
+                "Cloudflare AI routing requires the authenticated edge worker or direct Workers AI credentials."
+            )
+        if self.gemini_thinking_level not in {"low", "medium", "high"}:
+            raise ValueError("GEMINI_THINKING_LEVEL must be low, medium, or high.")
+        if any(
+            budget > self.gemini_max_output_tokens
+            for budget in (
+                self.gemini_thinking_budget_routine,
+                self.gemini_thinking_budget_moderate,
+                self.gemini_thinking_budget_complex,
+                self.gemini_thinking_budget_strategic,
+            )
+        ):
+            raise ValueError("Gemini thinking budgets must not exceed GEMINI_MAX_OUTPUT_TOKENS.")
         if self.model_provider == "openai-compatible" and not self.model_api_base_url:
             raise ValueError("MODEL_API_BASE_URL is required for openai-compatible provider.")
         return self
