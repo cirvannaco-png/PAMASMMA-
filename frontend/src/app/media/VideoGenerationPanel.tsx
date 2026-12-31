@@ -337,7 +337,7 @@ export default function VideoGenerationPanel() {
         </label>
         <label style={{ display: "flex", gap: 9, alignItems: "start", color: "#AAA5C1", fontSize: 11, lineHeight: 1.5, marginTop: 12 }}>
           <input type="checkbox" checked={compositionConfirmed} onChange={(event) => setCompositionConfirmed(event.target.checked)} style={{ marginTop: 2 }} />
-          I checked the provider's current pricing and approve the estimate and maximum spend above. PAMASMMA records the ceiling; it is not a vendor-side billing cap.
+          I checked the provider&apos;s current pricing and approve the estimate and maximum spend above. PAMASMMA records the ceiling; it is not a vendor-side billing cap.
         </label>
         <button disabled={compositionBusy || !compositionConfirmed || !compositionPayload.trim() || !compositionProviders.find((item) => item.id === compositionProvider)?.configured} onClick={() => void submitComposition()} style={{ marginTop: 12, width: "100%", border: 0, borderRadius: 9, padding: "11px 16px", background: "#B99A58", color: "#15111A", fontWeight: 800, cursor: compositionBusy ? "wait" : "pointer", opacity: compositionConfirmed ? 1 : .55 }}>
           {compositionBusy ? "Submitting composition…" : "Approve & submit composition"}
