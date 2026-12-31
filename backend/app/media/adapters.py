@@ -24,7 +24,7 @@ PROVIDER_HOSTS = {
         "shotstack-api-v1-output.s3-ap-southeast-2.amazonaws.com",
         "cdn.shotstack.io",
     },
-    "creatomate": {"cdn.creatomate.com"},
+    "creatomate": {"cdn.creatomate.com", "f002.backblazeb2.com"},
 }
 
 
@@ -113,6 +113,8 @@ def _safe_output(provider: str, value: Any) -> str | None:
         or parsed.hostname.lower() not in PROVIDER_HOSTS[provider]
     ):
         return None
+    if provider == "creatomate" and parsed.hostname.lower() == "f002.backblazeb2.com" and not parsed.path.startswith("/file/creatomate-"):
+        return None
     return value
 
 
@@ -179,7 +181,7 @@ async def status(provider: str, provider_job_id: str) -> dict[str, Any]:
             if provider == "json2video":
                 response = await client.get(
                     "https://api.json2video.com/v2/movies",
-                    params={"project": provider_job_id, "format": "simple"},
+                    params={"project": provider_job_id},
                     headers={"x-api-key": key},
                 )
                 response.raise_for_status()
