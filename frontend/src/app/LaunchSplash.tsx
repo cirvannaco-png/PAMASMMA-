@@ -7,8 +7,10 @@ export function LaunchSplash() {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = window.setTimeout(() => setFading(true), 1900);
-    const hideTimer = window.setTimeout(() => setVisible(false), 2550);
+    // The splash is a visual brand treatment, never a readiness gate.
+    // Keep it brief so slow API wake-ups cannot block the usable app shell.
+    const fadeTimer = window.setTimeout(() => setFading(true), 350);
+    const hideTimer = window.setTimeout(() => setVisible(false), 850);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
@@ -21,7 +23,7 @@ export function LaunchSplash() {
     <div
       role="status"
       aria-label="PAMASMMA is launching"
-      className={`pm-launch fixed inset-0 z-[100] grid h-[100dvh] w-screen place-items-center overflow-hidden transition-opacity duration-700 ease-out motion-reduce:transition-none ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
+      className={`pm-launch fixed inset-0 z-[100] grid h-[100dvh] w-screen place-items-center overflow-hidden transition-opacity duration-500 ease-out motion-reduce:transition-none ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
     >
       <div className="pm-launch-aurora absolute inset-0" aria-hidden="true" />
       <div className="pm-launch-orbit pm-launch-orbit-one" aria-hidden="true" />
