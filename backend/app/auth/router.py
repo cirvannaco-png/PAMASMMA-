@@ -243,6 +243,13 @@ async def bootstrap_login(body: BootstrapLoginRequest, request: Request) -> dict
         )
 
     user_id = settings.founder_user_id
+    auth_state = await get_auth_status(user_id)
+    if not auth_state.get("setup_required", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Founder bootstrap login is disabled after authentication setup. Use your registered TOTP code or passkey.",
+        )
+
     session_id = await create_auth_session(user_id, {"method": "bootstrap"})
     return {
         "access_token": issue_access_token(user_id, session_id),
