@@ -11,6 +11,7 @@ import {
 } from "@simplewebauthn/browser";
 import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
+import type { AuthTokens } from "@/types";
 import { Button } from "@/components/ui";
 
 interface WebAuthnRegisterProps {
@@ -21,7 +22,7 @@ interface WebAuthnRegisterProps {
 
 interface WebAuthnAuthProps {
   userId: string;
-  onComplete: () => void;
+  onComplete: (tokens: AuthTokens) => void;
 }
 
 // ── Registration ──────────────────────────────────────────────────────────────
@@ -75,9 +76,9 @@ export function WebAuthnAuth({ userId, onComplete }: WebAuthnAuthProps) {
     try {
       const options = await auth.webauthnAuthBegin(userId);
       const credential = await startAuthentication(options as any);
-      await auth.webauthnAuthComplete(userId, credential as any);
+      const tokens = await auth.webauthnAuthComplete(userId, credential as any);
       toast.success("WebAuthn authentication verified ✓");
-      onComplete();
+      onComplete(tokens);
     } catch (e: any) {
       if (e.name === "NotAllowedError") {
         toast.error("Authentication cancelled or timed out");
