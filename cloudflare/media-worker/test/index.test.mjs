@@ -68,3 +68,67 @@ test("oversized request is rejected", async () => {
   }), env);
   assert.equal(response.status, 413);
 });
+
+
+test("chunked request without content-length is bounded while streaming", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("x".repeat(70 * 1024)));
+      controller.close();
+    },
+  });
+  const response = await worker.fetch(new Request("https://media.test/v1/jobs", {
+    method: "POST",
+    headers: { authorization: "Bearer secret", "content-type": "application/json" },
+    body: stream,
+    duplex: "half",
+  }), {
+    INGRESS_TOKEN: "secret",
+    MEDIA_JOBS: { send: async () => { throw new Error("must not enqueue"); } },
+  });
+
+  assert.equal(response.status, 413);
+});
+
+test("private IP executor targets fail closed and retry the queue message", async () => {
+  let retried = false;
+  let acknowledged = false;
+  await worker.queue({
+    messages: [{
+      body: { job_id: "job-123456" },
+      ack() { acknowledged = true; },
+      retry() { retried = true; },
+    }],
+  }, {
+    MEDIA_EXECUTOR_URL: "https://127.0.0.1/internal",
+    MEDIA_EXECUTOR_TOKEN: "secret",
+  });
+
+  assert.equal(retried, true);
+  assert.equal(acknowledged, false);
+});
+
+test("executor authentication and server failures are retried, never acknowledged", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const status of [401, 403, 503]) {
+      let retried = false;
+      let acknowledged = false;
+      globalThis.fetch = async () => new Response("failed", { status });
+      await worker.queue({
+        messages: [{
+          body: { job_id: "job-123456" },
+          ack() { acknowledged = true; },
+          retry() { retried = true; },
+        }],
+      }, {
+        MEDIA_EXECUTOR_URL: "https://executor.pamasmma.app/v1/execute",
+        MEDIA_EXECUTOR_TOKEN: "secret",
+      });
+      assert.equal(retried, true, "status " + status + " must retry");
+      assert.equal(acknowledged, false, "status " + status + " must not be acknowledged");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
