@@ -122,7 +122,7 @@ export default function AuthPage() {
       toast.error("TOTP sign-in is not available for this account.");
       return;
     }
-    if (!/^\\d{6}$/.test(totpCode.trim())) {
+    if (!/^\d{6}$/.test(totpCode.trim())) {
       toast.error("Enter the current six-digit authenticator code.");
       return;
     }
