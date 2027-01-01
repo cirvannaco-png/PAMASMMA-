@@ -13,22 +13,59 @@ function safeExecutorUrl(value) {
   if (!value) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
+  if (url.protocol !== "https:" || url.username || url.password || url.hash ||
+      (url.port && url.port !== "443")) return null;
   const host = url.hostname.toLowerCase();
+  // The executor is an operator-configured public service, never an IP literal
+  // or local hostname. Requiring a DNS name also excludes IPv6 and alternate
+  // numeric IPv4 representations that evade dotted-quad checks.
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host === "metadata.google.internal" || /^127\./.test(host) || /^10\./.test(host) ||
-      /^192\.168\./.test(host) || /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === "[::1]" ||
-      host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
+      host.endsWith(".internal") || host === "metadata.google.internal" ||
+      !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) {
+    return null;
+  }
   return url;
+}
+
+function equalSecret(left, right) {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a[index] ^ b[index];
+  return difference === 0;
 }
 
 async function readJsonLimited(request) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) throw new Error("body_too_large");
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new Error("body_too_large");
-  return JSON.parse(text);
+  if (!request.body) throw new Error("invalid_json");
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new Error("body_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(body));
 }
 
 export default {
@@ -44,7 +81,8 @@ export default {
       return json({ error: "media_gateway_not_configured" }, 503);
     }
     const authorization = request.headers.get("authorization") || "";
-    if (authorization !== `Bearer ${env.INGRESS_TOKEN}`) {
+    const suppliedToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!equalSecret(suppliedToken, env.INGRESS_TOKEN)) {
       return json({ error: "unauthorized" }, 401);
     }
     let payload;
@@ -96,11 +134,10 @@ export default {
         }));
         if (response.status >= 200 && response.status < 300) {
           message.ack();
-        } else if (response.status === 429 || response.status >= 500) {
-          message.retry({ delaySeconds: 60 });
         } else {
-          // Permanent contract/auth failures should not loop forever.
-          message.ack();
+          // Never acknowledge a failed delivery: Cloudflare retries and moves
+          // exhausted messages to the configured dead-letter queue.
+          message.retry({ delaySeconds: response.status === 429 ? 60 : 30 });
         }
       } catch {
         message.retry({ delaySeconds: 60 });
