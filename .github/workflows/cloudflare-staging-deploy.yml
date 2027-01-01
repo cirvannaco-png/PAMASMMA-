@@ -49,3 +49,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run cf:deploy:staging
+
+      - name: Smoke-test the deployed staging application
+        working-directory: .
+        env:
+          PAMASMMA_STAGING_URL: https://pamasmma.cirvanna-co.workers.dev
+        run: |
+          set -euo pipefail
+          headers="$RUNNER_TEMP/pamasmma-staging-headers.txt"
+          body="$RUNNER_TEMP/pamasmma-staging-auth.html"
+          status=$(curl --silent --show-error --output "$body" --dump-header "$headers" \
+            --write-out '%{http_code}' --retry 12 --retry-delay 5 --retry-connrefused \
+            --retry-all-errors "$PAMASMMA_STAGING_URL/auth")
+          test "$status" = "200" || {
+            echo "::error::Staging /auth returned HTTP $status"
+            exit 1
+          }
+          grep -qi '^content-type: text/html' "$headers"
+          grep -qi '<html' "$body"
+          echo "Cloudflare staging /auth returned HTTP 200 with an HTML application document."
