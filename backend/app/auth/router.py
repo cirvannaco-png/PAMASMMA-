@@ -35,6 +35,7 @@ from app.auth.service import (
     verify_totp_for_user,
 )
 from app.config import get_settings
+from app.middleware.rate_limit import get_client_ip
 from app.redis_client import check_rate_limit, get_session
 
 log = logging.getLogger(__name__)
@@ -82,7 +83,7 @@ class GoogleLoginCompleteRequest(BaseModel):
 
 
 async def _enforce_rate_limit(request: Request, key: str, limit: int) -> None:
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     allowed, _remaining = await check_rate_limit(
         f"{key}:{client_ip}",
         limit,
