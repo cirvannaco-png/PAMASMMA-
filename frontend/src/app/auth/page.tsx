@@ -345,7 +345,7 @@ export default function AuthPage() {
             <div className="mt-3 text-center" aria-live="polite">
               <p role="status" className="text-[11px] leading-5 text-[#9999B8]">
                 {apiStatus === "waking"
-                  ? "Starting the free API. This can take up to 90 seconds after inactivity; your token has not been submitted."
+                  ? "Starting the free API. Waiting up to 10 seconds; your token has not been submitted. If it is still waking, retry in a moment."
                   : "The API did not become ready. Your token has not been submitted."}
               </p>
               {apiStatus === "failed" && (
