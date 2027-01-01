@@ -7,8 +7,8 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
-import app.auth.router as auth_router
 import app.auth.google_login as google_login
+import app.auth.router as auth_router
 
 
 def _request() -> Request:
