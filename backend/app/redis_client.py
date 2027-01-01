@@ -17,7 +17,12 @@ redis_client = None
 
 
 async def set_session(session_id: str, data: dict, ttl: int | None = None) -> None:
-    ttl = ttl or settings.redis_session_ttl_seconds
+    if ttl is None:
+        # A refresh token must never outlive its server-side session.
+        ttl = max(
+            settings.redis_session_ttl_seconds,
+            settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
+        )
     if not settings.is_persistent:
         memory_store.sessions[session_id] = dict(data)
         return
@@ -28,6 +33,14 @@ async def get_session(session_id: str) -> dict | None:
     if not settings.is_persistent:
         return memory_store.sessions.get(session_id)
     raw = await state.get("session", session_id)
+    return cast(dict | None, json.loads(raw) if raw else None)
+
+
+async def consume_session(session_id: str) -> dict | None:
+    """Atomically consume a live session, preventing concurrent token rotation."""
+    if not settings.is_persistent:
+        return memory_store.sessions.pop(session_id, None)
+    raw = await state.take("session", session_id)
     return cast(dict | None, json.loads(raw) if raw else None)
 
 
