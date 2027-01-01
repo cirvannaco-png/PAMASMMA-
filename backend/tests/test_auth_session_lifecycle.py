@@ -50,7 +50,7 @@ async def test_configured_longer_session_ttl_is_preserved(monkeypatch):
 
     await redis_client.set_session("session-id", {"user_id": "founder"})
 
-    assert put.await_args.kwargs["ttl"] == 10 * 24 * 60 * 60
+    assert put.await_args.args[3] == 10 * 24 * 60 * 60
 
 
 @pytest.mark.asyncio
