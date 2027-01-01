@@ -27,6 +27,17 @@ ROUTE_LIMITS = [
 GLOBAL_LIMIT = 120
 
 
+def get_client_ip(request: Request) -> str:
+    """Resolve the same proxy-aware client identity for all rate limiters."""
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        values = [value.strip() for value in forwarded.split(",") if value.strip()]
+        if values:
+            # Render/proxies append the connecting client; ignore untrusted prefixes.
+            return values[-1]
+    return request.client.host if request.client else "unknown"
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Per-IP rate limiting with graceful Redis degradation."""
 
@@ -37,7 +48,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path in {"/health", "/", "/docs", "/openapi.json"} or path.startswith("/health/"):
             return cast(Response, await call_next(request))
 
-        client_ip = self._get_client_ip(request)
+        client_ip = get_client_ip(request)
 
         allowed, remaining = await check_rate_limit(
             f"global:{client_ip}",
@@ -69,14 +80,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     def _get_client_ip(request: Request) -> str:
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            values = [value.strip() for value in forwarded.split(",") if value.strip()]
-            if values:
-                # Render/proxies append the connecting client; using the
-                # right-most value avoids trusting an attacker-supplied prefix.
-                return values[-1]
-        return request.client.host if request.client else "unknown"
+        """Backward-compatible wrapper for callers of the former helper."""
+        return get_client_ip(request)
 
     @staticmethod
     def _too_many(reset_in: int, detail: str) -> JSONResponse:
