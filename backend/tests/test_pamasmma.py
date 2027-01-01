@@ -336,7 +336,7 @@ async def test_refresh_token_requires_live_session(client):
         "app.auth.router.check_rate_limit",
         new=AsyncMock(return_value=(True, 9)),
     ), patch(
-        "app.auth.router.get_session",
+        "app.auth.router.consume_session",
         new=session_mock,
     ), patch(
         "app.auth.router.create_auth_session",
