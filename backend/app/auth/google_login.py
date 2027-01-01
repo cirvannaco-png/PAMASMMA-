@@ -142,12 +142,14 @@ async def exchange_google_login_ticket(ticket: str) -> dict[str, Any]:
     email = identity["google_email"]
     gate_passed = bool(identity.get("enrollment_gate_passed"))
 
-    # The configured founder's verified Google identity is exempt from the
-    # ordinary-user quota and maps to the existing founder principal.
+    # Google OAuth is for ordinary-user accounts only. Founder sessions must
+    # be established through the configured TOTP or WebAuthn authenticator;
+    # otherwise Google would bypass the founder's enrolled factor.
     if email.casefold() == settings.founder_username.casefold():
-        user_id = settings.founder_user_id
-        session_id = await create_auth_session(user_id, {"method": "google", "role": "founder"})
-        return _issue_tokens(user_id, session_id)
+        raise HTTPException(
+            403,
+            "Founder Google sign-in is disabled. Use your registered TOTP code or passkey.",
+        )
 
     user_id = f"google:{subject}"
     session_id = await create_auth_session(user_id, {"method": "google", "role": "ordinary"})
