@@ -67,14 +67,33 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --max-workers=2 --no-parallel assembleDebug
-      - name: Verify APK and branded launcher icon
+      - name: Verify APK metadata, signature, and branded launcher icon
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
+          set -euo pipefail
           APK="frontend/android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-icon"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -q "package: name='co.cirvanna.pamasmma'"
+          printf '%s\n' "$BADGING" | grep -q "application-icon"
+          MIN_SDK="$(printf '%s\n' "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" | head -1)"
+          test -n "$MIN_SDK"
+          test "$MIN_SDK" -le 29
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           find frontend/android/app/src/main/res -type f -iname '*ic_launcher*' | grep -q .
+      - name: Install and launch on Android 10 emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            set -euo pipefail
+            APK="$GITHUB_WORKSPACE/frontend/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb install -r "$APK"
+            adb shell cmd package resolve-activity --brief co.cirvanna.pamasmma
+            adb shell monkey -p co.cirvanna.pamasmma 1
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
