@@ -433,3 +433,8 @@ PAMASMMA includes a curated MCP capability catalog and UI discovery layer for hi
 Core candidates include GitHub, GitLab, Google Workspace expansion, Notion, Slack, Linear, Sentry, HubSpot, Figma, Canva, Google Analytics 4 and Google Search Console. Optional candidates include Jira, Grafana and Apify.
 
 The catalog does not auto-install or trust a server. MCP Registry entries are discovery metadata; endpoint selection, credentials, scopes and enablement remain operator-controlled.
+
+
+## Engineering governance
+
+PAMASMMA's release gates, security controls, nine-domain engineering standards, and migration requirements are defined in [Engineering Governance](docs/ENGINEERING_GOVERNANCE.md). Every release reports implementation, tests, CI, merge, staging, production, and application verification as separate evidence-backed states.
