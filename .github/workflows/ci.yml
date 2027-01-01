@@ -221,6 +221,22 @@ jobs:
       - name: Validate Wrangler configuration
         run: node -e "JSON.parse(require('node:fs').readFileSync('cloudflare/browser-worker/wrangler.jsonc', 'utf8'))"
 
+  media-worker:
+    name: Cloudflare Media Worker — Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: cloudflare/media-worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Run media gateway tests
+        run: npm test
+
   browser-worker-tests:
     name: Cloudflare Browser Worker — Tests
     runs-on: ubuntu-latest
