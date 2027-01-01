@@ -349,7 +349,7 @@ export default function AuthPage() {
                   : "The API did not become ready. Your token has not been submitted."}
               </p>
               {apiStatus === "failed" && (
-                <button type="button" onClick={() => { setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
+                <button type="button" onClick={() => { setFounderAuthStatus(null); setAuthStatusError(""); setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
                   Retry API wake-up
                 </button>
               )}
