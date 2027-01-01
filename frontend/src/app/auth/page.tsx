@@ -310,7 +310,7 @@ export default function AuthPage() {
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     value={totpCode}
-                    onChange={(event) => setTotpCode(event.target.value.replace(/\\D/g, "").slice(0, 6))}
+                    onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                     maxLength={6}
                     placeholder="000000"
                     className="w-full rounded-xl border border-[#25254A] bg-[#07071A] px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-[#E6E6F5] outline-none placeholder:text-[#555575] focus:border-[#6B3FFB]"
