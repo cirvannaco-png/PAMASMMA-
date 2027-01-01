@@ -9,6 +9,7 @@ import { auth } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthStore } from "@/lib/store";
 import { TOTPSetup } from "@/components/auth/TOTPSetup";
+import { WebAuthnAuth } from "@/components/auth/WebAuthnPrompt";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -24,6 +25,16 @@ export default function AuthPage() {
   const [wakeAttempt, setWakeAttempt] = useState(0);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState("");
+  const founderUserId = process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna";
+  const [founderAuthStatus, setFounderAuthStatus] = useState<{
+    setup_required: boolean;
+    totp_enabled: boolean;
+    totp_pending: boolean;
+    webauthn_registered: boolean;
+  } | null>(null);
+  const [authStatusError, setAuthStatusError] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [totpLoading, setTotpLoading] = useState(false);
 
   useEffect(() => {
     if (!isRestoring && isAuthenticated) router.replace("/dashboard");
@@ -55,20 +66,33 @@ export default function AuthPage() {
 
   // Wake the free API while the founder enters their credential. This is
   // deliberately non-blocking and uses /health/live, not DB/cache probes.
-  // Enrollment status is fetched only if the founder opens recovery.
+  // Read factor state after the API wakes so the page selects the correct founder sign-in method.
   useEffect(() => {
     let cancelled = false;
-    void auth.warmup().then(() => {
-      if (!cancelled) setApiStatus("ready");
+    void auth.warmup().then(async () => {
+      if (cancelled) return;
+      setApiStatus("ready");
+      try {
+        const status = await auth.status(founderUserId);
+        if (!cancelled) setFounderAuthStatus(status);
+      } catch (error) {
+        if (!cancelled) {
+          setAuthStatusError(error instanceof Error ? error.message : "Unable to load founder authentication status.");
+        }
+      }
     }).catch(() => {
       if (!cancelled) setApiStatus("failed");
     });
     return () => { cancelled = true; };
-  }, [wakeAttempt]);
+  }, [wakeAttempt, founderUserId]);
 
   const handleLogin = async (submittedToken: string) => {
     if (apiStatus !== "ready") {
       toast.error("PAMASMMA is not ready yet. Wake the API before signing in.");
+      return;
+    }
+    if (!founderAuthStatus?.setup_required) {
+      toast.error("Bootstrap login is only available for initial setup. Use your registered TOTP code or passkey.");
       return;
     }
     if (!submittedToken) {
@@ -79,7 +103,7 @@ export default function AuthPage() {
     try {
       // Credentials are submitted only after the API readiness probe succeeds.
       const session = await auth.bootstrapLogin(submittedToken);
-      setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
+      setAuth(founderUserId, session);
       setToken("");
       toast.success("PAMASMMA access granted");
       router.replace("/dashboard");
@@ -90,6 +114,29 @@ export default function AuthPage() {
     }
   };
 
+
+  const handleTotpLogin = async () => {
+    if (apiStatus !== "ready" || !founderAuthStatus || !(founderAuthStatus.totp_enabled || founderAuthStatus.totp_pending)) {
+      toast.error("TOTP sign-in is not available for this account.");
+      return;
+    }
+    if (!/^\d{6}$/.test(totpCode.trim())) {
+      toast.error("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setTotpLoading(true);
+    try {
+      const session = await auth.totpVerify(founderUserId, totpCode.trim());
+      setAuth(founderUserId, session);
+      setTotpCode("");
+      toast.success("Founder authentication verified");
+      router.replace("/dashboard");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "TOTP authentication failed");
+    } finally {
+      setTotpLoading(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
@@ -123,10 +170,20 @@ export default function AuthPage() {
           <p className="mt-3 text-sm leading-7 text-[#777796]">
             Ordinary users sign in with Google. Founder access remains separate and is available below.
           </p>
-          <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
-            Founder only — this token is never fetched from the API or exposed in the browser. Copy the existing value from the production Render API service environment (the API service used by this app) as <span className="font-mono text-[#D0D0EC]">PAMASMMA_BOOTSTRAP_TOKEN</span>. The older <span className="font-mono text-[#D0D0EC]">founder_bootstrap_token</span> name is also accepted for compatibility. If you no longer have either value, use the documented short-lived founder enrollment recovery procedure while initial setup remains open.
-          </p>
-          {(
+          {founderAuthStatus?.setup_required ? (
+            <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
+              Founder bootstrap credentials are accepted only for initial setup. Once TOTP or a passkey is enrolled, this route is disabled and sign-in must use that registered authenticator.
+            </p>
+          ) : founderAuthStatus ? (
+            <p className="mt-3 rounded-xl border border-[#25254A] bg-[#0A0A20] px-4 py-3 text-xs leading-6 text-[#9999B8]">
+              Founder bootstrap login is disabled because authentication setup is complete. Sign in with your registered TOTP code or passkey below.
+            </p>
+          ) : (
+            <p className="mt-3 text-xs text-[#9999B8]" role="status">
+              {authStatusError || "Checking founder authentication status…"}
+            </p>
+          )}
+          {founderAuthStatus?.setup_required && (
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
               <button
                 type="button"
@@ -211,31 +268,79 @@ export default function AuthPage() {
             </p>
           </div>
 
-          <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(token.trim()); }}>
-            <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token</label>
-            <input
-              id="founder-token"
-              name="token"
-              type="password"
-              value={token}
-              maxLength={256}
-              onChange={(event) => setToken(event.target.value)}
-              autoComplete="current-password"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Founder bootstrap token"
-              aria-describedby="founder-token-help"
-              className="w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-4 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
-            />
-            <p id="founder-token-help" className="mt-2 text-[10px] leading-5 text-[#777796]">Maximum 256 characters. Paste the exact production secret; surrounding spaces are trimmed.</p>
-            <button
-              type="submit"
-              disabled={loading || apiStatus !== "ready"}
-              className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? "Verifying founder access…" : apiStatus === "waking" ? "Waking up PAMASMMA…" : apiStatus === "failed" ? "API unavailable — retry wake-up" : "Enter PAMASMMA →"}
-            </button>
-          </form>
+          {founderAuthStatus?.setup_required && (
+            <form className="mt-7" onSubmit={(event) => { event.preventDefault(); void handleLogin(token.trim()); }}>
+              <label htmlFor="founder-token" className="mb-2 block text-xs text-[#9999B8]">Founder bootstrap token — initial setup only</label>
+              <input
+                id="founder-token"
+                name="token"
+                type="password"
+                value={token}
+                maxLength={256}
+                onChange={(event) => setToken(event.target.value)}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Founder bootstrap token"
+                aria-describedby="founder-token-help"
+                className="w-full rounded-2xl border border-[#25254A] bg-[#0A0A20] px-4 py-4 text-sm text-[#E6E6F5] outline-none placeholder:text-[#44446C] focus:border-[#6B3FFB]"
+              />
+              <p id="founder-token-help" className="mt-2 text-[10px] leading-5 text-[#777796]">Maximum 256 characters. Paste the exact production secret; surrounding spaces are trimmed.</p>
+              <button
+                type="submit"
+                disabled={loading || apiStatus !== "ready"}
+                className="mt-4 w-full rounded-2xl bg-[#6B3FFB] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#7951FF] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading ? "Verifying founder access…" : apiStatus === "waking" ? "Waking up PAMASMMA…" : apiStatus === "failed" ? "API unavailable — retry wake-up" : "Enter PAMASMMA →"}
+              </button>
+            </form>
+          )}
+
+          {founderAuthStatus && !founderAuthStatus.setup_required && (
+            <section className="mt-7 space-y-4 rounded-2xl border border-[#29264F] bg-[#0A0A20] p-5">
+              <div className="font-mono text-[9px] tracking-[0.2em] text-[#D4AF37]">FOUNDER AUTHENTICATOR</div>
+              { (founderAuthStatus.totp_enabled || founderAuthStatus.totp_pending) && (
+                <form onSubmit={(event) => { event.preventDefault(); void handleTotpLogin(); }}>
+                  <label htmlFor="founder-totp" className="mb-2 block text-xs text-[#9999B8]">Six-digit authenticator code</label>
+                  <input
+                    id="founder-totp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={totpCode}
+                    onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    maxLength={6}
+                    placeholder="000000"
+                    className="w-full rounded-xl border border-[#25254A] bg-[#07071A] px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-[#E6E6F5] outline-none placeholder:text-[#555575] focus:border-[#6B3FFB]"
+                  />
+                  <button type="submit" disabled={totpLoading || apiStatus !== "ready" || totpCode.length !== 6} className="mt-3 w-full rounded-xl bg-[#6B3FFB] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    {totpLoading ? "Verifying code…" : "Sign in with authenticator →"}
+                  </button>
+                </form>
+              )}
+              {founderAuthStatus.webauthn_registered && (
+                <WebAuthnAuth
+                  userId={founderUserId}
+                  onComplete={(session) => {
+                    setAuth(founderUserId, session);
+                    toast.success("Founder passkey authenticated");
+                    router.replace("/dashboard");
+                  }}
+                />
+              )}
+              {!founderAuthStatus.totp_enabled && !founderAuthStatus.totp_pending && !founderAuthStatus.webauthn_registered && (
+                <p className="text-xs leading-6 text-[#9999B8]">No usable authenticator is currently available. Use the trusted recovery procedure to restore founder access.</p>
+              )}
+            </section>
+          )}
+
+          {authStatusError && (
+            <div className="mt-4 rounded-xl border border-[#6A3434] bg-[#241010] p-3 text-xs text-[#E6A0A0]" role="alert">
+              {authStatusError}
+              <button type="button" onClick={() => { setFounderAuthStatus(null); setAuthStatusError(""); setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="ml-2 font-semibold text-[#F2C4C4] underline">Retry</button>
+            </div>
+          )}
+
           {apiStatus !== "ready" && (
             <div className="mt-3 text-center" aria-live="polite">
               <p role="status" className="text-[11px] leading-5 text-[#9999B8]">
@@ -244,7 +349,7 @@ export default function AuthPage() {
                   : "The API did not become ready. Your token has not been submitted."}
               </p>
               {apiStatus === "failed" && (
-                <button type="button" onClick={() => { setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
+                <button type="button" onClick={() => { setFounderAuthStatus(null); setAuthStatusError(""); setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="mt-2 text-xs font-semibold text-[#BBAEFF] hover:text-[#D8D0FF]">
                   Retry API wake-up
                 </button>
               )}
