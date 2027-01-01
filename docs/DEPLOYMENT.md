@@ -11,10 +11,11 @@ can run without vendor model credentials by using the Intelligence Kernel and lo
  
 ## First administrator enrollment
 
-The founder sign-in screen accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN` directly and exchanges it for a normal server-side session. The token is checked by the API, rate-limited, and is never stored by the browser. Do not replace or regenerate that Render secret unless you intend to rotate founder access. If the
+The founder sign-in screen accepts the existing `PAMASMMA_BOOTSTRAP_TOKEN` only while first-administrator enrollment is still open. The token is checked by the API, rate-limited, and is never stored by the browser. After TOTP or WebAuthn enrollment is complete, bootstrap login is disabled; subsequent founder sign-in must use the registered TOTP code or passkey. Do not replace or regenerate the Render secret unless you intend to rotate the initial-enrollment credential. If the
 existing value is unavailable to the application, issue a short-lived fallback
-credential from a trusted operator machine after confirming that the deployed
-database has applied Alembic migrations through revision `015`. Use the production
+credential from a trusted operator machine only while initial enrollment remains
+open. Before doing so, confirm that the deployed database is at the current
+Alembic head by comparing `alembic current` with `alembic heads`. Use the production
 `DATABASE_URL` and `SECRET_KEY` in that machine's environment; never commit them
 or paste them into chat. Replace the placeholders below in your local shell.
 
