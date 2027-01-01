@@ -27,6 +27,38 @@ function safeUrl(raw) {
   return url;
 }
 
+async function readJsonLimited(request, maxBytes) {
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw new Error("body_too_large");
+  if (!request.body) throw new Error("invalid_json");
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("body_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(body));
+}
+
 function equalSecret(left, right) {
   const a = new TextEncoder().encode(left);
   const b = new TextEncoder().encode(right);
@@ -50,9 +82,15 @@ export default {
     }
     if (url.pathname === "/v1/infer") {
       if (!env.AI) return json({ error: "Workers AI binding is unavailable." }, 503);
-      if (Number(request.headers.get("content-length") || 0) > 30000) return json({ error: "Request too large" }, 413);
       let input;
-      try { input = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+      try {
+        input = await readJsonLimited(request, 30000);
+      } catch (error) {
+        return json(
+          { error: error?.message === "body_too_large" ? "Request too large" : "Invalid JSON" },
+          error?.message === "body_too_large" ? 413 : 400,
+        );
+      }
       const model = typeof input?.model === "string" && /^@cf\/[a-z0-9._/-]{3,120}$/i.test(input.model)
         ? input.model : "@cf/zai-org/glm-4.7-flash";
       const messages = Array.isArray(input?.messages) ? input.messages.slice(-20) : [];
@@ -75,10 +113,15 @@ export default {
         return json({ error: limited ? "Workers AI quota or rate limit reached." : "Workers AI inference failed.", detail: message.slice(0, 240) }, limited ? 429 : 502);
       }
     }
-    if (Number(request.headers.get("content-length") || 0) > 20000) return json({ error: "Request too large" }, 413);
-
     let input;
-    try { input = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+    try {
+      input = await readJsonLimited(request, 20000);
+    } catch (error) {
+      return json(
+        { error: error?.message === "body_too_large" ? "Request too large" : "Invalid JSON" },
+        error?.message === "body_too_large" ? 413 : 400,
+      );
+    }
     let start;
     try { start = safeUrl(input?.url); } catch (error) { return json({ error: error.message }, 422); }
 
