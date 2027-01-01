@@ -20,7 +20,7 @@ const API_BASE = configuredApiBase.toLowerCase().endsWith("/api/v1")
 const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 const API_REQUEST_TIMEOUT_MS = 120_000;
 const MARVIS_TURN_TIMEOUT_MS = 150_000;
-const API_WAKE_TIMEOUT_MS = 90_000;
+const API_WAKE_TIMEOUT_MS = 10_000;
 const API_READY_CACHE_MS = 45_000;
 let _apiWarmupPromise: Promise<void> | null = null;
 let _apiReadyUntil = 0;
@@ -40,7 +40,7 @@ async function waitForApiReady(): Promise<void> {
 
     while (Date.now() < deadline) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5_000);
+      const timeoutId = setTimeout(() => controller.abort(), 2_500);
       try {
         const response = await fetch(readinessUrl, {
           method: "GET",
@@ -66,7 +66,7 @@ async function waitForApiReady(): Promise<void> {
         clearTimeout(timeoutId);
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
     throw new Error(
