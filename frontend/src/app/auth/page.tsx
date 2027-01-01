@@ -66,7 +66,7 @@ export default function AuthPage() {
 
   // Wake the free API while the founder enters their credential. This is
   // deliberately non-blocking and uses /health/live, not DB/cache probes.
-  // Enrollment status is fetched only if the founder opens recovery.
+  // Read factor state after the API wakes so the page selects the correct founder sign-in method.
   useEffect(() => {
     let cancelled = false;
     setFounderAuthStatus(null);
@@ -105,7 +105,7 @@ export default function AuthPage() {
     try {
       // Credentials are submitted only after the API readiness probe succeeds.
       const session = await auth.bootstrapLogin(submittedToken);
-      setAuth(process.env.NEXT_PUBLIC_FOUNDER_USER_ID ?? "kelson-mwangi-cirvanna", session);
+      setAuth(founderUserId, session);
       setToken("");
       toast.success("PAMASMMA access granted");
       router.replace("/dashboard");
@@ -185,7 +185,7 @@ export default function AuthPage() {
               {authStatusError || "Checking founder authentication status…"}
             </p>
           )}
-          {(
+          {founderAuthStatus?.setup_required && (
             <div className="mt-5 rounded-xl border border-[#25254A] bg-[#0A0A20] p-4">
               <button
                 type="button"
