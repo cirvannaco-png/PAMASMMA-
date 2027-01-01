@@ -69,8 +69,6 @@ export default function AuthPage() {
   // Read factor state after the API wakes so the page selects the correct founder sign-in method.
   useEffect(() => {
     let cancelled = false;
-    setFounderAuthStatus(null);
-    setAuthStatusError("");
     void auth.warmup().then(async () => {
       if (cancelled) return;
       setApiStatus("ready");
@@ -339,7 +337,7 @@ export default function AuthPage() {
           {authStatusError && (
             <div className="mt-4 rounded-xl border border-[#6A3434] bg-[#241010] p-3 text-xs text-[#E6A0A0]" role="alert">
               {authStatusError}
-              <button type="button" onClick={() => { setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="ml-2 font-semibold text-[#F2C4C4] underline">Retry</button>
+              <button type="button" onClick={() => { setFounderAuthStatus(null); setAuthStatusError(""); setApiStatus("waking"); setWakeAttempt((attempt) => attempt + 1); }} className="ml-2 font-semibold text-[#F2C4C4] underline">Retry</button>
             </div>
           )}
 
