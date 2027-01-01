@@ -93,13 +93,12 @@ Set:
 ```text
 PERSISTENCE_MODE=postgres
 DATABASE_URL=<PostgreSQL connection string>
-REDIS_URL=<Redis-compatible connection string>
 ```
 
 Durable mode uses:
 - PostgreSQL + Alembic for application persistence
 - PostgreSQL LISTEN/NOTIFY for the event bus
-- Redis-compatible storage for sessions, WebAuthn challenges/credentials, rate limits, replay protection, and cache
+- PostgreSQL-backed runtime state for sessions, WebAuthn challenges/credentials, rate limits, replay protection, and cache (the legacy Redis facade is retained for compatibility; Redis is not required)
 - pgvector-backed semantic memory when the database schema provides the vector extension
 
 ### Ephemeral validation
