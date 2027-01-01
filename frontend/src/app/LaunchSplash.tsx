@@ -7,8 +7,10 @@ export function LaunchSplash() {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = window.setTimeout(() => setFading(true), 1900);
-    const hideTimer = window.setTimeout(() => setVisible(false), 2550);
+    // The splash is brand presentation, not a readiness gate. Keep it brief;
+    // the application shell must remain usable while APIs wake independently.
+    const fadeTimer = window.setTimeout(() => setFading(true), 350);
+    const hideTimer = window.setTimeout(() => setVisible(false), 1050);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
