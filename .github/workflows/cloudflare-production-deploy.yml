@@ -1,11 +1,7 @@
 name: Deploy PAMASMMA Cloudflare Production
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "frontend/**"
-      - ".github/workflows/cloudflare-production-deploy.yml"
+  # Production is deliberately manual: merge-to-main deploys staging first.
   workflow_dispatch:
 
 permissions:
