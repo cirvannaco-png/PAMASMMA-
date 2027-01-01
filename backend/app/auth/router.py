@@ -36,7 +36,7 @@ from app.auth.service import (
 )
 from app.config import get_settings
 from app.middleware.rate_limit import get_client_ip
-from app.redis_client import check_rate_limit, get_session
+from app.redis_client import check_rate_limit, consume_session
 
 log = logging.getLogger(__name__)
 settings = get_settings()
@@ -409,14 +409,14 @@ async def token_refresh(
             detail="Invalid or expired refresh token.",
         ) from None
 
-    session = await get_session(old_session_id)
+    # Consume the old session atomically: concurrent requests carrying the
+    # same refresh token cannot both rotate it into separate live sessions.
+    session = await consume_session(old_session_id)
     if not session or session.get("user_id") != user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh session is expired or revoked.",
+            detail="Refresh session is expired, revoked, or already rotated.",
         )
-
-    await revoke_auth_session(old_session_id)
     new_session_id = await create_auth_session(
         user_id,
         {"method": "refresh", "rotated_from": old_session_id},
