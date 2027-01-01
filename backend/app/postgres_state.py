@@ -103,7 +103,12 @@ async def increment_window(namespace: str, key: str, window_seconds: int) -> int
             SET value = CASE
                     WHEN {TABLE}.expires_at IS NULL OR {TABLE}.expires_at <= now()
                     THEN '1' ELSE (({TABLE}.value)::bigint + 1)::text END,
-                expires_at = now() + (:ttl * interval '1 second'),
+                expires_at = CASE
+                    WHEN pamasmma_runtime_state.expires_at IS NULL
+                      OR pamasmma_runtime_state.expires_at <= now()
+                    THEN now() + (:ttl * interval '1 second')
+                    ELSE pamasmma_runtime_state.expires_at
+                END,
                 updated_at = now()
             RETURNING value
         """), {"namespace": namespace, "key": key, "ttl": window_seconds})
