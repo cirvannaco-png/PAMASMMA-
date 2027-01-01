@@ -105,7 +105,9 @@ async def mark_totp_used(user_id: str, code: str) -> bool:
             return False
         memory_store.totp_used.add(key)
         return True
-    status = await state.claim("totp_used", key, "used", settings.totp_interval * 2)
+    # valid_window=1 accepts a code across three adjacent TOTP steps.
+    # Retain the replay claim for that entire acceptance interval.
+    status = await state.claim("totp_used", key, "used", settings.totp_interval * 3)
     return status == "claimed"
 
 
