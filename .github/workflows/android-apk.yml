@@ -44,6 +44,13 @@ jobs:
       - name: Generate Android project
         working-directory: frontend
         run: npx cap add android
+      - name: Enforce Android 7.0 minimum SDK
+        run: |
+          set -euo pipefail
+          VARIABLES="frontend/android/variables.gradle"
+          test -f "$VARIABLES"
+          sed -i -E 's/(minSdkVersion[[:space:]]*=[[:space:]]*)[0-9]+/\\124/' "$VARIABLES"
+          grep -Eq 'minSdkVersion[[:space:]]*=[[:space:]]*24' "$VARIABLES"
       - name: Prepare the canonical PAMASMMA logo
         working-directory: frontend
         run: |
@@ -79,13 +86,13 @@ jobs:
           printf '%s\n' "$BADGING" | grep -q "application-icon"
           MIN_SDK="$(printf '%s\n' "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" | head -1)"
           test -n "$MIN_SDK"
-          test "$MIN_SDK" -le 29
+          test "$MIN_SDK" -eq 24
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           find frontend/android/app/src/main/res -type f -iname '*ic_launcher*' | grep -q .
-      - name: Install and launch on Android 10 emulator
+      - name: Install and launch on Android 7 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          api-level: 24
           arch: x86_64
           target: google_apis
           profile: pixel_2
