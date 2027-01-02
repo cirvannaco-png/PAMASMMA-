@@ -55,7 +55,7 @@ jobs:
 
           path = Path("frontend/android/variables.gradle")
           content = path.read_text()
-          updated, count = re.subn(r"(minSdkVersion\\s*=\\s*)\\d+", r"\\g<1>24", content)
+          updated, count = re.subn(r"(minSdkVersion\s*=\s*)\d+", r"\g<1>24", content)
           if count != 1:
               raise SystemExit(f"Expected one minSdkVersion declaration, found {count}")
           path.write_text(updated)
